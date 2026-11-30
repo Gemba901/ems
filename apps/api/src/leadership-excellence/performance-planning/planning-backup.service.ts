@@ -5,13 +5,16 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from 'db';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import { PlanningReferencesService } from './planning-references.service';
 import { isManager } from './planning.rules';
+import { actionHasExecutionRecords } from './planning-execution';
 import type { PlanningState } from './planning.types';
 import type { PlanningFile } from './planning-evidence.service';
+import { assertLibraryHistoryPreserved } from '../performance-intelligence/library/library.rules';
 
 @Injectable()
 export class PlanningBackupService {
@@ -125,6 +128,9 @@ export class PlanningBackupService {
       );
     await this.db.$transaction(
       async (tx) => {
+        // Execution takes this lock before it accepts the first milestone submission.
+        await tx.$queryRaw`SELECT "organizationId" FROM "LexPlanningWorkspace"
+          WHERE "organizationId" = ${user.organizationId} FOR UPDATE`;
         const row = await tx.lexPlanningWorkspace.findUnique({
           where: { organizationId: user.organizationId },
         });
@@ -133,6 +139,13 @@ export class PlanningBackupService {
             'Planning records changed. Refresh before restoring.',
           );
         const current = row?.state as unknown as PlanningState | undefined;
+        const execution = current
+          ? await tx.lexExecutionWorkspace.findUnique({
+              where: { organizationId: user.organizationId },
+              select: { state: true },
+            })
+          : undefined;
+        assertLibraryHistoryPreserved(current, backup.state);
         for (const key of [
           'programmeResults',
           'programmeReviews',
@@ -174,6 +187,16 @@ export class PlanningBackupService {
             throw new BadRequestException(
               'This older backup would remove a record or approved history. Restore into a separate development database instead.',
             );
+          // Actions added after goal approval can live outside the approved snapshot.
+          for (const action of document.data.actions) {
+            const key = `${document.id}/action/${action.id}`;
+            if (!actionHasExecutionRecords(execution?.state, key)) continue;
+            const savedAction = restored.data.actions.find((a) => a.id === action.id);
+            if (!isDeepStrictEqual(action, savedAction))
+              throw new BadRequestException(
+                'This backup would change an action with execution records. Its milestones and verification history must stay together.',
+              );
+          }
           const events = new Map(
             [...restored.history, ...document.history].map((event) => [
               event.id,

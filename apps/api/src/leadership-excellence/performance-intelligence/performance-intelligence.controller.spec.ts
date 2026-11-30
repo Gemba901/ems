@@ -21,6 +21,9 @@ jest.mock('../execution/execution.service', () => ({
 jest.mock('../performance-planning/performance-planning.service', () => ({
   PerformancePlanningService: class {},
 }));
+jest.mock('../monitoring-control/monitoring-control.service', () => ({
+  MonitoringControlService: class {},
+}));
 
 describe('Area 07 report routes', () => {
   test('dashboard, report and CSV share tenant, authentication, module and role checks', () => {

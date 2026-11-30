@@ -40,14 +40,12 @@ import {
   ErrorList,
   Field,
 } from "../performance-planning/PlanningUi";
-import {
-  DeliveryTables,
-  IntelligenceMetrics,
-  intelligenceTime,
-  MeasureDetail,
-  MeasureTable,
-} from "./IntelligenceContent";
+import { intelligenceTime, MeasureDetail } from "./IntelligenceContent";
 import { printIntelligenceReport } from "./report-print";
+import { DashboardOverview } from "./DashboardOverview";
+import { IntelligenceAnalysis } from "./IntelligenceAnalysis";
+import { isOwnMonitoringChange } from "@/services/leadership-excellence/monitoring-changes";
+import { isOwnDevelopmentChange } from "@/services/leadership-excellence/development-changes";
 
 const BASE = "/leadership-excellence/performance-intelligence";
 const alignmentNames: Record<string, string> = {
@@ -64,6 +62,8 @@ type FilterDraft = {
   endDate: string;
   departmentId: string;
   personId: string;
+  objectiveKey: string;
+  goalKey: string;
   pillar: string;
   alignment: string;
   search: string;
@@ -73,6 +73,8 @@ const emptyDraft: FilterDraft = {
   endDate: "",
   departmentId: "",
   personId: "",
+  objectiveKey: "",
+  goalKey: "",
   pillar: "",
   alignment: "",
   search: "",
@@ -85,6 +87,8 @@ function readFilters(search: URLSearchParams): IntelligenceFilters {
     "endDate",
     "departmentId",
     "personId",
+    "objectiveKey",
+    "goalKey",
     "search",
   ] as const) {
     const value = search.get(key);
@@ -207,10 +211,15 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
     const channels = [
       "gemba-performance-planning",
       "gemba-performance-execution",
+      "gemba-performance-development",
     ].map((name) => {
       const channel = new BroadcastChannel(name);
       channel.onmessage = (event) => {
-        if (event.data?.organizationId === user.organizationId)
+        if (
+          event.data?.organizationId === user.organizationId &&
+          !isOwnMonitoringChange(event.data) &&
+          !isOwnDevelopmentChange(event.data)
+        )
           void queryClient.invalidateQueries({ queryKey, exact: true });
       };
       return channel;
@@ -242,6 +251,14 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
   const formBusy = !token;
   const exportDisabled =
     !data || query.isFetching || query.isError || downloading;
+  const reportsHref = `${BASE}/reports?${intelligenceQuery({ ...filters, cycle })}`;
+  const requestedSection = search.get("section");
+  const initialTab =
+    requestedSection === "monitoring" ||
+    requestedSection === "delivery" ||
+    requestedSection === "development"
+      ? requestedSection
+      : "measures";
 
   function updateDraft<K extends keyof FilterDraft>(
     key: K,
@@ -251,6 +268,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
       ...current,
       [key]: value,
       ...(key === "departmentId" ? { personId: "" } : {}),
+      ...(key === "objectiveKey" ? { goalKey: "" } : {}),
     }));
   }
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
@@ -274,6 +292,8 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
       endDate: draft.endDate || undefined,
       departmentId: draft.departmentId || undefined,
       personId: draft.personId || undefined,
+      objectiveKey: draft.objectiveKey || undefined,
+      goalKey: draft.goalKey || undefined,
       pillar: (draft.pillar as IntelligenceFilters["pillar"]) || undefined,
       alignment:
         (draft.alignment as IntelligenceFilters["alignment"]) || undefined,
@@ -341,19 +361,19 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
   }
 
   return (
-    <div className="space-y-5 text-slate-900">
+    <div className="min-w-0 space-y-5 text-slate-900">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Area 07 · Performance intelligence
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            {report ? "Performance reports" : "Performance dashboard"}
+            {report ? "Analysis & reports" : "Performance dashboard"}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
             {report
-              ? "Review and export the same approved measures, source periods and verified results shown on your dashboard."
-              : "Follow approved targets, verified results and delivery needs across your permitted scope."}
+              ? "Explore one measure at a time, compare reporting periods and inspect the evidence behind your results."
+              : "See where performance stands and what needs your attention next."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -376,7 +396,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                 onClick={printReport}
               >
                 <Printer size={16} />
-                Print report
+                Print current view
               </Button>
               <Button
                 disabled={exportDisabled}
@@ -387,26 +407,24 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                 ) : (
                   <Download size={16} />
                 )}
-                Download CSV
+                Download full CSV
               </Button>
             </>
           ) : (
             <Button
               nativeButton={false}
-              render={
-                <Link
-                  href={`${BASE}/reports?${intelligenceQuery({ ...filters, cycle })}`}
-                  prefetch={false}
-                />
-              }
+              render={<Link href={reportsHref} prefetch={false} />}
             >
-              View reports <ArrowRight size={16} />
+              Open analysis & reports <ArrowRight size={16} />
             </Button>
           )}
         </div>
       </header>
 
-      <section className={`${card} !p-4`} aria-label="Report filters">
+      <section
+        className={`${card} !p-4`}
+        aria-label={report ? "Report filters" : "Dashboard filters"}
+      >
         <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
           <Field label="Planning period">
             <select
@@ -416,6 +434,16 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
               onChange={(event) => {
                 setCycleOverride(event.target.value);
                 setCycle(event.target.value);
+                setApplied((current) => ({
+                  ...current,
+                  objectiveKey: undefined,
+                  goalKey: undefined,
+                }));
+                setDraft((current) => ({
+                  ...current,
+                  objectiveKey: "",
+                  goalKey: "",
+                }));
                 setSelectedKey(null);
                 setDownloadError("");
               }}
@@ -441,11 +469,15 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                   scope,
                   departmentId: undefined,
                   personId: undefined,
+                  objectiveKey: undefined,
+                  goalKey: undefined,
                 }));
                 setDraft((current) => ({
                   ...current,
                   departmentId: "",
                   personId: "",
+                  objectiveKey: "",
+                  goalKey: "",
                 }));
                 setSelectedKey(null);
                 setDownloadError("");
@@ -575,6 +607,39 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                   ))}
                 </select>
               </Field>
+              <Field label="Company objective">
+                <select
+                  className={control}
+                  value={draft.objectiveKey}
+                  onChange={(event) =>
+                    updateDraft("objectiveKey", event.target.value)
+                  }
+                >
+                  <option value="">All accessible objectives</option>
+                  {(options?.objectives || []).map((objective) => (
+                    <option key={objective.key} value={objective.key}>
+                      {objective.code} · {objective.title} · v
+                      {objective.version}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Goal">
+                <select
+                  className={control}
+                  value={draft.goalKey}
+                  onChange={(event) =>
+                    updateDraft("goalKey", event.target.value)
+                  }
+                >
+                  <option value="">All accessible goals</option>
+                  {(options?.goals || []).map((goal) => (
+                    <option key={goal.key} value={goal.key}>
+                      {goal.code} · {goal.title} · v{goal.version}
+                    </option>
+                  ))}
+                </select>
+              </Field>
               <div className="sm:col-span-2">
                 <Field label="Search">
                   <input
@@ -647,7 +712,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
               role="alert"
               className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
             >
-              This report could not be refreshed. The displayed data is from{" "}
+              This view could not be refreshed. The displayed data is from{" "}
               {intelligenceTime(data.generatedAt)}. Refresh before printing or
               exporting.
             </p>
@@ -655,9 +720,9 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
           <div ref={reportRef} className="space-y-5">
             <div data-report-filters className="space-y-2">
               {report && (
-                <h2 className="text-lg font-semibold">
+                <h2 data-print-title className="hidden">
                   {user?.organizationName ? `${user.organizationName} · ` : ""}
-                  Performance report
+                  Performance analysis
                 </h2>
               )}
               <p className="text-xs leading-6 text-slate-600">
@@ -669,32 +734,34 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                 results only in actuals; missing values appear as —.
               </p>
             </div>
-            <IntelligenceMetrics data={data} />
-            <MeasureTable
-              title="Assigned KPIs"
-              description="Open a KPI for its approved definition, reporting periods and verification details. Values retain their own units."
-              measures={data.kpis}
-              onSelect={setSelectedKey}
-            />
-            <MeasureTable
-              title="Company and goal measures"
-              description="Independently recorded results for company and other approved goals."
-              measures={data.measuredResults}
-              onSelect={setSelectedKey}
-            />
-            <DeliveryTables data={data} />
-            {data.notes.length > 0 && (
-              <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <h2 className="text-sm font-semibold text-slate-700">
-                  About this report
-                </h2>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-6 text-slate-500">
-                  {data.notes.map((note, index) => (
-                    <li key={`${index}-${note}`}>{note}</li>
-                  ))}
-                </ul>
-              </section>
+            {report ? (
+              <IntelligenceAnalysis
+                key={JSON.stringify(filters)}
+                data={data}
+                onSelect={setSelectedKey}
+                initialMeasureKey={search.get("measure") || undefined}
+                initialTab={initialTab}
+              />
+            ) : (
+              <DashboardOverview
+                data={data}
+                onSelect={setSelectedKey}
+                reportsHref={reportsHref}
+              />
             )}
+            <details
+              data-report-notes
+              className="rounded-lg border border-slate-200 bg-slate-50 p-4"
+            >
+              <summary className="cursor-pointer text-sm font-medium text-slate-600">
+                Data coverage &amp; sources
+              </summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-6 text-slate-500">
+                {data.notes.map((note, index) => (
+                  <li key={`${index}-${note}`}>{note}</li>
+                ))}
+              </ul>
+            </details>
           </div>
         </>
       )}
@@ -736,5 +803,23 @@ function filterSummary(data: IntelligenceView): string {
   if (filters.alignment)
     labels.push(alignmentNames[filters.alignment] || filters.alignment);
   if (filters.search) labels.push(`Search: ${filters.search}`);
+  if (filters.objectiveKey) {
+    const objective = options.objectives?.find(
+      (item) => item.key === filters.objectiveKey,
+    );
+    labels.push(
+      objective
+        ? `${objective.code} · ${objective.title} · v${objective.version}`
+        : "Selected objective",
+    );
+  }
+  if (filters.goalKey) {
+    const goal = options.goals?.find((item) => item.key === filters.goalKey);
+    labels.push(
+      goal
+        ? `${goal.code} · ${goal.title} · v${goal.version}`
+        : "Selected goal",
+    );
+  }
   return labels.join(" · ");
 }

@@ -27,6 +27,16 @@ export class IntelligenceQueryDto implements IntelligenceFilters {
   @MaxLength(200)
   personId?: string;
   @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @Matches(/^[^/]+\/[^/]+\/v[1-9]\d*$/)
+  objectiveKey?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @Matches(/^[^/]+\/[^/]+\/v[1-9]\d*$/)
+  goalKey?: string;
+  @IsOptional()
   @IsIn(['LEX', 'PEX', 'OPX', 'CMX', 'SGEX', 'FPEX'])
   pillar?: IntelligenceFilters['pillar'];
   @IsOptional()

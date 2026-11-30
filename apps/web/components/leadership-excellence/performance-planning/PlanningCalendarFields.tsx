@@ -1,15 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuthStore } from "@/store/auth.store";
 import { calendarDateLabel } from "@/services/leadership-excellence/calendar-display";
-import {
-  PerformancePlanningService,
-  type PlanningCalendar,
-  type PlanningCalendarContext,
-  type PlanningCalendarContextResult,
-  type PlanningPerson,
-  type TargetPeriod,
+import type {
+  PlanningCalendar,
+  PlanningPerson,
+  PlanKind,
+  TargetPeriod,
 } from "@/services/leadership-excellence/performance-planning.service";
 import {
   calendarDateIssue,
@@ -19,9 +16,36 @@ import {
 } from "@/services/leadership-excellence/performance-planning/calendar-options";
 import { Button, control, Field } from "./PlanningUi";
 
+/** View inputs; this reusable field does not assume an API endpoint exists. */
+export interface PlanningCalendarContext {
+  documentId?: string;
+  kind: PlanKind;
+  departmentId?: string;
+  employeeId?: string;
+  ownerId?: string;
+  assigneeId?: string;
+  startDate?: string;
+  endDate?: string;
+  calendarId?: string;
+  calendarVersion?: string | number;
+}
+
+export interface PlanningCalendarContextResult {
+  calendars: PlanningCalendar[];
+  calendarResolution?: { message?: string };
+  responsibilityDefaults?: {
+    ownerId?: string;
+    providerId?: string;
+    verifierId?: string;
+    approverId?: string;
+    unresolved?: string[];
+  };
+}
+
 export function PlanningCalendarFields({
   calendar,
   context,
+  loadContext,
   onChange,
   people,
   values,
@@ -31,6 +55,11 @@ export function PlanningCalendarFields({
 }: {
   calendar?: PlanningCalendar;
   context: PlanningCalendarContext;
+  /** The caller must supply its authorised API integration, including scope checks. */
+  loadContext: (
+    context: PlanningCalendarContext,
+    signal: AbortSignal,
+  ) => Promise<PlanningCalendarContextResult>;
   onChange?: (calendar: PlanningCalendar) => void;
   people: PlanningPerson[];
   values?: Record<string, unknown>;
@@ -38,7 +67,6 @@ export function PlanningCalendarFields({
   disabled?: boolean;
   clearsTargets?: boolean;
 }) {
-  const token = useAuthStore((state) => state.accessToken);
   const [response, setResponse] = useState<{
     key: string;
     data: PlanningCalendarContextResult;
@@ -58,13 +86,9 @@ export function PlanningCalendarFields({
       ? !!context.employeeId
       : !!context.departmentId);
   useEffect(() => {
-    if (!token || !ready) return;
+    if (!ready) return;
     const controller = new AbortController();
-    void PerformancePlanningService.calendarContext(
-      token,
-      JSON.parse(query),
-      controller.signal,
-    )
+    void loadContext(JSON.parse(query), controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setResponse({ key: query, data });
       })
@@ -79,7 +103,7 @@ export function PlanningCalendarFields({
           });
       });
     return () => controller.abort();
-  }, [query, ready, token]);
+  }, [query, ready, loadContext]);
   const result = response?.key === query ? response.data : undefined;
   const error = failure?.key === query ? failure.message : "";
   const options = (result?.calendars || []).filter(
@@ -143,7 +167,8 @@ export function PlanningCalendarFields({
           {options.map((item) => (
             <option key={calendarIdentity(item)} value={calendarIdentity(item)}>
               {item.name || "Approved calendar"} · v{item.version} ·{" "}
-              {calendarDateLabel(item.startDate)} to {calendarDateLabel(item.endDate)}
+              {calendarDateLabel(item.startDate)} to{" "}
+              {calendarDateLabel(item.endDate)}
             </option>
           ))}
         </select>
@@ -157,7 +182,8 @@ export function PlanningCalendarFields({
             · version {calendar.version} · {calendar.timeZone}
           </p>
           <p>
-            {calendarDateLabel(calendar.startDate)} to {calendarDateLabel(calendar.endDate)}
+            {calendarDateLabel(calendar.startDate)} to{" "}
+            {calendarDateLabel(calendar.endDate)}
           </p>
           {calendar.source === "AREA_02" && (
             <p>
@@ -188,7 +214,8 @@ export function PlanningCalendarFields({
               <ul className="mt-2 max-h-40 space-y-1 overflow-auto">
                 {calendar.area02.reviews.map((review) => (
                   <li key={`${review.start}/${review.end}`}>
-                    {calendarDateLabel(review.start)} to {calendarDateLabel(review.end)}:{" "}
+                    {calendarDateLabel(review.start)} to{" "}
+                    {calendarDateLabel(review.end)}:{" "}
                     {review.completeBy
                       ? `complete by ${calendarDateLabel(review.completeBy)}`
                       : "not scheduled"}

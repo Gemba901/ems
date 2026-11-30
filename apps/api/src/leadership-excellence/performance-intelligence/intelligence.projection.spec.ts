@@ -27,6 +27,7 @@ import {
   projectIntelligence,
 } from './intelligence.projection';
 import { csvCell, intelligenceCsv } from './intelligence.csv';
+import type { IntelligenceSelection } from './intelligence.selection';
 
 const stamp = (id: string) => ({
   id,
@@ -291,6 +292,13 @@ describe('Area 07 verified reporting projection', () => {
       submitted: 1,
       correctionPending: 1,
     });
+    const history = new URL(kpi.periods[0].historyHref!, 'http://localhost');
+    expect(history.searchParams.get('assignment')).toBe(
+      correction.assignmentKey,
+    );
+    expect(history.searchParams.get('period')).toBe(correction.periodId);
+    expect(history.searchParams.get('result')).toBe(correction.id);
+    expect(history.searchParams.get('history')).toBe('1');
     expect(
       report(source(), [{ ...correction, official: null }]).kpis[0]
         .officialActual,
@@ -448,6 +456,19 @@ describe('Area 07 verified reporting projection', () => {
       target: null,
     });
     expect(historical.comparableTarget).toBeNull();
+    const historicalLink = new URL(
+      historical.periods[0].sourceHref!,
+      'http://localhost',
+    );
+    expect(historicalLink.searchParams.get('period')).toBe(
+      '2026-01-01/2026-01-01',
+    );
+    expect(historicalLink.searchParams.get('start')).toBe('2025-12-31');
+    expect(historicalLink.searchParams.get('end')).toBe('2025-12-31');
+    expect(historicalLink.searchParams.get('result')).toBe('result-01');
+    expect(historicalLink.searchParams.get('period')).not.toContain(
+      '/historical/',
+    );
     expect(new Set(historical.periods.map((p) => p.id)).size).toBe(
       historical.periods.length,
     );
@@ -702,6 +723,15 @@ describe('independent Area 03 measured company results', () => {
       correctionPending: true,
     });
     expect(view.summary.companyMeasures).toBe(1);
+    const programmeSource = new URL(
+      view.measuredResults[0].periods[0].historyHref!,
+      'http://localhost',
+    );
+    expect(programmeSource.searchParams.get('version')).toBe('1');
+    expect(programmeSource.searchParams.get('result')).toBe('corrected');
+    expect(programmeSource.searchParams.get('start')).toBe('2026-01-01');
+    expect(programmeSource.searchParams.get('end')).toBe('2026-01-31');
+    expect(programmeSource.searchParams.get('history')).toBe('1');
     expect(JSON.stringify(view)).not.toContain('Private');
     expect(
       report(input, [], { pillar: 'LEX', alignment: 'C' }).measuredResults,
@@ -715,6 +745,246 @@ describe('independent Area 03 measured company results', () => {
     const view = report(source([document(), company()]));
     expect(view.kpis[0].officialActual).toBe(42);
     expect(view.measuredResults[0].officialActual).toBeNull();
+  });
+
+  test('objective and goal filters follow approved lineage and keep same-code documents distinct', () => {
+    const department = document();
+    department.versions[0].data.goals[0].parent = {
+      documentId: 'company',
+      goalId: 'objective',
+      version: 1,
+      itemKind: 'OBJECTIVE',
+    };
+    const unrelated = {
+      ...document(),
+      id: 'finance-plan',
+      departmentId: 'finance',
+      scopeId: 'finance',
+    };
+    const input = source([company(), department, unrelated]);
+    const objectiveView = report(input, [], {
+      objectiveKey: 'company/objective/v1',
+    });
+    expect(objectiveView.kpis.map((m) => m.key)).toEqual([
+      'production-plan/assignment/v1',
+    ]);
+    expect(objectiveView.measuredResults.map((m) => m.key)).toEqual([
+      'company/objective/v1',
+    ]);
+    expect(objectiveView.options.objectives?.map((o) => o.key)).toEqual([
+      'company/objective/v1',
+    ]);
+    expect(objectiveView.options.goals?.map((g) => g.key)).toContain(
+      'finance-plan/goal/v1',
+    );
+    expect(objectiveView.kpis[0].objective?.key).toBe('company/objective/v1');
+    expect(objectiveView.measuredResults[0].goalHref).toBeNull();
+    expect(objectiveView.measuredResults[0].objective?.key).toBe(
+      'company/objective/v1',
+    );
+    const goalView = report(input, [], { goalKey: 'production-plan/goal/v1' });
+    expect(goalView.kpis.map((m) => m.key)).toEqual([
+      'production-plan/assignment/v1',
+    ]);
+    expect(goalView.measuredResults).toEqual([]);
+    const wrongVersion = report(input, [], {
+      objectiveKey: 'company/objective/v2',
+    });
+    expect(wrongVersion.kpis).toEqual([]);
+    expect(wrongVersion.measuredResults).toEqual([]);
+    expect(intelligenceCsv(goalView)).toContain(
+      '"Filter: goalKey","production-plan/goal/v1"',
+    );
+    expect(intelligenceCsv(goalView)).not.toContain('finance-plan/assignment');
+  });
+
+  test('legacy company goals resolve their explicit local objectiveId without losing the edge in execution', () => {
+    const legacy = document();
+    legacy.id = 'legacy-company';
+    legacy.kind = 'COMPANY';
+    legacy.departmentId = '';
+    legacy.versions[0].data.objectives = [structuredClone(objective)];
+    legacy.versions[0].data.goals[0].objectiveId = objective.id;
+    const department = document();
+    department.versions[0].data.goals[0].parent = {
+      documentId: legacy.id,
+      goalId: 'goal',
+      version: 1,
+      itemKind: 'GOAL',
+    };
+    const view = report(source([legacy, department]), [], {
+      objectiveKey: 'legacy-company/objective/v1',
+    });
+    expect(view.kpis).toHaveLength(1);
+    expect(view.kpis[0].objective).toMatchObject({
+      key: 'legacy-company/objective/v1',
+      title: objective.title,
+    });
+    expect(view.kpis[0].goalHref).toContain('goal=production-plan%2Fgoal%2Fv1');
+    expect(JSON.stringify(view)).not.toContain('Private SWOT');
+
+    // Approving only a goal must not publish a draft objective copied in that snapshot.
+    legacy.versions[0].approvedItem = { kind: 'goal', itemId: 'goal' };
+    const draft = report(source([legacy, department]), []);
+    expect(draft.options.objectives).toEqual([]);
+    expect(draft.kpis[0].objective).toBeNull();
+
+    // A local objective attached to a department goal also survives the execution overlay.
+    department.versions[0].data.objectives = [structuredClone(objective)];
+    department.versions[0].data.goals[0].parent = null;
+    department.versions[0].data.goals[0].objectiveId = objective.id;
+    const local = report(source([department]), [], {
+      objectiveKey: 'production-plan/objective/v1',
+    });
+    expect(local.kpis).toHaveLength(1);
+    expect(local.kpis[0].objective?.key).toBe('production-plan/objective/v1');
+  });
+
+  test('goal filters include linked individual contributions and consistently narrow delivery/support', () => {
+    const department = document();
+    const individual = {
+      ...document(),
+      id: 'individual-plan',
+      kind: 'INDIVIDUAL' as const,
+      scopeId: 'owner',
+    };
+    individual.versions[0].data.goals[0].parent = {
+      documentId: department.id,
+      goalId: 'goal',
+      version: 1,
+      itemKind: 'GOAL',
+    };
+    const unrelated = { ...document(), id: 'unrelated-plan' };
+    const input = source([department, individual, unrelated]);
+    const execution = projectExecution(
+      input,
+      emptyExecutionState(),
+      0,
+      '2026-02-01',
+    );
+    for (const [index, doc] of [department, unrelated].entries()) {
+      execution.actions.push({
+        key: `${doc.id}/action/v1`,
+        documentId: doc.id,
+        version: 1,
+        cycle: '2026',
+        departmentId: 'production',
+        goalKey: `${doc.id}/goal/v1`,
+        goalTitle: 'Reduce waste',
+        action: {
+          ...stamp(`action-${index}`),
+          goalId: 'goal',
+          title: 'Check waste',
+          ownerId: 'owner',
+          dueDate: '2026-01-20',
+          expectedResult: '',
+          completionEvidence: '',
+          sources: [],
+          support: '',
+          parentActionId: '',
+        },
+        canUpdate: false,
+        canCheck: false,
+      });
+      execution.supportRequests.push({
+        id: `support-${index}`,
+        goalKey: `${doc.id}/goal/v1`,
+        actionKey: null,
+        title: 'Help needed',
+        request: 'Private request',
+        requestorId: 'owner',
+        assignedToId: 'hod',
+        dueDate: '2026-01-20',
+        status: 'OPEN',
+        response: '',
+        createdAt: '2026-01-10',
+        history: [],
+        cycle: '2026',
+      });
+    }
+    const view = projectIntelligence(execution, planning(input), {
+      goalKey: 'production-plan/goal/v1',
+    });
+    expect(view.kpis.map((m) => m.documentId).sort()).toEqual([
+      'individual-plan',
+      'production-plan',
+    ]);
+    expect(view.actions.map((a) => a.documentId)).toEqual(['production-plan']);
+    expect(view.support.map((s) => s.id)).toEqual(['support-0']);
+    individual.versions[0].data.actionLinks = [
+      {
+        id: 'shared-link',
+        goalId: 'goal',
+        documentId: department.id,
+        actionId: 'action-0',
+        version: 1,
+      },
+      {
+        id: 'duplicate-link',
+        goalId: 'goal',
+        documentId: department.id,
+        actionId: 'action-0',
+        version: 1,
+      },
+    ];
+    const selection: IntelligenceSelection = {
+      goals: [],
+      assignments: [],
+      actions: [],
+    };
+    const shared = projectIntelligence(
+      execution,
+      planning(input),
+      {
+        goalKey: 'individual-plan/goal/v1',
+      },
+      undefined,
+      selection,
+    );
+    expect(shared.actions.map((a) => a.key)).toEqual([
+      'production-plan/action/v1',
+    ]);
+    expect(shared.summary.actions).toBe(1);
+    expect(selection.actions.map((action) => action.key)).toEqual([
+      'production-plan/action/v1',
+    ]);
+    individual.versions[0].data.actionLinks.forEach((link) => {
+      link.version = 2;
+    });
+    expect(
+      projectIntelligence(execution, planning(input), {
+        goalKey: 'individual-plan/goal/v1',
+      }).actions,
+    ).toEqual([]);
+  });
+
+  test('restricted parent objectives do not leak through filter options or source links', () => {
+    const department = document();
+    department.versions[0].data.goals[0].parent = {
+      documentId: 'company',
+      goalId: 'objective',
+      version: 1,
+      itemKind: 'OBJECTIVE',
+    };
+    const input = source([department, company()], 'EMPLOYEE', 'provider');
+    const execution = projectExecution(
+      input,
+      emptyExecutionState(),
+      0,
+      '2026-02-01',
+    );
+    const permitted = planning(input);
+    permitted.documents.find((d) => d.id === 'company')!.permissions.canRead =
+      false;
+    const view = projectIntelligence(execution, permitted);
+    expect(view.options.objectives).toEqual([]);
+    expect(view.kpis[0].objective).toBeNull();
+    expect(JSON.stringify(view)).not.toContain('company/objective');
+    expect(
+      projectIntelligence(execution, permitted, {
+        objectiveKey: 'company/objective/v1',
+      }).kpis,
+    ).toEqual([]);
   });
 
   test.each([
@@ -798,6 +1068,53 @@ describe('independent Area 03 measured company results', () => {
   });
 });
 
+describe('Area 07 development scope selection', () => {
+  test('keeps approved plans reviewable without KPI observations and selects exact goal versions', () => {
+    const v1 = version(1, '2026-01-01');
+    const v2 = version(2, '2026-02-01');
+    v1.data.assignments = [];
+    v2.data.assignments = [];
+    const input = source([document([v1, v2])]);
+    const execution = projectExecution(
+      input,
+      emptyExecutionState(),
+      0,
+      '2026-02-20',
+    );
+    const selection: IntelligenceSelection = {
+      goals: [],
+      assignments: [],
+      actions: [],
+    };
+    const report = projectIntelligence(
+      execution,
+      planning(input),
+      {
+        cycle: '2026',
+        goalKey: 'production-plan/goal/v2',
+        startDate: '2026-01-01',
+        endDate: '2026-01-01',
+      },
+      undefined,
+      selection,
+    );
+    expect(report.kpis).toEqual([]);
+    expect(selection.assignments).toEqual([]);
+    expect(report.options.cycles).toContain('2026');
+    expect(selection.goals.map((g) => g.key)).toEqual([
+      'production-plan/goal/v2',
+    ]);
+    projectIntelligence(
+      execution,
+      planning(input),
+      { cycle: '2027' },
+      undefined,
+      selection,
+    );
+    expect(selection.goals).toEqual([]);
+  });
+});
+
 describe('report filter and export contracts', () => {
   test('validates query types, enum values and unknown keys', () => {
     expect(
@@ -818,9 +1135,19 @@ describe('report filter and export contracts', () => {
           scope: 'MY',
           cycle: '2026',
           startDate: '2026-01-01',
+          objectiveKey: 'company/objective/v2',
+          goalKey: 'production/goal/v1',
         }),
       ),
     ).toEqual([]);
+    expect(
+      validateSync(
+        plainToInstance(IntelligenceQueryDto, {
+          objectiveKey: 'objective',
+          goalKey: ['production/goal/v1'],
+        }),
+      ),
+    ).toHaveLength(2);
   });
 
   test('export uses projected values and provenance with complete filter context', () => {

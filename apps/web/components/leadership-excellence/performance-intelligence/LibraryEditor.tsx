@@ -12,7 +12,10 @@ import type {
   LibraryEntry,
   LibraryView,
 } from "@/services/leadership-excellence/performance-intelligence/library";
-import { planningFrequencies } from "@/services/leadership-excellence/performance-planning/calendar-options";
+import {
+  calendarFrequencyChoices,
+  planningFrequencies,
+} from "@/services/leadership-excellence/performance-planning/calendar-options";
 import {
   Button,
   control,
@@ -210,7 +213,14 @@ export function LibraryEditor({
     inputB: entry?.definition.inputB || "",
     aggregation: entry?.definition.aggregation || "SUM",
     dataSource: entry?.definition.dataSource || "",
-    suggestedFrequency: entry?.definition.suggestedFrequency || "",
+    suggestedFrequency:
+      entry?.definition.suggestedFrequency &&
+      (!adapt ||
+        calendarFrequencyChoices().some(
+          ([key]) => key === entry.definition.suggestedFrequency,
+        ))
+        ? entry.definition.suggestedFrequency
+        : "",
     approverId: adapt ? "" : entry?.approverId || "",
     adaptedFromId: adapt
       ? entry?.definition.id
@@ -473,7 +483,18 @@ export function LibraryEditor({
                 }
               >
                 <option value="">No suggestion</option>
-                {planningFrequencies.map(([key, label]) => (
+                {form.suggestedFrequency &&
+                  !calendarFrequencyChoices().some(
+                    ([key]) => key === form.suggestedFrequency,
+                  ) && (
+                    <option value={form.suggestedFrequency} disabled>
+                      {planningFrequencies.find(
+                        ([key]) => key === form.suggestedFrequency,
+                      )?.[1] || form.suggestedFrequency}{" "}
+                      (saved suggestion)
+                    </option>
+                  )}
+                {calendarFrequencyChoices().map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>

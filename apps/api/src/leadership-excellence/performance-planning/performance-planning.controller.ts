@@ -78,6 +78,12 @@ export class PerformancePlanningController {
     return this.library.list(query.kind);
   }
 
+  @Get('definition-catalogue')
+  @Header('Cache-Control', 'no-store')
+  definitionCatalogue(@CurrentUser() user: AccessTokenPayload) {
+    return this.service.getDefinitionCatalogue(user);
+  }
+
   @Get('backup')
   @Header('Cache-Control', 'no-store')
   exportBackup(@CurrentUser() user: AccessTokenPayload) {

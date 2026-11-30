@@ -29,16 +29,26 @@ export function printIntelligenceReport(report: HTMLElement): void {
     tr, [data-report-metric] { break-inside: avoid; }
     a, button { color: inherit; font: inherit; text-decoration: none; border: 0; padding: 0; background: none; }
     button { text-align: left; }
-    svg, [data-print-hidden] { display: none !important; }
+    svg:not([data-report-chart]), [data-print-hidden] { display: none !important; }
+    [data-report-chart] { display: block; width: 100%; height: auto; max-height: 230pt; break-inside: avoid; }
+    [data-print-title] { display: block; }
     [data-report-metrics] { display: flex; gap: 18pt; flex-wrap: wrap; }
     [data-report-metric] { min-width: 85pt; border: 1px solid #cbd5e1; padding: 9pt; }
     [data-report-metric] strong { display: block; font-size: 18pt; }
     [data-report-filters] { border-bottom: 1px solid #cbd5e1; padding-bottom: 9pt; }
     [data-report-badge] { display: inline-block; padding: 1pt 3pt; border: 1px solid #cbd5e1; margin: 1pt; font-size: 8pt; }
+    [data-report-scroll] { max-height: none !important; overflow: visible !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
   `;
   printDocument.head.appendChild(style);
-  printDocument.body.appendChild(report.cloneNode(true));
+  const copy = report.cloneNode(true) as HTMLElement;
+  // Keep the chosen view and its source caveats in the printed record.
+  copy
+    .querySelectorAll<HTMLDetailsElement>("details[data-report-notes]")
+    .forEach((details) => {
+      details.open = true;
+    });
+  printDocument.body.appendChild(copy);
   const cleanup = () => frame.remove();
   printWindow.addEventListener("afterprint", cleanup, { once: true });
   // Retain the frame until the browser has consumed its print document.

@@ -15,6 +15,7 @@ import {
 } from "@/services/leadership-excellence/calendar-display";
 import { Button, card, Modal } from "../performance-planning/PlanningUi";
 import { useLexPlanningPeriod } from "../LexPlanningPeriod";
+import { MeasureSourceLinks, PeriodSourceLinks } from "./ReportSourceLinks";
 
 const numberFormat = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 4,
@@ -533,6 +534,7 @@ export function MeasureDetail({
       }
     >
       <div className="space-y-5">
+        <MeasureSourceLinks measure={measure} />
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
           <h3 className="font-semibold">Actual definition</h3>
           <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">
@@ -573,7 +575,20 @@ export function MeasureDetail({
             </div>
             <div>
               <dt className="text-xs text-slate-500">Linked goal</dt>
-              <dd className="mt-1">{measure.goalTitle || "—"}</dd>
+              <dd className="mt-1">
+                {measure.goalHref ? (
+                  <Link
+                    href={measure.goalHref}
+                    prefetch={false}
+                    onClick={() => setCycle(measure.cycle)}
+                    className="text-indigo-700 hover:underline"
+                  >
+                    {measure.goalTitle}
+                  </Link>
+                ) : (
+                  measure.goalTitle || "—"
+                )}
+              </dd>
             </div>
           </dl>
         </section>
@@ -660,6 +675,10 @@ export function MeasureDetail({
                             <Badge tone="warning">Partial period</Badge>
                           </div>
                         )}
+                        <PeriodSourceLinks
+                          period={period}
+                          cycle={measure.cycle}
+                        />
                       </td>
                       <td className={cell}>
                         <Target value={period.target} upper={period.upper} />

@@ -8,7 +8,7 @@ import {
 } from '../common/contracts';
 import { StrategicDirectionService } from '../strategic-direction/strategic-direction.service';
 import { OrganisationFrameworkService } from '../organisation-framework/organisation-framework.service';
-import { PerformanceIntelligenceService } from '../performance-intelligence/performance-intelligence.service';
+import { PerformanceIntelligenceLibraryService } from '../performance-intelligence/library/performance-intelligence-library.service';
 import { WorkScheduleService, holidayCalendar } from '../../work/work-schedule';
 import { fromDbDate } from '../../work/work-date';
 import { validatePlanningCalendar } from './planning-calendar';
@@ -30,7 +30,7 @@ export class PlanningReferencesService {
     private readonly db: PrismaService,
     private readonly directionProvider: StrategicDirectionService,
     private readonly organisationProvider: OrganisationFrameworkService,
-    private readonly libraryProvider: PerformanceIntelligenceService,
+    private readonly libraryProvider: PerformanceIntelligenceLibraryService,
     private readonly schedules: WorkScheduleService,
   ) {}
 

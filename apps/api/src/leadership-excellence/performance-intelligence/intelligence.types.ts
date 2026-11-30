@@ -9,6 +9,9 @@ export interface IntelligenceFilters {
   endDate?: string;
   departmentId?: string;
   personId?: string;
+  /** Exact authorised document/item/vN identity, including its approved version. */
+  objectiveKey?: string;
+  goalKey?: string;
   pillar?: Pillar;
   alignment?: 'Q' | 'C' | 'D' | 'S' | 'M' | 'T' | 'OTHER';
   scope?: 'MY' | 'DEPARTMENT' | 'ORGANIZATION';
@@ -40,6 +43,9 @@ export interface IntelligencePeriod {
   partial: boolean;
   sourceResultId: string | null;
   officialResultId: string | null;
+  /** Opens the original approved assignment/measurement and dated observation. */
+  sourceHref?: string | null;
+  historyHref?: string | null;
   status: IntelligencePeriodStatus;
   /** Previous verified result survives an unverified correction. */
   correctionPending: boolean;
@@ -64,6 +70,16 @@ export interface IntelligenceCoverage {
   correctionPending: number;
   partial: boolean;
 }
+export interface IntelligencePlanReference {
+  key: string;
+  documentId: string;
+  itemId: string;
+  version: number;
+  cycle: string;
+  code: string;
+  title: string;
+  sourceHref: string;
+}
 export interface IntelligenceMeasure {
   key: string;
   source: 'AREA_04_KPI' | 'AREA_03_MEASURED_RESULT';
@@ -81,6 +97,8 @@ export interface IntelligenceMeasure {
   personName: string;
   goalKey: string;
   goalTitle: string;
+  goalHref?: string | null;
+  objective?: IntelligencePlanReference | null;
   code: string;
   name: string;
   pillar: Pillar | '';
@@ -130,6 +148,8 @@ export interface IntelligenceView {
     people: { id: string; name: string; departmentId: string | null }[];
     pillars: { code: Pillar; name: string }[];
     alignments: string[];
+    objectives?: IntelligencePlanReference[];
+    goals?: IntelligencePlanReference[];
   };
   summary: {
     kpis: number;
@@ -179,5 +199,124 @@ export interface IntelligenceView {
     overdue: boolean;
     sourceHref: string;
   }[];
+  /** Area 05 checks are attached only to matching authorised versions/periods. */
+  monitoring?: IntelligenceMonitoring;
+  /** Permission-safe Area 06 metadata; confidential notes stay in Area 06. */
+  development?: IntelligenceDevelopment;
   notes: string[];
+}
+
+export interface IntelligenceDevelopment {
+  summary: {
+    approvedReviews: number;
+    awaitingAcknowledgement: number;
+    acknowledgedReviews: number;
+    coachingConversations: number;
+    awaitingCoachingResponse: number;
+    effectiveActions: number;
+    partlyEffectiveActions: number;
+    notEffectiveActions: number;
+  };
+  reviews: {
+    id: string;
+    code: string;
+    type: 'DEPARTMENT' | 'PERSONAL';
+    version: number;
+    revisionInProgress: boolean;
+    planDocumentId: string;
+    planVersion: number | null;
+    departmentId: string | null;
+    departmentName: string;
+    subjectId: string;
+    subjectName: string;
+    reviewerId: string;
+    reviewerName: string;
+    periodStart: string;
+    periodEnd: string;
+    meetingDate: string;
+    nextReviewDate: string | null;
+    approvedAt: string;
+    acknowledgement: {
+      version: number;
+      employeeId: string;
+      acknowledgedAt: string;
+      concern: boolean;
+    } | null;
+    acknowledgementStatus:
+      | 'ACKNOWLEDGED'
+      | 'AWAITING_ACKNOWLEDGEMENT'
+      | 'NOT_REQUIRED';
+    restricted: boolean;
+    linkedActionIds: string[];
+    sourceHref: string;
+  }[];
+  coaching: {
+    id: string;
+    code: string;
+    kind: 'RECOGNITION' | 'FEEDBACK' | 'COACHING';
+    planDocumentId: string;
+    departmentId: string | null;
+    departmentName: string;
+    subjectId: string;
+    subjectName: string;
+    reviewerId: string;
+    reviewerName: string;
+    date: string;
+    relatesTo: string;
+    hasResponse: boolean;
+    linkedActionIds: string[];
+    sourceHref: string;
+  }[];
+  effectiveness: {
+    id: string;
+    actionId: string;
+    actionDocumentId: string | null;
+    actionTitle: string;
+    ownerId: string;
+    ownerName: string;
+    departmentId: string | null;
+    departmentName: string;
+    status: 'EFFECTIVE' | 'PARTLY_EFFECTIVE' | 'NOT_EFFECTIVE';
+    assessedById: string;
+    assessedByName: string;
+    assessedAt: string;
+    version: number;
+    sourceHref: string;
+    actionHref: string;
+  }[];
+}
+
+export interface IntelligenceMonitoring {
+  checks: {
+    measureKey: string;
+    assignmentId: string;
+    documentId: string;
+    version: number;
+    name: string;
+    periodId: string;
+    periodLabel: string;
+    actual: number;
+    target: number | null;
+    upper: number | null;
+    status:
+      | 'ON_TARGET'
+      | 'NEEDS_ATTENTION'
+      | 'BELOW_TARGET'
+      | 'NOT_MEASURED'
+      | 'TARGET_INCOMPLETE';
+    gap: number | null;
+    correctionPending: boolean;
+    verifiedAt: string;
+    sourceHref: string;
+  }[];
+  alerts: {
+    id: string;
+    kind: 'MISSING_RESULT' | 'VERIFIED_GAP' | 'OVERDUE_ACTION';
+    status: string;
+    title: string;
+    detail: string;
+    openedAt: string;
+    updatedAt: string;
+    sourceHref: string;
+  }[];
 }

@@ -19,6 +19,7 @@ import {
 import { canSeeAssignment, loadActor } from '../monitoring-scope';
 import { CALC_RULES } from '../calc/calc-rules';
 import { buildAssignmentView, type AssignmentView } from './performance-view';
+import type { MonitoringIntelligenceAssignment } from '../monitoring-intelligence.types';
 
 /** Last day of a YYYY-MM month as YYYY-MM-DD. */
 const monthEnd = (month: string) => {
@@ -72,6 +73,22 @@ export class PerformanceService {
       throw new NotFoundException('KPI not found');
     const [view] = await this.buildViews(user.organizationId, [a]);
     return view;
+  }
+
+  /** Bulk, permission-scoped period views with their approved source version. */
+  async getIntelligenceAssignments(
+    user: AccessTokenPayload,
+  ): Promise<MonitoringIntelligenceAssignment[]> {
+    const actor = await loadActor(this.prisma, user);
+    const assignments = (
+      await this.planning.listApprovedAssignments(user.organizationId)
+    ).filter((assignment) => canSeeAssignment(actor, assignment));
+    const views = await this.buildViews(user.organizationId, assignments);
+    return views.map((view, index) => ({
+      ...view,
+      documentId: assignments[index].documentId,
+      planVersion: assignments[index].planVersion,
+    }));
   }
 
   /** Shared with AlertsService so alerts use exactly the same rules as the screen. */

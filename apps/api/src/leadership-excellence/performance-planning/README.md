@@ -19,6 +19,7 @@ The API prefix is `/leadership-excellence/performance-planning`. Browser request
 | --- | --- |
 | `GET /workspace` | Actor-filtered planning records and existing EMS reference IDs; an empty workspace does not create business records |
 | `GET /library-templates?kind=finding\|objective\|department-goal` | Active shared examples from the database; authenticated tenant and module access are required |
+| `GET /definition-catalogue` | Tenant KRA/KPI definitions only; current effective library versions are projected without exposing plans or targets |
 | `POST /commands` | Mutate the shared workspace through validated commands |
 | `GET /approved` | Effective approved non-SWOT plans for downstream consumers, filtered for the requesting actor |
 | `GET /periods?start=YYYY-MM-DD&end=YYYY-MM-DD&frequency=MONTHLY` | Generate reporting periods without inventing target values |
@@ -43,12 +44,14 @@ The command envelope is `{ expectedRevision, action, documentId?, payload }`. Th
 - `LINK_ACTION` / `UNLINK_ACTION`: attach or detach a reference to an approved department action in a contribution plan. The reference keeps the department document ID, original action ID and approved version; it does not create another action.
 - `CONSIDER_PILLAR`: record that a fixed pillar has been assessed; empty quadrants are allowed.
 - `CONSIDER_ALL_PILLARS`: confirm all six fixed pillars together in one editable SWOT assessment. Existing confirmations stay marked; repeated requests never toggle them off. The audit records the newly considered pillars. Later finding edits still clear consideration for their affected primary/shared pillars, requiring renewed confirmation.
-- `SAVE_DEFINITION`: create or adapt a reusable KPI definition under an existing/new KRA without overwriting an existing definition.
+- `SAVE_DEFINITION`: create or adapt a reusable KPI definition under an existing/new KRA without overwriting an existing definition. The same ID is registered as an unapproved draft in the Area 07 definition library; an approval is never inferred from creation.
 - `SUBMIT`, `APPROVE`, `RETURN`: one designated authorised approver; finalisation validates completeness.
 - `REVISE`: open a draft with a reason and effective date while preserving approved versions.
 - `ACKNOWLEDGE`: acknowledge the employee's own effective approved individual plan.
 
 `LexPlanningWorkspace` stores one versioned JSON aggregate per organisation. All planning screens operate on this state. Commands use a database transaction and compare-and-swap on `revision`; a stale write returns `409` rather than overwriting another editor. Refresh the register and reconcile before retrying. This is an aggregate persistence model, not a new department/employee master.
+
+The independent `PerformanceIntelligenceLibraryModule` publishes approved definitions to Area 03 without importing the Area 07 reporting module. Library drafts, approved versions and audit records live in `state.definitionLibrary`. Effective definitions are resolved from the same workspace revision and organisation date as the plan read, so a concurrent approval or scheduled effective date cannot mix snapshots. Approved assignment snapshots remain unchanged. Backup restore cannot remove or change library approval history.
 
 `LexPlanningLibraryTemplate` is a separate global catalogue shared by all organisations. Templates are fetched from the database; reading the library never seeds records or creates a planning workspace. Selecting a template fills an editable form, and the existing save command creates the organisation's draft. Template content never supplies actual owners, organisation IDs, approved state or parent/source record links. An empty or unavailable catalogue is surfaced to the user rather than replaced with bundled frontend examples. Shared catalogue updates do not rewrite existing organisation drafts.
 
@@ -98,7 +101,9 @@ Measurements start PENDING. `VERIFY_RESULT {id, decision: "VERIFIED" | "REJECTED
 
 `SAVE_REVIEW {itemId, version, decision: "INVESTIGATE" | "SUSTAIN" | "REVISE", note, nextReviewDate}` records a management decision. Investigation may be recorded without a result; SUSTAIN requires the company's own latest verified measurement meeting its directional target. Department, individual and completed-action counts never replace company achievement. A REVISE decision does not silently change the approved target; use the authorised revision command.
 
-`SAVE_ITEM` actions can pin an approved department goal via `parent`, or one reviewed finding in their SWOT document via `sources`, without inventing an objective. Direct SWOT actions retain assessment confidentiality. `UPDATE_ACTION_PROGRESS` appends PLANNED/IN_PROGRESS/COMPLETED events, with completion evidence mandatory. `programmeActions` exposes authorised post-approval actions without modifying prior approved goal snapshots. `programmeActionProgress`, `programmeResults` and `programmeReviews` are filtered by the actor's approved-record access.
+`SAVE_ITEM` actions can pin an approved department goal via `parent`, or one reviewed finding in their SWOT document via `sources`, without inventing an objective. Direct SWOT actions retain assessment confidentiality. Their `UPDATE_ACTION_PROGRESS` command appends PLANNED/IN_PROGRESS/COMPLETED events, with completion evidence mandatory. `programmeActions` exposes authorised post-approval actions without modifying prior approved goal snapshots. `programmeActionProgress`, `programmeResults` and `programmeReviews` are filtered by the actor's approved-record access.
+
+For a goal-linked action, the planner enters named milestones with whole-number percentage weights totalling 100. A single completion step defaults to 100%. The action owner submits milestone evidence in Area 04 and a separate verifier accepts or returns it. The action's progress is the sum of accepted weights. KPI results retain their own verification workflow.
 
 ## Evidence and backups
 

@@ -1,3 +1,10 @@
+import type {
+  ApprovedCalendarSnapshot,
+  CalendarAudience,
+  CalendarPeriod,
+  CalendarRules,
+} from '../common/contracts';
+
 export type Pillar = 'LEX' | 'PEX' | 'OPX' | 'CMX' | 'SGEX' | 'FPEX';
 export type PlanKind =
   | 'SWOT'
@@ -18,6 +25,8 @@ export type Frequency =
   | 'FORTNIGHTLY'
   | 'TWICE_MONTHLY'
   | 'MONTHLY'
+  | 'EVERY_TWO_MONTHS'
+  | 'CUSTOM'
   | 'QUARTERLY'
   | 'HALF_YEARLY'
   | 'YEARLY';
@@ -146,9 +155,17 @@ export interface TargetPeriod {
   upper: number | null;
   scheduled?: boolean;
   submissionDate?: string;
+  /** Approved local deadline metadata; absent on legacy target periods. */
+  submissionTime?: string;
+  submissionTimeZone?: string;
+  verificationDate?: string;
+  reviewDate?: string;
+  verificationPendingSubmission?: boolean;
+  partial?: boolean;
 }
 export interface PlanningCalendar {
   id: string;
+  name?: string;
   version: string | number;
   source: 'AREA_02' | 'WORK_SETTINGS';
   approved: boolean;
@@ -163,6 +180,17 @@ export interface PlanningCalendar {
   fortnightAnchor: string;
   twiceMonthlySplit: number;
   submissionDueDays: number;
+  /** Materialised publication retained by the Area 02 adapter, never draft rules. */
+  area02?: {
+    audience: CalendarAudience;
+    periods: Partial<Record<Frequency, CalendarPeriod[]>>;
+    reviews: ApprovedCalendarSnapshot['reviews'];
+    responsibilities: CalendarRules['responsibilities'];
+    reviewFrequency: Frequency;
+    exceptions: CalendarRules['exceptions'];
+    approvedAt: string;
+    approvedByUserId: string;
+  };
 }
 export interface Assignment extends Stamp {
   ownerId?: string;
@@ -183,7 +211,13 @@ export interface Assignment extends Stamp {
   upper: number | null;
   targets: TargetPeriod[];
 }
+export interface ActionMilestone {
+  id: string;
+  title: string;
+  weight: number;
+}
 export interface DeliveryAction extends Stamp {
+  milestones?: ActionMilestone[];
   parent?: ParentGoal | null;
   title: string;
   goalId: string;
@@ -300,8 +334,13 @@ export interface KpiDefinition {
   aggregation: 'SUM' | 'RATIO' | 'CLOSING' | 'MILESTONE';
   source: 'REFERENCE' | 'CUSTOM';
   adaptedFromId?: string;
+  /** Definition-level guidance; assignment owners and schedules remain in Area 03. */
+  dataSource?: string;
+  suggestedFrequency?: Frequency | '';
 }
 export interface PlanningState {
+  /** Shared Area 07 library approvals, stored with the single planning catalogue. */
+  definitionLibrary?: import('../performance-intelligence/library/library.types').DefinitionLibrary;
   /** Monotonic department goal numbers, scoped by period, department and parent identity. */
   departmentGoalSequences?: Record<string, number>;
   programmeResults?: ProgrammeResult[];
@@ -404,7 +443,7 @@ export interface PlanningView {
   programmeResults?: ProgrammeResult[];
   programmeReviews?: ProgrammeReview[];
   programmeActionProgress?: ProgrammeActionProgress[];
-  programmeActions?: { documentId: string; action: DeliveryAction }[];
+  programmeActions?: { documentId: string; action: DeliveryAction; readOnly?: boolean }[];
   revision: number;
   references: PlanningReferences;
   actor: PlanningActor;

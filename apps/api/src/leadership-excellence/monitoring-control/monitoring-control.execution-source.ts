@@ -5,9 +5,9 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
-import { Role } from 'src/common/enum/role.enum';
+import { PrismaService } from '../../prisma/prisma.service';
+import type { AccessTokenPayload } from '../../auth/access-token-payload';
+import { Role } from '../../common/enum/role.enum';
 import { PerformancePlanningService } from '../performance-planning/performance-planning.service';
 import { ExecutionService } from '../execution/execution.service';
 import {
@@ -24,6 +24,7 @@ import type {
 } from '../execution/execution.types';
 import type { TargetPeriod } from '../performance-planning/planning.types';
 import type {
+  ActionFacts,
   ApprovedGoal,
   ApprovedKpiAssignment,
   DecisionOutcome,
@@ -33,6 +34,7 @@ import type {
   PendingActionCheck,
   PerformancePlanningProvider,
   PeriodTarget,
+  ReviewablePlan,
   SubmittedResult,
   TrackedAction,
 } from '../common/contracts';
@@ -233,13 +235,12 @@ export class MonitoringExecutionSource
     ref: { documentId: string; version: number },
   ): Promise<PeriodTarget[]> {
     const view = await this.orgView(organizationId);
-    const row =
-      view.assignments.find(
-        (r) =>
-          r.assignment.id === assignmentId &&
-          r.documentId === ref.documentId &&
-          r.version === ref.version,
-      ) ?? this.chosenRows(view).find((r) => r.assignment.id === assignmentId);
+    const row = view.assignments.find(
+      (r) =>
+        r.assignment.id === assignmentId &&
+        r.documentId === ref.documentId &&
+        r.version === ref.version,
+    );
     return row ? row.periods.map((p) => this.toTarget(p)) : [];
   }
 
@@ -329,6 +330,8 @@ export class MonitoringExecutionSource
         {
           submissionId: r.id,
           assignmentId: row.assignment.id,
+          documentId: row.documentId,
+          planVersion: row.version,
           periodId: r.periodId,
           periodStart: target.start,
           periodEnd: target.end,
@@ -467,6 +470,83 @@ export class MonitoringExecutionSource
     } finally {
       this.forget(user.organizationId);
     }
+  }
+
+  // ── Area 06 (reviews read plans and action facts) ───────────────────────
+
+  /** Current approved department and individual plans, with their goals and KPIs. */
+  async listReviewablePlans(organizationId: string): Promise<ReviewablePlan[]> {
+    const view = await this.orgView(organizationId);
+    const plans = new Map<string, ReviewablePlan>();
+    for (const g of view.goals) {
+      if (!g.current || (g.kind !== 'DEPARTMENT' && g.kind !== 'INDIVIDUAL'))
+        continue;
+      let plan = plans.get(g.documentId);
+      if (!plan) {
+        plan = {
+          documentId: g.documentId,
+          version: g.version,
+          kind: g.kind,
+          cycle: g.cycle,
+          title: g.planTitle,
+          departmentId: g.departmentId || null,
+          scopeId: g.scopeId,
+          goals: [],
+          assignments: [],
+        };
+        plans.set(g.documentId, plan);
+      }
+      plan.goals.push({
+        id: g.item.id,
+        version: g.version,
+        code: g.item.code,
+        title: g.item.title,
+        ownerId: g.item.ownerId,
+        kind: g.itemKind,
+      });
+      plan.version = Math.max(plan.version, g.version);
+    }
+    for (const row of view.assignments) {
+      const plan = plans.get(row.documentId);
+      if (!plan || !row.current) continue;
+      const a = row.assignment;
+      const goal = view.goals.find((g) => g.key === row.goalKey);
+      plan.assignments.push({
+        id: a.id,
+        version: row.version,
+        code: a.code || row.definition.code,
+        name: row.definition.name,
+        unit: row.definition.unit,
+        ownerId: a.ownerId || goal?.item.ownerId || a.providerId,
+        reviewFrequency: String(a.reviewFrequency || ''),
+      });
+      plan.version = Math.max(plan.version, row.version);
+    }
+    return [...plans.values()];
+  }
+
+  /** Every Area 04 action (current plan version) with its check details. */
+  async listActionFacts(organizationId: string): Promise<ActionFacts[]> {
+    const view = await this.orgView(organizationId);
+    return view.actions.map((a) => {
+      const update = this.updateOf(view, a);
+      const tracked = this.toAction(a, update);
+      const goal = view.goals.find((g) => g.key === a.goalKey);
+      const check =
+        tracked.status === 'VERIFIED'
+          ? update?.history.filter((h) => h.event === 'COMPLETED').at(-1)
+          : undefined;
+      return {
+        ...tracked,
+        goalId: itemIdOf(a.goalKey),
+        goalTitle: a.goalTitle,
+        goalOwnerId: goal?.item.ownerId ?? null,
+        expectedResult: a.action.expectedResult || '',
+        evidence: update?.evidence || null,
+        checkedById: check ? this.personOf(view, check.by) : null,
+        checkedAt: check?.at ?? null,
+      };
+    });
   }
 
   /** Not offered by Area 04 yet; the screen links an existing action instead. */

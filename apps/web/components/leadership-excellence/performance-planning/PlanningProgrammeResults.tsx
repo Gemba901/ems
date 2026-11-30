@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { formatDateOnly } from "@/lib/work/format";
 import { useAuthStore } from "@/store/auth.store";
@@ -14,6 +15,8 @@ import {
   type ProgrammeCommitment,
 } from "@/services/leadership-excellence/performance-planning/programme";
 import { usePlanning } from "./PlanningProvider";
+import { approvedPlanningSource } from "@/services/leadership-excellence/source-navigation";
+import { setPlanningUrl } from "./PlanningUrlState";
 import { planningToday } from "./PlanningLinks";
 import { Button, control, ErrorList, Field, Modal } from "./PlanningUi";
 
@@ -35,18 +38,38 @@ export function PlanningProgrammeResults({
   onNewFinding: () => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const search = useSearchParams();
   const today = planningToday(data.references.timeZone);
-  const commitments = programmeCommitments(data, cycle, today);
+  const sourceDocumentId = search.get("document");
+  const sourceItemId = search.get("item");
+  const sourceVersion = Number(search.get("version"));
+  const sourceResultId = search.get("result");
+  const sourceStart = search.get("start"), sourceEnd = search.get("end");
+  const sourceRequested = !!(sourceDocumentId || sourceItemId || search.get("version") || sourceResultId);
+  const requestedSnapshot = data.documents.find((document) => document.id === sourceDocumentId)
+    ?.versions.find((snapshot) => snapshot.version === sourceVersion);
+  const sourceKind = requestedSnapshot?.data.objectives.some((item) => item.id === sourceItemId) ? "objective" : "goal";
+  const source = sourceRequested ? approvedPlanningSource(data, {
+    documentId: sourceDocumentId || "", itemId: sourceItemId || "", version: sourceVersion, kind: sourceKind, cycle,
+  }, today) : null;
+  const commitments: ProgrammeCommitment[] = sourceRequested ? (source ? [{
+    document: source.document, item: source.item, version: source.snapshot.version,
+    kind: sourceKind === "objective" ? "OBJECTIVE" : "GOAL", title: source.item.title, direction: source.item.direction || "",
+  }] : []) : programmeCommitments(data, cycle, today);
   const documentIds = new Set(
     data.documents
       .filter((plan) => plan.cycle === cycle)
       .map((plan) => plan.id),
   );
-  const results = (data.programmeResults || []).filter((row) =>
-    documentIds.has(row.documentId),
-  );
+  const results = (data.programmeResults || []).filter((row) => documentIds.has(row.documentId) &&
+    (!sourceRequested || (!!source && row.documentId === source.document.id && row.itemId === source.item.id &&
+      row.itemKind === (sourceKind === "objective" ? "OBJECTIVE" : "GOAL") && row.version === source.snapshot.version &&
+      (!sourceStart || row.periodStart === sourceStart) && (!sourceEnd || row.periodEnd === sourceEnd))));
+  const requestedResultAvailable = !sourceResultId || results.some((result) => result.id === sourceResultId);
   const reviews = (data.programmeReviews || []).filter((row) =>
-    documentIds.has(row.documentId),
+    documentIds.has(row.documentId) && (!sourceRequested || (!!source && row.documentId === source.document.id &&
+      row.itemId === source.item.id && row.version === source.snapshot.version &&
+      (!(sourceStart || sourceEnd) || results.some((result) => result.id === row.resultId)))),
   );
   const progress = (data.programmeActionProgress || []).filter((row) =>
     documentIds.has(row.documentId),
@@ -62,9 +85,13 @@ export function PlanningProgrammeResults({
     useState<keyof typeof decisionNames>("INVESTIGATE");
   const [nextDate, setNextDate] = useState("");
   const [error, setError] = useState("");
-  const management = ["ADMIN", "SUPER_ADMIN", "MANAGEMENT", "HOD"].includes(
+  const management = !sourceRequested && ["ADMIN", "SUPER_ADMIN", "MANAGEMENT", "HOD"].includes(
     data.actor.role,
   );
+  useEffect(() => {
+    if (sourceResultId && requestedResultAvailable)
+      document.getElementById(`planning-result-${encodeURIComponent(sourceResultId)}`)?.scrollIntoView({ block: "center" });
+  }, [sourceResultId, requestedResultAvailable]);
   const name = (id: string) =>
     data.references.people.find(
       (person) => person.userId === id || person.id === id,
@@ -123,6 +150,15 @@ export function PlanningProgrammeResults({
   }
   return (
     <div className="space-y-5">
+      {sourceRequested && (
+        <section className="programme-card" aria-label="Reported measurement source">
+          <p className="text-sm">{source && requestedResultAvailable
+            ? `Source measurements · ${source.item.code} · Approved v${source.snapshot.version}. Recorded and verified entries below retain their original dates and values.`
+            : "The requested approved source or result is not available for this period and permission scope."}</p>
+          {search.get("history") === "1" && <p className="mt-2 text-sm text-slate-500">The measurement log shows the recorded entries for this exact version and period, including verification and related review decisions.</p>}
+          <button type="button" className="mt-2 text-sm text-indigo-700 underline" onClick={() => setPlanningUrl({ document: null, item: null, version: null, start: null, end: null, result: null, history: null })}>Back to all results</button>
+        </section>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2>Results & review</h2>
@@ -301,7 +337,7 @@ export function PlanningProgrammeResults({
                       (plan) => plan.id === row.documentId,
                     );
                     return (
-                      <tr key={row.id}>
+                      <tr key={row.id} id={`planning-result-${encodeURIComponent(row.id)}`} className={sourceResultId === row.id ? "bg-indigo-50/60" : ""}>
                         <td className="min-w-48">
                           <strong>{item.title}</strong>
                           <p className="mt-1 text-slate-500">
@@ -332,7 +368,7 @@ export function PlanningProgrammeResults({
                                 : "Pending verification"}
                           </span>
                           <p className="mt-2 text-slate-500">
-                            Recorded by {name(row.recordedBy)}
+                            Recorded by {name(row.recordedBy)} · {row.recordedAt}
                           </p>
                           {row.verifiedBy && (
                             <p className="text-slate-500">
@@ -635,7 +671,7 @@ function ProgrammeResultEditor({
     >
       <ErrorList error={error} />
       <p className="mb-4 text-xs text-slate-500">
-        Enter a result from the commitment's own source.
+        Enter a result from the commitment&apos;s own source.
       </p>
       <div className="space-y-4">
         <Field label="Approved commitment">

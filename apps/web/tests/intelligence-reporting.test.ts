@@ -47,6 +47,8 @@ test("report and authenticated CSV use identical encoded filters and cancellatio
     scope: "MY" as const,
     search: "Q&D + <review>",
     departmentId: undefined,
+    objectiveKey: "company/objective/v2",
+    goalKey: "department/goal/v3",
   };
   await IntelligenceReportingService.getView(
     "stale-token",
@@ -64,6 +66,11 @@ test("report and authenticated CSV use identical encoded filters and cancellatio
   assert.equal(calls[0].url.search, calls[1].url.search);
   assert.equal(calls[1].url.searchParams.get("search"), filters.search);
   assert.equal(calls[1].url.searchParams.has("departmentId"), false);
+  assert.equal(
+    calls[1].url.searchParams.get("objectiveKey"),
+    filters.objectiveKey,
+  );
+  assert.equal(calls[1].url.searchParams.get("goalKey"), filters.goalKey);
   assert.equal(
     calls[1].url.pathname,
     "/api/leadership-excellence/performance-intelligence/reports/export.csv",

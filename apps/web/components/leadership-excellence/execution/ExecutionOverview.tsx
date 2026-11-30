@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, LifeBuoy, Play } from "lucide-react";
 import type {
   ExecutionGoal,
@@ -22,9 +21,19 @@ const BASE = "/leadership-excellence/execution";
 export function ExecutionOverview() {
   const { data } = useExecution();
   const router = useRouter();
-  const { goals, assignments, actions, scope, cycle } = useExecutionScope();
-  const [selected, setSelected] = useState<string | null>(null);
-  const goal = goals.find((g) => g.key === selected);
+  const { goals, assignments, actions, scope, cycle, department } = useExecutionScope();
+  const search = useSearchParams();
+  const selected = search.get("goal");
+  const setSelected = (key: string | null) => {
+    const params = new URLSearchParams(search.toString());
+    if (key) params.set("goal", key);
+    else params.delete("goal");
+    router.replace(`${BASE}?${params}`, { scroll: false });
+  };
+  // Reporting links pin an approved version, including historical versions.
+  // Read only from the API's permitted records; never substitute the newest goal.
+  const goal = data.goals.find((g) => g.key === selected && g.cycle === cycle &&
+    (scope === "personal" ? g.personal : !department || g.departmentId === department));
   const current = assignments.filter((a) => a.current);
   const pending = data.results.filter(
     (r) =>
@@ -43,9 +52,9 @@ export function ExecutionOverview() {
     data.references.people.find((p) => p.id === id)?.name || "Not assigned";
   const actionsFor = (entry: ExecutionGoal) =>
     actions.filter(
-      (a) => a.goalKey === entry.key || a.action.goalId === entry.item.id,
+      (a) => a.goalKey === entry.key,
     );
-  if (!goals.length && !current.length && !actions.length && !support.length)
+  if (!selected && !goals.length && !current.length && !actions.length && !support.length)
     return (
       <Empty
         title={
@@ -61,6 +70,12 @@ export function ExecutionOverview() {
     );
   return (
     <div className="space-y-5">
+      {selected && !goal && (
+        <p role="alert" className={card}>
+          This approved goal version is not available in your selected period or permission scope.
+          <button type="button" onClick={() => setSelected(null)} className="ml-2 text-indigo-700 underline">Close source link</button>
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
           label="Approved goals"
@@ -170,6 +185,7 @@ export function ExecutionOverview() {
           onClose={() => setSelected(null)}
         >
           <div className="space-y-6">
+            <p className="text-sm text-slate-500">{goal.item.code} · Approved v{goal.version}{!goal.current ? " · Historical version" : ""}</p>
             <div className="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-4">
               <Fact title="Owner" value={person(goal.item.ownerId)} />
               <Fact
@@ -186,7 +202,7 @@ export function ExecutionOverview() {
             <section>
               <h3 className="font-semibold">KPIs & performance results</h3>
               <KpiRows
-                entries={current.filter((a) => a.goalKey === goal.key)}
+                entries={assignments.filter((a) => a.goalKey === goal.key)}
               />
             </section>
             <section className="border-t border-slate-200 pt-5">
@@ -273,7 +289,7 @@ export function ExecutionOverview() {
                 People contributing to this goal
               </summary>
               <p className="mt-3">Goal owner: {person(goal.item.ownerId)}</p>
-              {current
+              {assignments
                 .filter((a) => a.goalKey === goal.key)
                 .map((a) => (
                   <p key={a.key} className="mt-2 text-slate-600">

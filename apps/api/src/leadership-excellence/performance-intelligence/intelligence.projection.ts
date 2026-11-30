@@ -24,9 +24,11 @@ import type {
   IntelligenceCoverage,
   IntelligenceFilters,
   IntelligenceMeasure,
+  IntelligencePlanReference,
   IntelligencePeriod,
   IntelligenceView,
 } from './intelligence.types';
+import type { IntelligenceSelection } from './intelligence.selection';
 
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -323,6 +325,7 @@ export function projectIntelligence(
   planning: PlanningView,
   input: IntelligenceFilters = {},
   generatedAt = new Date().toISOString(),
+  selection?: IntelligenceSelection,
 ): IntelligenceView {
   const filters = normaliseIntelligenceFilters(input, execution);
   const manager = isManager(execution.actor);
@@ -347,12 +350,21 @@ export function projectIntelligence(
   type Context = { pillar: Pillar | ''; alignments: string[] };
   const lineage = new Map<
     string,
-    { meta: Context | null; parentKey: string | null }
+    {
+      meta: Context | null;
+      parentKey: string | null;
+      kind: 'OBJECTIVE' | 'GOAL';
+      reference: IntelligencePlanReference;
+    }
   >();
   const rememberContext = (
     key: string,
     item: Goal | Objective,
     parentKey: string | null,
+    kind: 'OBJECTIVE' | 'GOAL',
+    documentId: string,
+    version: number,
+    cycle: string,
   ) => {
     lineage.set(key, {
       meta:
@@ -367,6 +379,19 @@ export function projectIntelligence(
             }
           : null,
       parentKey,
+      kind,
+      reference: {
+        key,
+        documentId,
+        itemId: item.id,
+        version,
+        cycle,
+        code: item.code,
+        title: item.title,
+        sourceHref: goals.has(key)
+          ? `/leadership-excellence/execution?cycle=${encodeURIComponent(cycle)}&scope=${filters.scope === 'MY' ? 'personal' : 'department'}&goal=${encodeURIComponent(key)}`
+          : `/leadership-excellence/performance-planning/objectives?cycle=${encodeURIComponent(cycle)}&source=${kind.toLowerCase()}&document=${encodeURIComponent(documentId)}&item=${encodeURIComponent(item.id)}&version=${version}`,
+      },
     });
   };
   // Area 03 authorises approved company definitions even when Area 04 returns
@@ -376,24 +401,146 @@ export function projectIntelligence(
     for (const snapshot of document.versions.filter(
       (s) => s.effectiveDate <= today,
     )) {
+      // Legacy company plans store direction-only objectives beside their goals.
+      // Only an actual objective approval (or a whole-plan approval) authorises it;
+      // a copied draft in another item's snapshot is not an approved objective.
+      for (const objective of snapshot.data.objectives) {
+        if (
+          (snapshot.itemVersions?.[objective.id] &&
+            snapshot.itemVersions[objective.id] !== snapshot.version) ||
+          (snapshot.approvedItem &&
+            (snapshot.approvedItem.kind !== 'objective' ||
+              snapshot.approvedItem.itemId !== objective.id))
+        )
+          continue;
+        rememberContext(
+          keyFor(document.id, objective.id, snapshot.version),
+          objective,
+          null,
+          'OBJECTIVE',
+          document.id,
+          snapshot.version,
+          document.cycle,
+        );
+      }
       for (const row of approvedPlanningItems(document, snapshot)) {
         const item: Goal | Objective =
           row.itemKind === 'OBJECTIVE'
             ? snapshot.data.objectives.find((o) => o.id === row.goal.id)!
             : row.goal;
         const parent = 'parent' in item ? item.parent : null;
+        const objectiveId = 'objectiveId' in item ? item.objectiveId : '';
+        const objectiveVersion = objectiveId
+          ? snapshot.itemVersions?.[objectiveId] ||
+            (!snapshot.approvedItem ? snapshot.version : null)
+          : null;
         rememberContext(
           keyFor(document.id, item.id, snapshot.version),
           item,
           parent
             ? keyFor(parent.documentId, parent.goalId, parent.version)
-            : null,
+            : objectiveVersion
+              ? keyFor(document.id, objectiveId, objectiveVersion)
+              : null,
+          row.itemKind,
+          document.id,
+          snapshot.version,
+          document.cycle,
         );
       }
     }
   }
   for (const goal of execution.goals)
-    rememberContext(goal.key, goal.item, goal.parentKey);
+    rememberContext(
+      goal.key,
+      goal.item,
+      goal.parentKey || lineage.get(goal.key)?.parentKey || null,
+      goal.itemKind,
+      goal.documentId,
+      goal.version,
+      goal.cycle,
+    );
+
+  // A shared action keeps one original identity even when another approved goal
+  // explicitly commits to it. Include that relationship without copying the action.
+  const linkedActionGoals = new Map<string, Set<string>>();
+  for (const goal of execution.goals.filter((row) => row.current)) {
+    const document = planning.documents.find(
+      (row) => row.id === goal.documentId && row.permissions.canRead,
+    );
+    const snapshot = document?.versions.find(
+      (row) => row.version === goal.version && row.effectiveDate <= today,
+    );
+    if (
+      !document ||
+      !snapshot ||
+      !approvedPlanningItems(document, snapshot).some(
+        (row) => row.goal.id === goal.item.id && row.itemKind === goal.itemKind,
+      )
+    )
+      continue;
+    for (const link of snapshot.data.actionLinks || []) {
+      if (link.goalId !== goal.item.id) continue;
+      const action = execution.actions.find(
+        (row) =>
+          row.documentId === link.documentId &&
+          row.version === link.version &&
+          row.action.id === link.actionId,
+      );
+      if (!action) continue;
+      const linked = linkedActionGoals.get(action.key) || new Set<string>();
+      linked.add(goal.key);
+      linkedActionGoals.set(action.key, linked);
+    }
+  }
+
+  const ancestors = (key: string) => {
+    const chain: NonNullable<ReturnType<typeof lineage.get>>[] = [];
+    const visited = new Set<string>();
+    let current: string | null = key;
+    while (current && !visited.has(current)) {
+      visited.add(current);
+      const node = lineage.get(current);
+      if (!node) break; // Never infer an inaccessible or legacy parent identity.
+      chain.push(node);
+      current = node.parentKey;
+    }
+    return chain;
+  };
+  const objectiveOptions = new Map<string, IntelligencePlanReference>();
+  const goalOptions = new Map<string, IntelligencePlanReference>();
+  const selectLineage = (key: string) => {
+    const chain = ancestors(key);
+    // Choices are limited to already-authorised records matching the other filters.
+    // Keep choices independent of their own selector so a selection can be changed.
+    for (const node of chain)
+      (node.kind === 'OBJECTIVE' ? objectiveOptions : goalOptions).set(
+        node.reference.key,
+        node.reference,
+      );
+    return (
+      (!filters.objectiveKey ||
+        chain.some(
+          (node) =>
+            node.kind === 'OBJECTIVE' &&
+            node.reference.key === filters.objectiveKey,
+        )) &&
+      (!filters.goalKey ||
+        chain.some(
+          (node) =>
+            node.kind === 'GOAL' && node.reference.key === filters.goalKey,
+        ))
+    );
+  };
+  const sourceContext = (key: string) => ({
+    goalHref:
+      lineage.get(key)?.kind === 'GOAL'
+        ? lineage.get(key)!.reference.sourceHref
+        : null,
+    objective:
+      ancestors(key).find((node) => node.kind === 'OBJECTIVE')?.reference ||
+      null,
+  });
   const within = (start: string, end: string) =>
     (!filters.startDate || start >= filters.startDate) &&
     (!filters.endDate || end <= filters.endDate);
@@ -426,6 +573,48 @@ export function projectIntelligence(
     (!filters.alignment || meta.alignments.includes(filters.alignment)) &&
     (!filters.search ||
       search.toLocaleLowerCase().includes(filters.search.toLocaleLowerCase()));
+
+  // Area 06 can review a plan before any KPI observations exist. Reuse the
+  // exact authorised lineage/scope filters, without depending on result rows.
+  // Dates are applied to review/coaching/assessment dates by its composer.
+  if (selection) {
+    selection.goals = execution.goals.filter(
+      (goal) =>
+        selectedContext(
+          goal.cycle,
+          goal.departmentId,
+          [
+            goal.item.ownerId,
+            goal.kind === 'INDIVIDUAL' ? goal.scopeId : '',
+            ...execution.assignments
+              .filter((a) => a.goalKey === goal.key)
+              .flatMap((a) => [
+                a.assignment.ownerId || '',
+                a.assignment.providerId,
+              ]),
+          ],
+          context(goal),
+          `${goal.item.code} ${goal.item.title} ${goal.planTitle}`,
+        ) && selectLineage(goal.key),
+    );
+    const selectedGoalKeys = new Set(selection.goals.map((g) => g.key));
+    selection.assignments = execution.assignments.filter(
+      (a) => a.effectiveDate <= today && selectedGoalKeys.has(a.goalKey),
+    );
+    selection.actions = execution.actions.filter(
+      (row) =>
+        selectedContext(
+          row.cycle,
+          row.departmentId,
+          [row.action.ownerId],
+          context(goals.get(row.goalKey)),
+          `${row.action.title} ${row.goalTitle}`,
+        ) &&
+        [row.goalKey, ...(linkedActionGoals.get(row.key) || [])]
+          .map(selectLineage)
+          .some(Boolean),
+    );
+  }
 
   const kpis: IntelligenceMeasure[] = [];
   const eligibleAssignments: ExecutionAssignment[] = [];
@@ -531,6 +720,7 @@ export function projectIntelligence(
       periods.push(historical);
     }
     if (!periods.length && (filters.startDate || filters.endDate)) continue;
+    if (!selectLineage(assignment.goalKey)) continue;
     const ownerId =
       assignment.assignment.ownerId || assignment.assignment.providerId;
     kpis.push(
@@ -552,6 +742,7 @@ export function projectIntelligence(
           personName: personName(ownerId),
           goalKey: assignment.goalKey,
           goalTitle: assignment.goalTitle,
+          ...sourceContext(assignment.goalKey),
           code: assignment.assignment.code,
           name: assignment.definition.name,
           ...meta,
@@ -561,7 +752,28 @@ export function projectIntelligence(
           definition: structuredClone(assignment.definition),
           measurementDefinition: assignment.definition.meaning,
           measurementSource: assignment.assignment.source,
-          periods,
+          periods: periods.map((period) => {
+            const sourceHref = `/leadership-excellence/execution/results-entry?${new URLSearchParams(
+              {
+                cycle: assignment.cycle,
+                scope: filters.scope === 'MY' ? 'personal' : 'department',
+                assignment: assignment.key,
+                period:
+                  results.find((result) => result.id === period.sourceResultId)
+                    ?.periodId || period.id,
+                start: period.start,
+                end: period.end,
+                ...(period.sourceResultId
+                  ? { result: period.sourceResultId }
+                  : {}),
+              },
+            ).toString()}`;
+            return {
+              ...period,
+              sourceHref,
+              historyHref: `${sourceHref}&history=1`,
+            };
+          }),
           sourceHref: `/leadership-excellence/execution/results-entry?cycle=${encodeURIComponent(assignment.cycle)}&scope=${filters.scope === 'MY' ? 'personal' : 'department'}&assignment=${encodeURIComponent(assignment.key)}`,
         },
         today,
@@ -708,6 +920,7 @@ export function projectIntelligence(
           periods.push(historical);
         }
         if (!periods.length) continue;
+        if (!selectLineage(key)) continue;
         measuredResults.push(
           finishMeasure(
             {
@@ -729,6 +942,7 @@ export function projectIntelligence(
               personName: personName(item.ownerId),
               goalKey: key,
               goalTitle: item.title,
+              ...sourceContext(key),
               code: item.code,
               name: item.measure || item.title,
               ...meta,
@@ -741,8 +955,27 @@ export function projectIntelligence(
                 'dataSource' in item
                   ? item.dataSource || ''
                   : (item as Goal).source || '',
-              periods,
-              sourceHref: `/leadership-excellence/performance-planning/results?document=${encodeURIComponent(document.id)}&item=${encodeURIComponent(item.id)}`,
+              periods: periods.map((period) => {
+                const sourceHref = `/leadership-excellence/performance-planning/results?${new URLSearchParams(
+                  {
+                    cycle: document.cycle,
+                    document: document.id,
+                    item: item.id,
+                    version: String(snapshot.version),
+                    start: period.start,
+                    end: period.end,
+                    ...(period.sourceResultId
+                      ? { result: period.sourceResultId }
+                      : {}),
+                  },
+                ).toString()}`;
+                return {
+                  ...period,
+                  sourceHref,
+                  historyHref: `${sourceHref}&history=1`,
+                };
+              }),
+              sourceHref: `/leadership-excellence/performance-planning/results?cycle=${encodeURIComponent(document.cycle)}&document=${encodeURIComponent(document.id)}&item=${encodeURIComponent(item.id)}&version=${snapshot.version}`,
             },
             today,
           ),
@@ -761,7 +994,11 @@ export function projectIntelligence(
           [row.action.ownerId],
           context(goal),
           `${row.action.title} ${row.goalTitle}`,
-        ) && within(row.action.dueDate, row.action.dueDate)
+        ) &&
+        within(row.action.dueDate, row.action.dueDate) &&
+        [row.goalKey, ...(linkedActionGoals.get(row.key) || [])]
+          .map(selectLineage)
+          .some(Boolean)
       );
     })
     .map((row) => {
@@ -800,7 +1037,9 @@ export function projectIntelligence(
           [row.requestorId, row.assignedToId],
           context(goal),
           `${row.title} ${goal?.item.title || row.goalTitle || ''}`,
-        ) && within(row.dueDate, row.dueDate)
+        ) &&
+        within(row.dueDate, row.dueDate) &&
+        selectLineage(row.goalKey)
       );
     })
     .map((row) => ({
@@ -821,6 +1060,10 @@ export function projectIntelligence(
     }));
   const measures = [...kpis, ...measuredResults];
   const peopleIds = new Set([
+    ...(selection?.goals || []).flatMap((g) => [
+      g.item.ownerId,
+      g.kind === 'INDIVIDUAL' ? g.scopeId : '',
+    ]),
     ...eligibleAssignments.flatMap((a) => [
       a.assignment.ownerId,
       a.assignment.providerId,
@@ -830,6 +1073,7 @@ export function projectIntelligence(
     ...support.map((s) => s.assignedToId),
   ]);
   const departmentIds = new Set([
+    ...(selection?.goals || []).map((g) => g.departmentId),
     ...eligibleAssignments.map((a) => a.departmentId),
     ...measuredOptions.map((m) => m.departmentId),
   ]);
@@ -857,6 +1101,7 @@ export function projectIntelligence(
     options: {
       cycles: [
         ...new Set([
+          ...(selection?.goals || []).map((g) => g.cycle),
           ...eligibleAssignments.map((a) => a.cycle),
           ...measuredOptions.map((m) => m.cycle),
         ]),
@@ -873,6 +1118,8 @@ export function projectIntelligence(
         .map(({ id, name, departmentId }) => ({ id, name, departmentId })),
       pillars: planning.references.pillars,
       alignments: ['Q', 'C', 'D', 'S', 'M', 'T', 'OTHER'],
+      objectives: [...objectiveOptions.values()],
+      goals: [...goalOptions.values()],
     },
     summary: {
       kpis: kpis.length,

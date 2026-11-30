@@ -6,6 +6,8 @@ export interface IntelligenceFilters {
   endDate?: string;
   departmentId?: string;
   personId?: string;
+  objectiveKey?: string;
+  goalKey?: string;
   pillar?: Pillar;
   alignment?: "Q" | "C" | "D" | "S" | "M" | "T" | "OTHER";
   scope?: "MY" | "DEPARTMENT" | "ORGANIZATION";
@@ -24,6 +26,16 @@ export type IntelligenceFavourability =
   | "UNFAVOURABLE"
   | "ON_TARGET"
   | "UNKNOWN";
+export interface IntelligencePlanningReference {
+  key: string;
+  code: string;
+  title: string;
+  documentId: string;
+  itemId: string;
+  version: number;
+  cycle: string;
+  sourceHref: string;
+}
 export interface IntelligencePeriod {
   id: string;
   label: string;
@@ -37,6 +49,8 @@ export interface IntelligencePeriod {
   partial: boolean;
   sourceResultId: string | null;
   officialResultId: string | null;
+  sourceHref?: string | null;
+  historyHref?: string | null;
   status: IntelligencePeriodStatus;
   /** Previous verified result survives an unverified correction. */
   correctionPending: boolean;
@@ -78,6 +92,8 @@ export interface IntelligenceMeasure {
   personName: string;
   goalKey: string;
   goalTitle: string;
+  goalHref?: string | null;
+  objective?: IntelligencePlanningReference | null;
   code: string;
   name: string;
   pillar: Pillar | "";
@@ -127,6 +143,8 @@ export interface IntelligenceView {
     people: { id: string; name: string; departmentId: string | null }[];
     pillars: { code: Pillar; name: string }[];
     alignments: string[];
+    objectives?: IntelligencePlanningReference[];
+    goals?: IntelligencePlanningReference[];
   };
   summary: {
     kpis: number;
@@ -176,5 +194,122 @@ export interface IntelligenceView {
     overdue: boolean;
     sourceHref: string;
   }[];
+  /** Area 05 checks retain the approved assignment version and reporting period. */
+  monitoring?: {
+    checks: {
+      measureKey: string;
+      assignmentId: string;
+      documentId: string;
+      version: number;
+      name: string;
+      periodId: string;
+      periodLabel: string;
+      actual: number;
+      target: number | null;
+      upper: number | null;
+      status:
+        | "ON_TARGET"
+        | "NEEDS_ATTENTION"
+        | "BELOW_TARGET"
+        | "NOT_MEASURED"
+        | "TARGET_INCOMPLETE";
+      gap: number | null;
+      correctionPending: boolean;
+      verifiedAt: string;
+      sourceHref: string;
+    }[];
+    alerts: {
+      id: string;
+      kind: "MISSING_RESULT" | "VERIFIED_GAP" | "OVERDUE_ACTION";
+      status: string;
+      title: string;
+      detail: string;
+      openedAt: string;
+      updatedAt: string;
+      sourceHref: string;
+    }[];
+  };
   notes: string[];
+  /** Permission-filtered Area 06 metadata; confidential content stays in Area 06. */
+  development?: IntelligenceDevelopment;
+}
+
+export interface IntelligenceDevelopment {
+  reviews: {
+    id: string;
+    code: string;
+    type: "DEPARTMENT" | "PERSONAL";
+    version: number;
+    revisionInProgress: boolean;
+    planDocumentId: string;
+    planVersion: number | null;
+    departmentId: string | null;
+    departmentName: string;
+    subjectId: string;
+    subjectName: string;
+    reviewerId: string;
+    reviewerName: string;
+    periodStart: string;
+    periodEnd: string;
+    meetingDate: string;
+    nextReviewDate: string | null;
+    approvedAt: string;
+    acknowledgement: {
+      version: number;
+      employeeId: string;
+      acknowledgedAt: string;
+      concern: boolean;
+    } | null;
+    acknowledgementStatus:
+      | "ACKNOWLEDGED"
+      | "AWAITING_ACKNOWLEDGEMENT"
+      | "NOT_REQUIRED";
+    restricted: boolean;
+    linkedActionIds: string[];
+    sourceHref: string;
+  }[];
+  coaching: {
+    id: string;
+    code: string;
+    kind: "RECOGNITION" | "FEEDBACK" | "COACHING";
+    planDocumentId: string;
+    departmentId: string | null;
+    departmentName: string;
+    subjectId: string;
+    subjectName: string;
+    reviewerId: string;
+    reviewerName: string;
+    date: string;
+    relatesTo: string;
+    hasResponse: boolean;
+    linkedActionIds: string[];
+    sourceHref: string;
+  }[];
+  effectiveness: {
+    id: string;
+    actionId: string;
+    actionDocumentId: string | null;
+    actionTitle: string;
+    ownerId: string;
+    ownerName: string;
+    departmentId: string | null;
+    departmentName: string;
+    status: "EFFECTIVE" | "PARTLY_EFFECTIVE" | "NOT_EFFECTIVE";
+    assessedById: string;
+    assessedByName: string;
+    assessedAt: string;
+    version: number;
+    sourceHref: string;
+    actionHref: string;
+  }[];
+  summary: {
+    approvedReviews: number;
+    awaitingAcknowledgement: number;
+    acknowledgedReviews: number;
+    coachingConversations: number;
+    awaitingCoachingResponse: number;
+    effectiveActions: number;
+    partlyEffectiveActions: number;
+    notEffectiveActions: number;
+  };
 }

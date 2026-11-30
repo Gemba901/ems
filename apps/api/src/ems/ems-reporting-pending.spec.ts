@@ -18,6 +18,7 @@ function setup() {
   const employees: any[] = [];
   const db: any = {
     emsDepartmentHod: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    emsDuplicatePairDecision: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn(), deleteMany: jest.fn() },
     $queryRaw: jest.fn().mockResolvedValue([]), $transaction: jest.fn(),
     organization: { findUnique: jest.fn().mockResolvedValue({ communicationChannel: 'WHATSAPP' }) },
     role: { findMany: jest.fn().mockResolvedValue([{ id: 5, name: 'EMPLOYEE' }]) },

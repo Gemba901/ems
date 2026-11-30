@@ -20,9 +20,11 @@ test('ordinal and word-based reliever headings identify the correct slot', () =>
     ['reliever1Designation', 'reliever1Designation', 'reliever2Designation', 'reliever2Designation', 'reliever1Designation', 'reliever2Designation']);
 });
 
-test('work and personal email columns require a mapping choice rather than overwriting', () => {
+test('two work email columns require a mapping choice rather than overwriting', () => {
+  // A personal email steps aside when a work email column exists, so only the two work columns compete.
   const mapping = mapHeaders(['Employee code', 'Email', 'Personal email address', 'Work email']);
-  assert.deepEqual(findMappingConflicts(mapping), [{ field: 'workEmail', columns: [1, 2, 3] }]);
+  assert.equal(mapping[2], null);
+  assert.deepEqual(findMappingConflicts(mapping), [{ field: 'workEmail', columns: [1, 3] }]);
 });
 
 test('old and new title columns are recognised as competing mappings', () => {

@@ -909,26 +909,31 @@ export class EmsService {
     const employees = knownEmployees ?? await db.employee.findMany({
       where: { organizationId },
       select: { id: true, firstName: true, middleName: true, lastName: true, employeeCode: true,
-        phone: true, jobTitle: true, plantBranch: true, department: { select: { name: true } },
+        phone: true, jobTitle: true, plantBranch: true, gender: true, department: { select: { name: true } },
         emsOnboardingRecord: { select: { id: true } } },
     });
     const imports = await db.emsOnboardingRecord.findMany({
       where: { organizationId, status: { notIn: ['REGISTERED', 'EXCLUDED'] },
         batch: { organizationId, status: { not: 'CANCELLED' } } },
       select: { id: true, batchId: true, rowNumber: true, firstName: true, middleName: true, lastName: true,
-        employeeCode: true, mobileNumber: true, currentDepartment: true, jobDesignation: true, plantBranchCode: true,
+        employeeCode: true, mobileNumber: true, currentDepartment: true, jobDesignation: true, plantBranchCode: true, gender: true,
         batch: { select: { defaultPhoneCountry: true, label: true, sourceFileName: true } } },
+    });
+    // HR's "different people" decisions, per pair. Each is bound to both people's details, so edits reopen it.
+    const decisions = await db.emsDuplicatePairDecision.findMany({
+      where: { organizationId }, select: { firstKey: true, secondKey: true, token: true },
     });
     return createDuplicateIndex(organizationId, [
       ...employees.map(raw => {
         const e = cleanRecord(raw);
         return { organizationId, kind: 'EMPLOYEE' as const, id: e.id, originRecordId: e.emsOnboardingRecord?.id,
           firstName: e.firstName, middleName: e.middleName, lastName: e.lastName, employeeCode: e.employeeCode,
-          canonicalPhone: storedPhone(e.phone), department: e.department?.name, designation: e.jobTitle, branch: e.plantBranch };
+          canonicalPhone: storedPhone(e.phone), department: e.department?.name, designation: e.jobTitle, branch: e.plantBranch,
+          gender: e.gender ?? null };
       }),
       ...imports.map(row => ({ ...duplicateImportPerson(row, organizationId, row.batch.defaultPhoneCountry),
         batchLabel: row.batch.label, sourceFileName: row.batch.sourceFileName })),
-    ]);
+    ], decisions);
   }
 
   async confirmOnboardingDifferentPerson(organizationId: string, recordId: string, userId: string, token: string) {
@@ -943,13 +948,22 @@ export class EmsService {
       if (record.batch.status === 'CANCELLED' || ['REGISTERED', 'EXCLUDED'].includes(record.status))
         throw new BadRequestException('Only an active unregistered record can be reviewed');
       const index = await this.duplicateContext(tx, organizationId);
-      const review = index.review(duplicateImportPerson(record, organizationId, record.batch.defaultPhoneCountry));
+      const subject = duplicateImportPerson(record, organizationId, record.batch.defaultPhoneCountry);
+      const review = index.review(subject);
       if (review.hardConflicts.length) throw new BadRequestException('Correct employee-code and personal-mobile conflicts before confirming different people');
       if (!review.possibleMatches.length || review.token !== token)
         throw new ConflictException('The record or matching people changed. Refresh and review the current matches before confirming.');
       await tx.emsOnboardingRecord.update({ where: { id: recordId }, data: {
         duplicateReviewReceipt: { version: 1, token, confirmedByUserId: userId, confirmedAt: new Date().toISOString() },
       } });
+      // Save the decision for each pair too, so the other person's record doesn't ask again.
+      for (const pair of index.pairDecisions(subject)) {
+        await tx.emsDuplicatePairDecision.upsert({
+          where: { organizationId_firstKey_secondKey: { organizationId, firstKey: pair.firstKey, secondKey: pair.secondKey } },
+          create: { organizationId, ...pair, confirmedByUserId: userId },
+          update: { token: pair.token, confirmedByUserId: userId, confirmedAt: new Date() },
+        });
+      }
       await this.validateOnboardingBatchLocked(tx, organizationId, record.batchId);
       return record.batchId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 }));
@@ -971,6 +985,9 @@ export class EmsService {
       if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || receipt.token !== token)
         throw new ConflictException('The confirmation changed. Refresh the record before undoing it.');
       await tx.emsOnboardingRecord.update({ where: { id: recordId }, data: { duplicateReviewReceipt: Prisma.DbNull } });
+      // Undo covers both sides: drop this person's pair decisions as well.
+      const key = `record:${recordId}`;
+      await tx.emsDuplicatePairDecision.deleteMany({ where: { organizationId, OR: [{ firstKey: key }, { secondKey: key }] } });
       await this.validateOnboardingBatchLocked(tx, organizationId, record.batchId);
       return record.batchId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 }));

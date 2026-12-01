@@ -201,6 +201,9 @@ export interface FollowUpActionInput {
 export interface OfficialValue {
   submissionId: string;
   assignmentId: string;
+  /** Exact approved source of this observation; absent only in legacy providers. */
+  documentId?: string;
+  planVersion?: number;
   periodId: string;
   periodStart: string;
   periodEnd: string;
@@ -595,6 +598,8 @@ export interface ReviewablePlan {
   scopeId: string;
   goals: {
     id: string;
+    /** Exact approved item version, not the latest version of another plan item. */
+    version?: number;
     code: string;
     title: string;
     ownerId: string;
@@ -603,6 +608,8 @@ export interface ReviewablePlan {
   /** KPI assignments under the plan (ids match ApprovedKpiAssignment.id). */
   assignments: {
     id: string;
+    /** Exact approved assignment version used to read its targets. */
+    version?: number;
     code: string;
     name: string;
     unit: string;
@@ -646,6 +653,11 @@ export interface ApprovedReviewSummary {
   revisionInProgress: boolean;
   planDocumentId: string;
   planVersion: number | null;
+  /** Immutable references from the approved snapshot; never inferred from drafts. */
+  planReferences?: {
+    goals: { id: string; version: number }[];
+    assignments: { id: string; version: number }[];
+  };
   departmentId: string | null;
   periodStart: string;
   periodEnd: string;

@@ -5,9 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
-import { tenantTransaction } from 'src/prisma/tenant-transaction';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { tenantTransaction } from '../../../prisma/tenant-transaction';
+import type { AccessTokenPayload } from '../../../auth/access-token-payload';
 import { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import {
   canAssessAction,

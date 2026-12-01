@@ -8,7 +8,7 @@ import { useExecution } from "./ExecutionProvider";
 export function ReloadExecutionEntries({
   onReload,
 }: {
-  onReload: (revision: number) => void;
+  onReload: (revision: number, planningRevision: number) => void;
 }) {
   const { refresh } = useExecution();
   const [notice, setNotice] = useState("");
@@ -20,7 +20,7 @@ export function ReloadExecutionEntries({
         onClick={async () => {
           const latest = await refresh();
           if (latest) {
-            onReload(latest.revision);
+            onReload(latest.revision, latest.planningRevision);
             setNotice(
               "Current records reloaded. Your entries remain; review them before saving again.",
             );

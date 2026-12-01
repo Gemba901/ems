@@ -4,7 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
-import type { PrismaService } from 'src/prisma/prisma.service';
+import type { PrismaService } from '../../../prisma/prisma.service';
 import type { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import { ImprovementService } from './improvement.service';
 import {

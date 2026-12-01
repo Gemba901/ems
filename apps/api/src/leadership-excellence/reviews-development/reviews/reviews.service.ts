@@ -12,9 +12,9 @@ import type {
   LexReviewVersion,
 } from 'db';
 import { Prisma } from 'db';
-import { PrismaService } from 'src/prisma/prisma.service';
-import { tenantTransaction } from 'src/prisma/tenant-transaction';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { tenantTransaction } from '../../../prisma/tenant-transaction';
+import type { AccessTokenPayload } from '../../../auth/access-token-payload';
 import type { ReviewablePlan } from '../../common/contracts';
 import { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import {
@@ -54,7 +54,9 @@ const INCLUDE = {
 } satisfies Prisma.LexReviewInclude;
 
 /** The approved content frozen in each LexReviewVersion. */
-export function reviewContent(r: LexReview) {
+export function reviewContent(
+  r: LexReview & { actionLinks: { actionId: string }[] },
+) {
   return {
     meetingDate: ymd(r.meetingDate),
     achievements: r.achievements,
@@ -69,6 +71,7 @@ export function reviewContent(r: LexReview) {
     dataLimitReason: r.dataLimitReason,
     nextReviewDate: r.nextReviewDate ? ymd(r.nextReviewDate) : null,
     snapshot: r.snapshot,
+    linkedActionIds: [...new Set(r.actionLinks.map((link) => link.actionId))],
   };
 }
 
@@ -128,7 +131,7 @@ export class ReviewsService {
           const periods = first
             ? await this.sources.targets(user.organizationId, first.id, {
                 documentId: e.plan.documentId,
-                version: e.plan.version,
+                version: first.version ?? e.plan.version,
               })
             : [];
           return {
@@ -184,7 +187,7 @@ export class ReviewsService {
               a.id,
               await this.sources.targets(organizationId, a.id, {
                 documentId: plan.documentId,
-                version: plan.version,
+                version: a.version ?? plan.version,
               }),
             ] as const,
         ),

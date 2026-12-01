@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from 'db';
-import { PrismaService } from 'src/prisma/prisma.service';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
+import { PrismaService } from '../../prisma/prisma.service';
+import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import type {
   ApprovedReviewSummary,
   CoachingMetadata,
@@ -33,7 +33,28 @@ interface ApprovedData {
   noInputReason?: string;
   dataLimitReason?: string;
   nextReviewDate?: string | null;
-  snapshot?: { planVersion?: number } & Record<string, unknown>;
+  linkedActionIds?: string[];
+  snapshot?: {
+    planVersion?: number;
+    goals?: unknown;
+    measures?: unknown;
+  } & Record<string, unknown>;
+}
+
+/** References only: no confidential titles, measures or notes leave this helper. */
+function approvedReferences(value: unknown): { id: string; version: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row: unknown) => {
+    if (!row || typeof row !== 'object') return [];
+    const { id, version } = row as { id?: unknown; version?: unknown };
+    return typeof id === 'string' &&
+      id.length > 0 &&
+      typeof version === 'number' &&
+      Number.isSafeInteger(version) &&
+      version > 0
+      ? [{ id, version }]
+      : [];
+  });
 }
 
 /**
@@ -71,7 +92,6 @@ export class ReviewsDevelopmentService implements ReviewsDevelopmentProvider {
       include: {
         versions: { orderBy: { version: 'asc' } },
         acknowledgement: true,
-        actionLinks: { select: { actionId: true } },
       },
       orderBy: [{ periodEnd: 'desc' }, { code: 'asc' }],
     });
@@ -91,6 +111,10 @@ export class ReviewsDevelopmentService implements ReviewsDevelopmentProvider {
           revisionInProgress: r.status !== 'APPROVED',
           planDocumentId: r.planDocumentId,
           planVersion: data.snapshot?.planVersion ?? null,
+          planReferences: {
+            goals: approvedReferences(data.snapshot?.goals),
+            assignments: approvedReferences(data.snapshot?.measures),
+          },
           departmentId: r.departmentId,
           periodStart: ymd(r.periodStart),
           periodEnd: ymd(r.periodEnd),
@@ -109,7 +133,15 @@ export class ReviewsDevelopmentService implements ReviewsDevelopmentProvider {
                 comment: participant ? ack.comment : null,
               }
             : null,
-          linkedActionIds: r.actionLinks.map((l) => l.actionId),
+          // Legacy approved snapshots without saved links have unknown links.
+          // Never substitute the mutable links of a newer draft revision.
+          linkedActionIds: Array.isArray(data.linkedActionIds)
+            ? [
+                ...new Set(
+                  data.linkedActionIds.filter((id) => typeof id === 'string'),
+                ),
+              ]
+            : [],
           restricted: !readable,
           content: readable
             ? {

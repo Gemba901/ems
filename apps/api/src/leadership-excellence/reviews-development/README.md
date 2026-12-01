@@ -115,10 +115,12 @@ Only reviews that have **at least one approved version** are returned. Drafts ar
 - `version` is the latest approved review version.
   - Approved versions are frozen.
   - A revision opens version N+1 as a draft. While it is open, `revisionInProgress` is `true` and the response still carries version N.
-- `planVersion` is the Area 03 plan version that the review facts were read from.
+- `planVersion` is the highest approved item version included in the plan facts. Independently approved goals and KPI assignments can have different versions.
+- `planReferences.goals` and `planReferences.assignments` carry the exact `{id, version}` identities frozen in the approved snapshot, without confidential titles or notes. Area 07 should use these for exact goal/KPI filters. Legacy snapshots without explicit item versions return empty references; their versions are never guessed from the current plan.
+- A review includes verified actuals only when the observation's document, assignment, period dates and approved assignment version match its snapshot. Each observation retains its own target. Missing or older-version facts remain incomplete instead of being compared with a revised target.
 - `acknowledgement.version` tells you which approved version was acknowledged. If it is lower than `version`, the latest version has not been acknowledged yet.
 - For effectiveness, `version` counts the assessments recorded for that action. It is 1 for the first assessment and goes up each time the assessment is updated.
-- `actionId` and `linkedActionIds` are Area 04 action ids.
+- `actionId` and `linkedActionIds` are Area 04 action ids. Review links are frozen at approval: changing a newer draft's links does not change the prior approved version. Legacy approved snapshots without saved links return an empty list rather than using mutable draft links.
 
 ## Sample responses
 

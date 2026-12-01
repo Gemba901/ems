@@ -3,8 +3,75 @@
 export type ReviewType = "DEPARTMENT" | "PERSONAL";
 export type ReviewStatus = "DRAFT" | "SUBMITTED" | "APPROVED";
 export type CoachingKind = "RECOGNITION" | "FEEDBACK" | "COACHING";
-export type EffectivenessStatus = "EFFECTIVE" | "PARTLY_EFFECTIVE" | "NOT_EFFECTIVE";
-export type ActionStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "VERIFIED" | "CANCELLED";
+export type EffectivenessStatus =
+  | "EFFECTIVE"
+  | "PARTLY_EFFECTIVE"
+  | "NOT_EFFECTIVE";
+export type ActionStatus =
+  | "NOT_STARTED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "VERIFIED"
+  | "CANCELLED";
+
+/** Area 06 read-provider responses; confidential coaching content is deliberately absent. */
+export interface ApprovedReviewSource {
+  id: string;
+  code: string;
+  type: ReviewType;
+  version: number;
+  revisionInProgress: boolean;
+  planDocumentId: string;
+  planVersion: number | null;
+  departmentId: string | null;
+  subjectId: string;
+  reviewerId: string;
+  periodStart: string;
+  periodEnd: string;
+  meetingDate: string;
+  nextReviewDate: string | null;
+  approvedAt: string;
+  approvedById: string;
+  acknowledgement:
+    | (Omit<Acknowledgement, "comment"> & { comment: string | null })
+    | null;
+  linkedActionIds: string[];
+  restricted: boolean;
+  content:
+    | (Reflection & Omit<Discussion, "nextReviewDate"> & { snapshot: unknown })
+    | null;
+}
+
+export interface CoachingMetadataSource {
+  id: string;
+  code: string;
+  kind: CoachingKind;
+  planDocumentId: string;
+  departmentId: string | null;
+  subjectId: string;
+  reviewerId: string;
+  date: string;
+  relatesTo: string;
+  hasResponse: boolean;
+  linkedActionIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EffectivenessSource {
+  id: string;
+  actionId: string;
+  actionDocumentId: string | null;
+  actionTitle: string;
+  ownerId: string;
+  departmentId: string | null;
+  status: EffectivenessStatus;
+  note: string;
+  evidence: string;
+  assessedById: string;
+  assessedAt: string;
+  version: number;
+}
 
 export interface ReviewPlanOption {
   documentId: string;
@@ -47,7 +114,13 @@ export interface ReviewSnapshot {
   planVersion: number;
   planTitle: string;
   period: { start: string; end: string };
-  goals: { id: string; code: string; title: string; ownerId: string; kind: string }[];
+  goals: {
+    id: string;
+    code: string;
+    title: string;
+    ownerId: string;
+    kind: string;
+  }[];
   measures: {
     id: string;
     code: string;
@@ -60,7 +133,14 @@ export interface ReviewSnapshot {
     complete: boolean;
     crossing: boolean;
   }[];
-  actions: { id: string; title: string; ownerId: string; dueAt: string; status: ActionStatus; evidence: string | null }[];
+  actions: {
+    id: string;
+    title: string;
+    ownerId: string;
+    dueAt: string;
+    status: ActionStatus;
+    evidence: string | null;
+  }[];
   complete: boolean;
 }
 
@@ -90,7 +170,11 @@ export interface ReviewSummary {
   meetingDate: string;
   reason: string | null;
   returnReason: string | null;
-  approved: { version: number; approvedAt: string; approvedById: string } | null;
+  approved: {
+    version: number;
+    approvedAt: string;
+    approvedById: string;
+  } | null;
   acknowledgement: Acknowledgement | null;
   linkedActionIds: string[];
   updatedAt: string;
@@ -127,9 +211,19 @@ export interface ReviewDetail extends ReviewSummary {
   discussion: Discussion;
   snapshot: ReviewSnapshot;
   factsChanged: boolean | null;
-  versions: { version: number; approvedAt: string; approvedById: string; data: unknown }[];
+  versions: {
+    version: number;
+    approvedAt: string;
+    approvedById: string;
+    data: unknown;
+  }[];
   acknowledgements: Acknowledgement[];
-  history: { action: string; note: string | null; actorId: string | null; at: string }[];
+  history: {
+    action: string;
+    note: string | null;
+    actorId: string | null;
+    at: string;
+  }[];
 }
 
 export interface CoachingRecord {

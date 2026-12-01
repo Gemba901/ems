@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, RotateCcw } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
+import { publishMonitoringChange } from "@/services/leadership-excellence/monitoring-changes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -52,7 +53,7 @@ export function VerifyResultsPage() {
 }
 
 function Queue({ rows }: { rows: QueueRow[] }) {
-  const { accessToken } = useAuthStore();
+  const { accessToken, user } = useAuthStore();
   const { person } = useDirectory();
   const client = useQueryClient();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -75,15 +76,9 @@ function Queue({ rows }: { rows: QueueRow[] }) {
       setDone(`${n} result${n === 1 ? "" : "s"} ${kind === "verify" ? "verified" : "returned for correction"}.`);
       setPicked(new Set());
       setDecision(null);
-      void client.invalidateQueries({ queryKey: ["lex05-queue"] });
-      void client.invalidateQueries({ queryKey: ["lex05-history"] });
-      void client.invalidateQueries({ queryKey: ["lex05-performance"] });
     },
     // Area 04 saves one result at a time, so a refusal can come after some were saved.
-    onError: () => {
-      void client.invalidateQueries({ queryKey: ["lex05-queue"] });
-      void client.invalidateQueries({ queryKey: ["lex05-history"] });
-    },
+    onSettled: () => publishMonitoringChange(client, user?.organizationId),
   });
   const failures: RowFailure[] = mutation.error instanceof MonitoringError ? mutation.error.failures : [];
   const codeOf = (id: string) => { const r = rows.find(x => x.submissionId === id); return r ? `${r.code} · ${periodLabel(r.periodStart, r.periodEnd)}` : id; };
@@ -193,8 +188,7 @@ function ActionChecks() {
     onSuccess: (_a, { row, kind }) => {
       setDone(`${row.title}: ${kind === "COMPLETE" ? "completion accepted" : "sent back to the owner"}.`);
       setOpen(null);
-      void client.invalidateQueries({ queryKey: ["lex05-action-checks"] });
-      void client.invalidateQueries({ queryKey: ["lex05-alerts"] });
+      publishMonitoringChange(client, user?.organizationId);
     },
   });
 

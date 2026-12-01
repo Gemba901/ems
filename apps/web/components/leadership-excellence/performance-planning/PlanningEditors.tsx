@@ -15,6 +15,8 @@ import {
   type Pillar,
 } from "@/services/leadership-excellence/performance-planning.service";
 import { usePlanning } from "./PlanningProvider";
+import type { ActionMilestone } from "@/services/leadership-excellence/performance-planning/types";
+import { ActionMilestoneFields, usePlannedMilestones } from "./ActionMilestoneFields";
 import { PlanningEvidence } from "./PlanningEvidence";
 import { QcdsmtGuidance } from "./QcdsmtGuidance";
 import { FindingWeightage } from "./FindingWeightage";
@@ -276,6 +278,7 @@ function PlanningItemEditor({
   const { data, run, busy, refresh } = usePlanning();
   const token = useAuthStore((s) => s.accessToken);
   const [formRevision, setFormRevision] = useState(data.revision);
+  const milestones = usePlannedMilestones(initial.milestones as ActionMilestone[] | undefined);
   const [openingDocument] = useState(() =>
     planningDocumentFingerprint(document),
   );
@@ -588,6 +591,10 @@ function PlanningItemEditor({
       : formRevision;
   async function save() {
     setError("");
+    if (kind === "action" && form.goalId && milestones.error) {
+      setError(milestones.error);
+      return;
+    }
     if (
       kind === "objective" &&
       (["baseline", "target"] as const).some(
@@ -657,7 +664,9 @@ function PlanningItemEditor({
                         ? null
                         : Number(objectiveWeightInput),
                   }
-                : form,
+                : kind === "action" && form.goalId
+                  ? { ...form, milestones: milestones.values }
+                  : form,
         },
         document.id,
         saveRevision,
@@ -2140,6 +2149,7 @@ function PlanningItemEditor({
               "completionEvidence",
               "Evidence required to confirm completion",
             )}
+            {!!form.goalId && <ActionMilestoneFields draft={milestones} />}
             <details className="rounded-lg border border-slate-200 p-3">
               <summary className="cursor-pointer text-xs font-medium text-slate-500">
                 Support & dependencies

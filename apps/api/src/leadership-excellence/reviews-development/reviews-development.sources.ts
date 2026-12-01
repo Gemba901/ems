@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
+import { PrismaService } from '../../prisma/prisma.service';
+import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import { MonitoringExecutionSource } from '../monitoring-control/monitoring-control.execution-source';
 import { loadActor } from '../monitoring-control/monitoring-scope';
 import type {

@@ -1,5 +1,5 @@
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
-import { Role } from 'src/common/enum/role.enum';
+import type { AccessTokenPayload } from '../../auth/access-token-payload';
+import { Role } from '../../common/enum/role.enum';
 import type { ActionFacts, ReviewablePlan } from '../common/contracts';
 import type {
   DevelopmentActor,
@@ -66,11 +66,19 @@ export const plan = (over: Partial<ReviewablePlan> = {}): ReviewablePlan => ({
   departmentId: 'dept-1',
   scopeId: 'emp-1',
   goals: [
-    { id: 'g1', code: 'G1', title: 'Output', ownerId: 'emp-1', kind: 'GOAL' },
+    {
+      id: 'g1',
+      version: 2,
+      code: 'G1',
+      title: 'Output',
+      ownerId: 'emp-1',
+      kind: 'GOAL',
+    },
   ],
   assignments: [
     {
       id: 'kpi-1',
+      version: 2,
       code: 'K1',
       name: 'Units',
       unit: 'u',

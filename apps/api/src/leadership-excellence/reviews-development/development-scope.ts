@@ -1,4 +1,4 @@
-import { Role } from 'src/common/enum/role.enum';
+import { Role } from '../../common/enum/role.enum';
 import type { MonitoringActor } from '../monitoring-control/monitoring-scope';
 import { DEVELOPMENT_ORG_WIDE } from './reviews-development.roles';
 

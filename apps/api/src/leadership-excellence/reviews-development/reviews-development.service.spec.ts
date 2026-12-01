@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
-import { Role } from 'src/common/enum/role.enum';
-import type { PrismaService } from 'src/prisma/prisma.service';
+import { Role } from '../../common/enum/role.enum';
+import type { PrismaService } from '../../prisma/prisma.service';
 import type { ReviewsDevelopmentSources } from './reviews-development.sources';
 import { ReviewsDevelopmentService } from './reviews-development.service';
 import { action, actor, user } from './development.fixtures.spec-helper';
@@ -29,7 +29,12 @@ function setup() {
           meetingDate: '2026-10-05',
           findings: 'Private findings',
           decisions: 'Private decisions',
-          snapshot: { planVersion: 2 },
+          linkedActionIds: ['act-1'],
+          snapshot: {
+            planVersion: 2,
+            goals: [{ id: 'g1', version: 1, title: 'Private title' }],
+            measures: [{ id: 'kpi-1', version: 2, name: 'Private measure' }],
+          },
         },
       },
     ],
@@ -92,7 +97,7 @@ function setup() {
     prisma as unknown as PrismaService,
     sources as unknown as ReviewsDevelopmentSources,
   );
-  return { service, prisma, sources };
+  return { service, prisma, sources, review };
 }
 
 describe('ReviewsDevelopmentService (Area 07 reads)', () => {
@@ -122,7 +127,49 @@ describe('ReviewsDevelopmentService (Area 07 reads)', () => {
     expect(r.restricted).toBe(true);
     expect(r.content).toBeNull();
     expect(r.acknowledgement?.comment).toBeNull();
+    expect(r.planReferences).toEqual({
+      goals: [{ id: 'g1', version: 1 }],
+      assignments: [{ id: 'kpi-1', version: 2 }],
+    });
     expect(JSON.stringify(r)).not.toContain('Private');
+  });
+
+  it('keeps approved links and references fixed while the draft changes', async () => {
+    const { service, review } = setup();
+    review.status = 'DRAFT';
+    review.actionLinks = [{ actionId: 'new-draft-action' }];
+    const [approved] = await service.listApprovedReviews(user());
+    expect(approved).toMatchObject({
+      version: 1,
+      revisionInProgress: true,
+      linkedActionIds: ['act-1'],
+    });
+    review.versions.push({
+      ...review.versions[0],
+      version: 2,
+      data: {
+        ...review.versions[0].data,
+        linkedActionIds: ['new-draft-action'],
+      },
+    });
+    review.status = 'APPROVED';
+    const [latest] = await service.listApprovedReviews(user());
+    expect(latest).toMatchObject({
+      version: 2,
+      revisionInProgress: false,
+      linkedActionIds: ['new-draft-action'],
+      acknowledgement: null,
+    });
+  });
+
+  it('does not infer legacy approved links or item versions from mutable records', async () => {
+    const { service, review } = setup();
+    const legacy: Record<string, unknown> = review.versions[0].data;
+    delete legacy.linkedActionIds;
+    legacy.snapshot = { planVersion: 2, goals: [{ id: 'g1' }] };
+    const [approved] = await service.listApprovedReviews(user());
+    expect(approved.linkedActionIds).toEqual([]);
+    expect(approved.planReferences).toEqual({ goals: [], assignments: [] });
   });
 
   it('omits reviews outside the caller’s scope', async () => {

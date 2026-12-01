@@ -1316,24 +1316,29 @@ describe('Area 03 completion workflows', () => {
         (a) => a.action.id === action,
       ),
     ).toBe(true);
-    await expect(
-      h.command(
-        'UPDATE_ACTION_PROGRESS',
-        { actionId: action, status: 'COMPLETED' },
-        department,
-        h.employee,
-      ),
-    ).rejects.toThrow(/evidence/);
-    await h.command(
-      'UPDATE_ACTION_PROGRESS',
-      {
-        actionId: action,
-        status: 'COMPLETED',
-        evidence: 'Signed training register',
-      },
-      department,
-      h.employee,
-    );
+    const original = (await h.document(department)).data.actions[0];
+    expect(original.milestones).toEqual([{ id: expect.any(String), title: 'Complete action', weight: 100 }]);
+    const first = original.milestones![0];
+    const steps = [{ ...first, title: 'Pilot setup', weight: 40 }, { title: 'Train operators', weight: 60 }];
+    await h.item(department, 'action', { ...original, milestones: steps }, action);
+    const revised = (await h.document(department)).data.actions[0];
+    expect(revised.milestones).toEqual([steps[0], { ...steps[1], id: expect.any(String) }]);
+    expect(revised.milestones![1].id).not.toEqual(first.id);
+    for (const invalid of [
+      [], [{ title: 'No weight', weight: 0 }],
+      [{ title: 'Half a step', weight: 99.5 }], [{ title: '  ', weight: 100 }],
+      [{ title: 'Partial', weight: 40 }],
+      [{ id: 'unknown', title: 'Wrong action', weight: 100 }],
+      [{ ...first, weight: 50 }, { ...first, weight: 50 }],
+    ]) {
+      await expect(h.item(department, 'action', { ...original, milestones: invalid }, action)).rejects.toThrow(/milestone/i);
+    }
+    const { milestones: _previous, ...olderClient } = revised;
+    await h.item(department, 'action', olderClient, action);
+    expect((await h.document(department)).data.actions[0].milestones).toEqual(revised.milestones);
+    await expect(h.command('UPDATE_ACTION_PROGRESS', {
+      actionId: action, status: 'COMPLETED', evidence: 'Signed training register',
+    }, department, h.employee)).rejects.toThrow(/Performance Execution/);
     expect((await h.view()).programmeResults).toEqual([]);
     await h
       .command(
@@ -3821,6 +3826,44 @@ describe('Area 03 completion workflows', () => {
       adaptedFromId: before.id,
       name: 'Packaging line downtime',
     });
+    // Area 03 and Area 07 retain one identity; creating a definition is not
+    // an approval, and its audit survives a subsequent workspace reload.
+    const libraryRecord = h
+      .snapshot()
+      .get('org-one')!
+      .state.definitionLibrary?.records.find(
+        (record) => record.definitionId === result.focusId,
+      );
+    expect(libraryRecord).toMatchObject({
+      status: 'DRAFT',
+      draft: { id: result.focusId, adaptedFromId: before.id },
+      versions: [],
+      history: [{ action: 'SAVE_DRAFT', actorId: 'u-leader' }],
+    });
+  });
+
+  test('Area 03 cannot create a duplicate of a pending Area 07 library draft', async () => {
+    const original = harness();
+    const definition = (await original.view()).definitions[0];
+    const created = await original.command('SAVE_DEFINITION', {
+      ...definition,
+      name: 'Shared definition awaiting approval',
+      adaptedFromId: definition.id,
+    });
+    const state = original.snapshot().get('org-one')!.state;
+    // Library-created drafts do not enter the active definition list yet.
+    state.definitions = state.definitions.filter(
+      (item) => item.id !== created.focusId,
+    );
+    const h = harness(state),
+      before = h.snapshot();
+    await expect(
+      h.command('SAVE_DEFINITION', {
+        ...definition,
+        name: 'Shared definition awaiting approval',
+      }),
+    ).rejects.toThrow(/already exists/i);
+    expect(h.snapshot()).toEqual(before);
   });
 
   test('audit entries retain before and after values with the real account name', async () => {

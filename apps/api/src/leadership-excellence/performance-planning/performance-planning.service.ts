@@ -12,8 +12,15 @@ import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import { PlanningReferencesService } from './planning-references.service';
 import { emptyPlanningState } from './planning.seed';
 import {
+  approvedPlanningLibrary,
+  assertUniqueLibraryDefinition,
+  registerPlanningDefinitionDraft,
+  readLibraryState,
+} from '../performance-intelligence/library/library.rules';
+import {
   actionHasExecutionRecords,
   executionActionProgress,
+  executionRecordedActionKeys,
 } from './planning-execution';
 import {
   reserveDepartmentGoalNumbers,
@@ -35,6 +42,7 @@ import {
   assertEdit,
   actionLinkIssues,
   blankData,
+  cleanActionMilestones,
   cleanItem,
   cleanText,
   eligibleSources,
@@ -150,8 +158,15 @@ export class PerformancePlanningService {
       );
     return structuredClone(state);
   }
-  private useLibrary(state: PlanningState, references: PlanningReferences) {
-    const library = references.library;
+  private useLibrary(
+    state: PlanningState,
+    references: Pick<PlanningReferences, 'library' | 'timeZone'>,
+  ) {
+    // Use this workspace revision, not a separate reference read that may race
+    // an approval. Scheduled versions become effective without another save.
+    const library = state.definitionLibrary
+      ? approvedPlanningLibrary(state, organisationToday(references.timeZone))
+      : references.library;
     if (!library) return state;
     const kras = new Map(state.kras.map((k) => [k.id, k]));
     const definitions = new Map(state.definitions.map((k) => [k.id, k]));
@@ -161,6 +176,29 @@ export class PerformancePlanningService {
     state.kras = [...kras.values()];
     state.definitions = [...definitions.values()];
     return state;
+  }
+
+  /** Shared definitions only: no planning documents, targets or approval claims. */
+  async getDefinitionCatalogue(user: AccessTokenPayload) {
+    const [row, organisation] = await Promise.all([
+      this.db.lexPlanningWorkspace.findUnique({
+        where: { organizationId: user.organizationId },
+        select: { revision: true, state: true },
+      }),
+      this.db.organization.findUnique({
+        where: { id: user.organizationId },
+        select: { timeZone: true },
+      }),
+    ]);
+    const state = this.useLibrary(
+      row ? readLibraryState(row.state) : emptyPlanningState(),
+      { timeZone: organisation?.timeZone || 'UTC' },
+    );
+    return {
+      revision: row?.revision || 0,
+      kras: state.kras,
+      definitions: state.definitions,
+    };
   }
   private view(
     state: PlanningState,
@@ -352,6 +390,9 @@ export class PerformancePlanningService {
           })
           .map((action) => ({
             documentId: document.id,
+            ...(action.goalId || action.parent
+              ? { readOnly: !permissions({ ...document, status: 'DRAFT' }, context.actor).canEdit }
+              : {}),
             action: {
               ...structuredClone(action),
               sources: isManager(context.actor) ? action.sources : [],
@@ -412,6 +453,14 @@ export class PerformancePlanningService {
       row?.revision || 0,
       context,
     );
+    const recorded = executionRecordedActionKeys(execution?.state);
+    for (const row of view.programmeActions || []) {
+      if (
+        (row.action.goalId || row.action.parent) &&
+        recorded.has(`${row.documentId}/action/${row.action.id}`)
+      )
+        row.readOnly = true;
+    }
     const visibleActions = new Set(
       view.programmeActions?.map(
         (entry) => `${entry.documentId}/action/${entry.action.id}`,
@@ -789,7 +838,7 @@ export class PerformancePlanningService {
       !data.startDate
     )
       data.startDate = document.data.startDate;
-    if (kind === 'action')
+    if (kind === 'action') {
       this.validateProgrammeAction(
         document,
         state,
@@ -797,6 +846,16 @@ export class PerformancePlanningService {
         context,
         old as unknown as DeliveryAction | undefined,
       );
+      if (data.goalId || data.parent) {
+        const previous = old as unknown as DeliveryAction | undefined;
+        data.milestones = cleanActionMilestones(
+          itemInput.milestones,
+          previous ? previous.milestones || [] : undefined,
+        );
+      } else if (itemInput.milestones !== undefined) {
+        throw new BadRequestException('Milestones belong to actions linked to a goal.');
+      }
+    }
     if (kind === 'goal' && document.kind === 'DEPARTMENT') {
       const oldParent = (old as unknown as Goal | undefined)?.parent;
       const newParent = data.parent as ParentGoal | null;
@@ -1512,7 +1571,9 @@ export class PerformancePlanningService {
       throw new ForbiddenException(
         'Only the action owner or authorised planner can record progress.',
       );
-    if (!action.parent && document.kind !== 'SWOT' && !action.sources.length)
+    if (action.goalId || action.parent)
+      throw new BadRequestException('Update goal action milestones in Performance Execution > My actions.');
+    if (document.kind !== 'SWOT' && !action.sources.length)
       throw new BadRequestException(
         'Link this action to an approved contribution before recording progress.',
       );
@@ -1923,6 +1984,11 @@ export class PerformancePlanningService {
               payload.aggregation,
             ) as KpiDefinition['aggregation'],
             source: 'CUSTOM',
+            dataSource: cleanText(payload.dataSource, 1000),
+            suggestedFrequency: cleanText(
+              payload.suggestedFrequency,
+              40,
+            ) as KpiDefinition['suggestedFrequency'],
           };
           const adaptedFromId = cleanText(payload.adaptedFromId, 100);
           if (adaptedFromId) {
@@ -1933,17 +1999,9 @@ export class PerformancePlanningService {
             definition.adaptedFromId = adaptedFromId;
           }
           validateDefinition(definition);
-          if (
-            state.definitions.some(
-              (d) =>
-                d.name.toLowerCase() === definition.name.toLowerCase() &&
-                d.kraId === definition.kraId,
-            )
-          )
-            throw new ConflictException(
-              'That KPI already exists under this KRA. Reuse it or give the adapted definition a distinct name.',
-            );
+          assertUniqueLibraryDefinition(state, definition);
           state.definitions.push(definition);
+          registerPlanningDefinitionDraft(state, definition, actor);
           focusId = definition.id;
         } else {
           const document = state.documents.find(

@@ -11,7 +11,7 @@ import { PlanningBackupService } from './planning-backup.service';
 import { PlanningLibraryService } from './planning-library.service';
 import { StrategicDirectionModule } from '../strategic-direction/strategic-direction.module';
 import { OrganisationFrameworkModule } from '../organisation-framework/organisation-framework.module';
-import { PerformanceIntelligenceModule } from '../performance-intelligence/performance-intelligence.module';
+import { PerformanceIntelligenceLibraryModule } from '../performance-intelligence/library/performance-intelligence-library.module';
 import { WorkScheduleService } from '../../work/work-schedule';
 
 @Module({
@@ -21,7 +21,7 @@ import { WorkScheduleService } from '../../work/work-schedule';
     AuthModule,
     StrategicDirectionModule,
     OrganisationFrameworkModule,
-    PerformanceIntelligenceModule,
+    PerformanceIntelligenceLibraryModule,
   ],
   controllers: [PerformancePlanningController],
   providers: [

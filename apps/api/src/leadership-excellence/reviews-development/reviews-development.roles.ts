@@ -1,4 +1,4 @@
-import { Role } from 'src/common/enum/role.enum';
+import { Role } from '../../common/enum/role.enum';
 import { LEX_ALL } from '../common/lex-roles';
 
 // Roles are only a coarse gate. Who is the subject, the reviewer, the manager

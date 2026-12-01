@@ -6,9 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { LexCoachingRecord } from 'db';
-import { PrismaService } from 'src/prisma/prisma.service';
-import { tenantTransaction } from 'src/prisma/tenant-transaction';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { tenantTransaction } from '../../../prisma/tenant-transaction';
+import type { AccessTokenPayload } from '../../../auth/access-token-payload';
 import { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import {
   canAccessAction,

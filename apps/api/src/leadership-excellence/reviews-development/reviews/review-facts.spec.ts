@@ -23,6 +23,8 @@ const period = (
 const official = (p: PeriodTarget, actual: number): OfficialValue => ({
   submissionId: `s-${p.periodId}`,
   assignmentId: 'kpi-1',
+  documentId: 'doc-ind',
+  planVersion: 2,
   periodId: p.periodId,
   periodStart: p.start,
   periodEnd: p.end,
@@ -97,6 +99,75 @@ describe('buildSnapshot', () => {
       official: [official(sep, 90), official(oct, 100)],
     });
     expect(s.complete).toBe(true);
+  });
+
+  it('keeps coverage incomplete when no period rows are available', () => {
+    const s = buildSnapshot({
+      ...base,
+      targets: new Map([['kpi-1', []]]),
+      official: [],
+    });
+    expect(s.measures[0]).toMatchObject({
+      records: [],
+      verified: 0,
+      scheduled: 0,
+      complete: false,
+    });
+    expect(s.complete).toBe(false);
+  });
+
+  it('recognises explicit unscheduled periods without requiring results', () => {
+    const s = buildSnapshot({
+      ...base,
+      targets: new Map([['kpi-1', [{ ...sep, scheduled: false }]]]),
+      official: [],
+    });
+    expect(s.measures[0]).toMatchObject({
+      verified: 0,
+      scheduled: 0,
+      complete: true,
+    });
+    expect(s.measures[0].records[0].status).toBe('NOT_SCHEDULED');
+    expect(s.complete).toBe(true);
+  });
+
+  it('does not pair an old official result with revised targets or definitions', () => {
+    const historical = { ...official(sep, 90), planVersion: 1 };
+    const s = buildSnapshot({ ...base, official: [historical] });
+    expect(s.measures[0].records[0]).toMatchObject({
+      actual: null,
+      target: 100,
+      verifiedAt: null,
+      status: 'MISSING',
+    });
+    expect(s.measures[0]).toMatchObject({ verified: 0, complete: false });
+  });
+
+  it('uses the assignment version even when another goal has a newer version', () => {
+    const p = plan();
+    p.version = 4;
+    p.assignments[0].version = 2;
+    const saved = { ...official(sep, 0), target: { ...sep, value: 95 } };
+    const s = buildSnapshot({ ...base, plan: p, official: [saved] });
+    expect(s.measures[0].version).toBe(2);
+    expect(s.measures[0].records[0]).toMatchObject({
+      actual: 0,
+      target: 95,
+      status: 'VERIFIED',
+    });
+  });
+
+  it.each([
+    { documentId: 'another-plan' },
+    { planVersion: undefined },
+    { documentId: undefined },
+  ])('does not guess legacy or foreign result identity: %j', (identity) => {
+    const s = buildSnapshot({
+      ...base,
+      official: [{ ...official(sep, 90), ...identity }],
+    });
+    expect(s.measures[0].records[0].actual).toBeNull();
+    expect(s.complete).toBe(false);
   });
 
   it('marks a KPI period that crosses the review start as incomplete', () => {

@@ -274,6 +274,33 @@ describe('MonitoringExecutionSource reads (org-wide)', () => {
     ]);
   });
 
+  it('never falls back to current targets when a requested version is unavailable', async () => {
+    const { source } = setup(view({ assignments: [row(2, true)] }));
+    await expect(
+      source.getPeriodTargets('org-1', 'as-1', {
+        documentId: 'doc-1',
+        version: 1,
+      }),
+    ).resolves.toEqual([]);
+  });
+
+  it('pins each reviewed goal and KPI independently when approvals have different versions', async () => {
+    const v = view({ assignments: [row(2, true)] });
+    v.goals[0] = {
+      ...v.goals[0],
+      kind: 'DEPARTMENT',
+      version: 1,
+      cycle: '2026',
+      scopeId: 'dept-1',
+      planTitle: 'Department plan',
+    };
+    const { source } = setup(v);
+    const [plan] = await source.listReviewablePlans('org-1');
+    expect(plan.version).toBe(2);
+    expect(plan.goals[0].version).toBe(1);
+    expect(plan.assignments[0].version).toBe(2);
+  });
+
   it('submitted results use employee ids and flag corrections', async () => {
     const { source } = setup(
       view({
@@ -332,6 +359,8 @@ describe('MonitoringExecutionSource reads (org-wide)', () => {
     expect(await source.listOfficial('org-1', ['as-1'])).toEqual([
       expect.objectContaining({
         submissionId: 'res-1',
+        documentId: 'doc-1',
+        planVersion: 1,
         periodStart: '2026-09-01',
         actual: 96,
         verifiedById: 'emp-verifier',

@@ -20,6 +20,7 @@ import {
   type ResultInput,
 } from "@/services/leadership-excellence/execution/helpers";
 import { useExecution } from "./ExecutionProvider";
+import { executionPeriodSource } from "@/services/leadership-excellence/source-navigation";
 import { useExecutionScope } from "./ExecutionFrame";
 import { ExecutionHistoryModal, ExecutionStatus, Metric } from "./ExecutionUi";
 import {
@@ -38,7 +39,8 @@ const frequencyName = (value: string) =>
   frequencies.find(([key]) => key === value)?.[1] || value;
 export function ExecutionResults() {
   const { assignments, scope, cycle } = useExecutionScope();
-  const key = useSearchParams().get("assignment");
+  const search = useSearchParams();
+  const key = search.get("assignment");
   const selected = assignments.find((a) => a.key === key);
   if (key && !selected)
     return (
@@ -58,7 +60,7 @@ export function ExecutionResults() {
       </Empty>
     );
   return selected ? (
-    <KpiDetail key={selected.key} entry={selected} />
+    <KpiDetail key={`${selected.key}/${search.get("period") || ""}/${search.get("result") || ""}`} entry={selected} />
   ) : (
     <KpiRegister />
   );
@@ -172,6 +174,10 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
   const { data, run, busy, refresh, setUnsaved } = useExecution();
   const { assignments, scope, cycle } = useExecutionScope();
   const router = useRouter();
+  const search = useSearchParams();
+  const requestedPeriod = search.get("period");
+  const requestedResult = search.get("result");
+  const [dismissedHistory, setDismissedHistory] = useState("");
   const [month, setMonth] = useState("all");
   const [inputs, setInputs] = useState<Record<string, ResultInput>>({});
   const [selected, setSelected] = useState<string[]>([]);
@@ -198,6 +204,18 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
   }, [dirty]);
   const results = data.results.filter((r) => r.assignmentKey === entry.key);
   const byPeriod = new Map(results.map((r) => [r.periodId, r]));
+  const source = executionPeriodSource(entry, results, requestedPeriod, requestedResult, search.get("start"), search.get("end"));
+  const sourcePeriod = source?.period;
+  const sourceResult = source?.result;
+  const validSource = !!source;
+  const historyKey = `${requestedPeriod || ""}/${requestedResult || ""}`;
+  const linkedHistory = sourcePeriod && search.get("history") === "1" && dismissedHistory !== historyKey
+    ? { title: `History · ${sourcePeriod.label || sourcePeriod.start}`, history: sourceResult?.history || [] }
+    : null;
+  useEffect(() => {
+    if (!requestedPeriod || !validSource) return;
+    document.getElementById(`execution-period-${encodeURIComponent(requestedPeriod)}`)?.scrollIntoView({ block: "center" });
+  }, [requestedPeriod, validSource]);
   const periods = entry.periods.filter(
     (p) => month === "all" || p.start.slice(0, 7) === month,
   );
@@ -308,6 +326,24 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
         : "Calculated from combined source figures";
   return (
     <section className="space-y-5" data-testid="execution-kpi-detail">
+      {source?.historical && source.result && (
+        <section className={`${card} border-indigo-200 bg-indigo-50/30`} aria-label="Historical result source">
+          <h3 className="font-semibold">Historical result source · Approved v{entry.version}</h3>
+          <p className="mt-1 text-sm">{source.period.start} to {source.period.end}</p>
+          <p className="mt-2 text-sm">Verified actual: <strong>{displayNumber(source.result.official?.actual ?? (source.result.status === "VERIFIED" ? source.result.actual : null))} {entry.definition.unit}</strong></p>
+          <p className="mt-2 text-sm">Source figures: {displayNumber(source.result.official ? source.result.official.inputA : source.result.inputA)}{entry.definition.formula !== "DIRECT" ? ` / ${displayNumber(source.result.official ? source.result.official.inputB : source.result.inputB)}` : ""}</p>
+          {source.result.status !== "VERIFIED" && <p className="mt-2 text-sm">Current entry: {displayNumber(source.result.actual)} · {source.result.status}. {source.result.official ? "The previous verified value remains official." : "This entry is not official until it is verified."}</p>}
+          <p className="mt-2 whitespace-pre-wrap text-sm">Evidence: {source.result.evidence || "Not provided"}</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{source.result.note}</p>
+          <p className="mt-2 text-xs text-slate-500">This archived observation is read-only. It does not inherit a newer reporting period or target.</p>
+          <button type="button" className="mt-3 text-sm text-indigo-700 underline" onClick={() => setHistory({ title: `History · ${source.period.label}`, history: source.result!.history })}>Open correction history</button>
+        </section>
+      )}
+      {requestedPeriod && !validSource && (
+        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          The requested result or reporting period is not available for this approved assignment version.
+        </p>
+      )}
       <Button
         variant="ghost"
         onClick={() => {
@@ -565,7 +601,8 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
               return (
                 <tr
                   key={period.id}
-                  className="border-t border-slate-100 align-top"
+                  id={`execution-period-${encodeURIComponent(period.id)}`}
+                  className={`border-t border-slate-100 align-top ${validSource && period.id === requestedPeriod ? "bg-indigo-50/60" : ""}`}
                   data-testid="execution-result-row"
                 >
                   <td className="p-3">
@@ -757,8 +794,8 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
           </div>
         </div>
       )}
-      {history && (
-        <ExecutionHistoryModal {...history} onClose={() => setHistory(null)} />
+      {(history || linkedHistory) && (
+        <ExecutionHistoryModal {...(history || linkedHistory)!} onClose={() => { setHistory(null); setDismissedHistory(historyKey); }} />
       )}
       {paste && (
         <PasteModal

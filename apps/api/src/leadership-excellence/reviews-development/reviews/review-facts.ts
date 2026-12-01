@@ -57,6 +57,7 @@ export interface ReviewSnapshot {
   goals: ReviewablePlan['goals'];
   measures: {
     id: string;
+    version: number;
     code: string;
     name: string;
     unit: string;
@@ -101,15 +102,24 @@ export function buildSnapshot(input: {
     );
     const records: MeasureRecord[] = periods.map((p) => {
       const o = input.official.find(
-        (v) => v.assignmentId === a.id && v.periodId === p.periodId,
+        (v) =>
+          v.assignmentId === a.id &&
+          v.documentId === plan.documentId &&
+          v.planVersion === (a.version ?? plan.version) &&
+          v.periodId === p.periodId &&
+          v.periodStart === p.start &&
+          v.periodEnd === p.end &&
+          p.scheduled,
       );
       return {
         periodId: p.periodId,
         start: p.start,
         end: p.end,
         scheduled: p.scheduled,
-        target: p.value,
-        upper: p.upper ?? null,
+        // The verified observation keeps the target captured for its own
+        // version. Older/unknown versions remain missing in this review.
+        target: o ? o.target.value : p.value,
+        upper: o ? (o.target.upper ?? null) : (p.upper ?? null),
         actual: o?.actual ?? null,
         verifiedAt: o ? new Date(o.verifiedAt).toISOString() : null,
         verifiedById: o?.verifiedById ?? null,
@@ -128,6 +138,7 @@ export function buildSnapshot(input: {
     const crossing = periods.some((p) => p.start < start);
     return {
       id: a.id,
+      version: a.version ?? plan.version,
       code: a.code,
       name: a.name,
       unit: a.unit,
@@ -135,7 +146,11 @@ export function buildSnapshot(input: {
       records,
       verified,
       scheduled: scheduled.length,
-      complete: !crossing && verified === scheduled.length,
+      // No period rows means the schedule is unavailable for this review.
+      // Explicit NOT_SCHEDULED rows are different: they establish that no
+      // result was required, so they may legitimately have zero verified rows.
+      complete:
+        periods.length > 0 && !crossing && verified === scheduled.length,
       crossing,
     };
   });

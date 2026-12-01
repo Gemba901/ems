@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { LexReview } from 'db';
-import type { PrismaService } from 'src/prisma/prisma.service';
+import type { PrismaService } from '../../../prisma/prisma.service';
 import type { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import { ReviewsService } from './reviews.service';
 import { buildSnapshot } from './review-facts';
@@ -198,6 +198,9 @@ describe('ReviewsService approval rules', () => {
       periodStart: day('2020-01-01'),
       meetingDate: day('2020-02-01'),
     });
+    (r as { actionLinks: { actionId: string }[] }).actionLinks = [
+      { actionId: 'approved-link' },
+    ];
     // Facts for the 2020 period.
     (r as { snapshot: unknown }).snapshot = buildSnapshot({
       plan: plan({ assignments: [] }),
@@ -230,6 +233,7 @@ describe('ReviewsService approval rules', () => {
         reviewId: 'rev-1',
         version: 1,
         approvedById: 'mgr-1',
+        data: expect.objectContaining({ linkedActionIds: ['approved-link'] }),
       }),
     });
   });

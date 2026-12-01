@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import type { PrismaService } from 'src/prisma/prisma.service';
+import type { PrismaService } from '../../../prisma/prisma.service';
 import type { ReviewsDevelopmentSources } from '../reviews-development.sources';
 import { CoachingService } from './coaching.service';
 import {

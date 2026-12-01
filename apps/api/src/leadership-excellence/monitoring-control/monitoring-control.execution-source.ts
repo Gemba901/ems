@@ -5,9 +5,9 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
-import type { AccessTokenPayload } from 'src/auth/access-token-payload';
-import { Role } from 'src/common/enum/role.enum';
+import { PrismaService } from '../../prisma/prisma.service';
+import type { AccessTokenPayload } from '../../auth/access-token-payload';
+import { Role } from '../../common/enum/role.enum';
 import { PerformancePlanningService } from '../performance-planning/performance-planning.service';
 import { ExecutionService } from '../execution/execution.service';
 import {
@@ -235,13 +235,12 @@ export class MonitoringExecutionSource
     ref: { documentId: string; version: number },
   ): Promise<PeriodTarget[]> {
     const view = await this.orgView(organizationId);
-    const row =
-      view.assignments.find(
-        (r) =>
-          r.assignment.id === assignmentId &&
-          r.documentId === ref.documentId &&
-          r.version === ref.version,
-      ) ?? this.chosenRows(view).find((r) => r.assignment.id === assignmentId);
+    const row = view.assignments.find(
+      (r) =>
+        r.assignment.id === assignmentId &&
+        r.documentId === ref.documentId &&
+        r.version === ref.version,
+    );
     return row ? row.periods.map((p) => this.toTarget(p)) : [];
   }
 
@@ -331,6 +330,8 @@ export class MonitoringExecutionSource
         {
           submissionId: r.id,
           assignmentId: row.assignment.id,
+          documentId: row.documentId,
+          planVersion: row.version,
           periodId: r.periodId,
           periodStart: target.start,
           periodEnd: target.end,
@@ -497,11 +498,13 @@ export class MonitoringExecutionSource
       }
       plan.goals.push({
         id: g.item.id,
+        version: g.version,
         code: g.item.code,
         title: g.item.title,
         ownerId: g.item.ownerId,
         kind: g.itemKind,
       });
+      plan.version = Math.max(plan.version, g.version);
     }
     for (const row of view.assignments) {
       const plan = plans.get(row.documentId);
@@ -510,12 +513,14 @@ export class MonitoringExecutionSource
       const goal = view.goals.find((g) => g.key === row.goalKey);
       plan.assignments.push({
         id: a.id,
+        version: row.version,
         code: a.code || row.definition.code,
         name: row.definition.name,
         unit: row.definition.unit,
         ownerId: a.ownerId || goal?.item.ownerId || a.providerId,
         reviewFrequency: String(a.reviewFrequency || ''),
       });
+      plan.version = Math.max(plan.version, row.version);
     }
     return [...plans.values()];
   }

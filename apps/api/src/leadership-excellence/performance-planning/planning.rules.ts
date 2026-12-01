@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { measurementValueIssue } from './planning-measurements';
 import {
   calendarPeriods,
@@ -8,6 +9,7 @@ import {
 } from './planning-calendar';
 import type {
   ActionLink,
+  ActionMilestone,
   ApprovedParentGoal,
   ApprovedVersion,
   Assignment,
@@ -932,6 +934,33 @@ export function itemDefaults(kind: ItemKind): Record<string, unknown> {
     support: '',
     sources: [],
   };
+}
+export function cleanActionMilestones(
+  input: unknown,
+  existing?: ActionMilestone[],
+): ActionMilestone[] {
+  if (input === undefined)
+    return existing?.length
+      ? existing
+      : [{ id: randomUUID(), title: 'Complete action', weight: 100 }];
+  if (!Array.isArray(input) || !input.length || input.length > 100)
+    throw new BadRequestException('Add one or more milestones with a total weight of 100%.');
+  const available = new Set(existing?.map((row) => row.id));
+  const milestones = input.map((row: unknown) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row))
+      throw new BadRequestException('Each milestone needs a name and weight.');
+    const { id, title, weight } = row as Record<string, unknown>;
+    const name = cleanText(title, 350);
+    if (!name || typeof weight !== 'number' || !Number.isInteger(weight) || weight < 1 || weight > 100)
+      throw new BadRequestException('Give each milestone a name and a whole-number weight from 1 to 100%.');
+    // A copied action gets new step identities. An edit may retain only its own IDs.
+    if (existing && id !== undefined && (typeof id !== 'string' || !available.delete(id)))
+      throw new BadRequestException('An existing milestone must belong to this action and appear only once.');
+    return { id: existing && typeof id === 'string' ? id : randomUUID(), title: name, weight };
+  });
+  if (milestones.reduce((sum, row) => sum + row.weight, 0) !== 100)
+    throw new BadRequestException('Milestone weights must add up to 100%.');
+  return milestones;
 }
 export function cleanItem(
   kind: ItemKind,

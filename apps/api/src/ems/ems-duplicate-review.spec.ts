@@ -18,7 +18,7 @@ function fixture() {
     firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: `EMP-${id}`,
     mobileNumber: id === 'a' ? '0712345678' : '0712345679', whatsappNumber: null,
     workEmail: `${id}@example.test`, currentDepartment: 'Administration', jobDesignation: 'Director',
-    plantBranchCode: 'Nairobi', beesAccessLevel: 'Employee', gender: 'Female', nationality: 'Kenyan',
+    plantBranchCode: 'Nairobi', employmentStatus: 'Active', beesAccessLevel: 'Employee', gender: 'Female', nationality: 'Kenyan',
     reportingToName: null, reportingToDesignation: 'Board', reportingToBoard: true,
     reportingToEmployeeId: null, reportingToRecordId: null, employeeId: null,
     status: 'DRAFT', validationErrors: null, duplicateReviewReceipt: null, updatedAt: new Date('2026-10-14T12:00:00Z'), ...changes });
@@ -38,6 +38,7 @@ function fixture() {
   });
   const db: any = {
     emsDepartmentHod: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    emsDuplicatePairDecision: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn(), deleteMany: jest.fn() },
     $queryRaw: jest.fn(async () => []),
     organization: { findUnique: jest.fn(async () => ({ communicationChannel: 'EMAIL' })) },
     department: { findMany: jest.fn(async () => [{ id: 'dept', name: 'Administration' }]) },
@@ -263,7 +264,8 @@ it('rolls back undo if revalidation fails', async () => {
 
 it('requires a fresh review after a matching registered employee changes surname', async () => {
   const f = fixture();
-  f.state().employees.push({id: 'existing', organizationId: 'org', firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: 'EMP-OTHER', phone: '254712345679', jobTitle: 'Manager'});
+  // Same job title, so a one-letter surname change still needs a review.
+  f.state().employees.push({id: 'existing', organizationId: 'org', firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: 'EMP-OTHER', phone: '254712345679', jobTitle: 'Director'});
   const token = (await f.validate()).records[0].duplicateReview!.token!;
   await f.service.confirmOnboardingDifferentPerson('org', 'a', 'hr', token);
   f.state().employees[0].lastName = 'Wanjiku';

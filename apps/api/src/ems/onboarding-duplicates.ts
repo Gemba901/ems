@@ -20,6 +20,8 @@ export interface DuplicatePerson {
   department?: string | null;
   designation?: string | null;
   branch?: string | null;
+  /** Recorded gender, if any. Two different recorded genders mean a similar name is not the same person. */
+  gender?: string | null;
   excluded?: boolean;
   cancelled?: boolean;
 }
@@ -49,10 +51,20 @@ export interface DuplicateReviewReceipt {
   confirmedByUserId: string;
   confirmedAt: string;
 }
+/** HR's saved "these are different people" decision for one pair, bound to both people's details. */
+export interface DuplicatePairDecision {
+  firstKey: string;
+  secondKey: string;
+  token: string;
+}
 export interface DuplicateReview {
   token: string | null;
   hardConflicts: DuplicateMatch[];
   possibleMatches: DuplicateMatch[];
+  /** Names one or two letters apart whose other details differ: shown as a note, never blocking. */
+  notes: DuplicateMatch[];
+  /** Possible matches already confirmed as different people, for either record of the pair. */
+  clearedMatches: DuplicateMatch[];
   reviewed: boolean;
   requiresReview: boolean;
   blocked: boolean;
@@ -185,7 +197,33 @@ function matchDetails(candidate: IndexedPerson, reasons: DuplicateReason[], subj
   };
 }
 
-export function createDuplicateIndex(organizationId: string, people: DuplicatePerson[]) {
+/** Normalised recorded gender: only male/female are compared; anything else never conflicts. */
+function genderKey(value?: string | null) {
+  const key = keyText(value);
+  return key === 'm' || key === 'male' ? 'male' : key === 'f' || key === 'female' ? 'female' : '';
+}
+
+/** A one- or two-letter name difference only needs review when the other details agree:
+ * the same job title, or the same department and branch, and no conflicting recorded gender. */
+function detailsAgree(subject: DuplicatePerson, other: DuplicatePerson) {
+  const a = genderKey(subject.gender), b = genderKey(other.gender);
+  if (a && b && a !== b) return false;
+  const same = (field: 'department' | 'designation' | 'branch') => keyText(subject[field]) === keyText(other[field]);
+  return (!!keyText(subject.designation) && same('designation'))
+    || (!!keyText(subject.department) && same('department') && same('branch'));
+}
+
+const pairKey = (first: string, second: string) => `${first}\n${second}`;
+
+/** Bound to both people's identity and supporting details: any change reopens the pair. */
+function pairToken(organizationId: string, a: IndexedPerson, b: IndexedPerson) {
+  const [first, second] = a.key < b.key ? [a, b] : [b, a];
+  return { firstKey: first.key, secondKey: second.key, token: createHash('sha256')
+    .update(JSON.stringify(['ems-duplicate-pair-v1', organizationId, fingerprint(first), fingerprint(second)])).digest('hex') };
+}
+
+export function createDuplicateIndex(organizationId: string, people: DuplicatePerson[], decisions: readonly DuplicatePairDecision[] = []) {
+  const decided = new Map(decisions.map(d => [pairKey(d.firstKey, d.secondKey), d.token]));
   const byKey = new Map<string, IndexedPerson>();
   for (const person of people) {
     if (person.organizationId !== organizationId || person.excluded || person.cancelled) continue;
@@ -206,42 +244,67 @@ export function createDuplicateIndex(organizationId: string, people: DuplicatePe
     for (const token of new Set(person.names)) for (const lookup of lookupTokens(token)) add(tokens, lookup, person.key);
   }
 
+  const inspect = (subject: DuplicatePerson) => {
+    if (subject.organizationId !== organizationId) throw new Error('Duplicate review organisation mismatch');
+    const current: IndexedPerson = {
+      person: subject, key: personKey(subject), names: nameTokens(subject),
+      code: normaliseKey(subject.employeeCode ?? null), phone: phoneKey(subject.canonicalPhone),
+    };
+    const candidates = new Set<string>();
+    const include = (index: Map<string, Set<string>>, value: string) => { for (const key of index.get(value) ?? []) candidates.add(key); };
+    include(codes, current.code); include(phones, current.phone); include(names, current.names.join(''));
+    for (const token of new Set(current.names)) for (const lookup of lookupTokens(token)) include(tokens, lookup);
+    candidates.delete(current.key);
+    const hardConflicts: DuplicateMatch[] = [], possibleMatches: DuplicateMatch[] = [];
+    const notes: DuplicateMatch[] = [], clearedMatches: DuplicateMatch[] = [];
+    const matchedPeople: IndexedPerson[] = [], openPairs: IndexedPerson[] = [], allPeople: IndexedPerson[] = [];
+    for (const key of [...candidates].sort()) {
+      const candidate = byKey.get(key)!;
+      const reasons: DuplicateReason[] = [];
+      if (current.code && current.code === candidate.code) reasons.push('EMPLOYEE_CODE');
+      if (current.phone && current.phone === candidate.phone) reasons.push('PERSONAL_MOBILE');
+      const name = nameReason(current.names, candidate.names);
+      if (name) reasons.push(name);
+      if (!reasons.length) continue;
+      const hard = reasons.includes('EMPLOYEE_CODE') || reasons.includes('PERSONAL_MOBILE');
+      const details = matchDetails(candidate, reasons, subject);
+      if (hard) { hardConflicts.push(details); matchedPeople.push(candidate); allPeople.push(candidate); continue; }
+      // A spelling one or two letters away, with different details, is a note only.
+      if (reasons.length === 1 && reasons[0] === 'SIMILAR_NAME' && !detailsAgree(subject, candidate.person)) { notes.push(details); continue; }
+      const pair = pairToken(organizationId, current, candidate);
+      allPeople.push(candidate);
+      if (decided.get(pairKey(pair.firstKey, pair.secondKey)) === pair.token) { clearedMatches.push(details); continue; }
+      possibleMatches.push(details); matchedPeople.push(candidate); openPairs.push(candidate);
+    }
+    return { current, hardConflicts, possibleMatches, notes, clearedMatches, matchedPeople, openPairs, allPeople };
+  };
+
   return {
     review(subject: DuplicatePerson, receipt?: unknown): DuplicateReview {
-      if (subject.organizationId !== organizationId) throw new Error('Duplicate review organisation mismatch');
-      const current: IndexedPerson = {
-        person: subject, key: personKey(subject), names: nameTokens(subject),
-        code: normaliseKey(subject.employeeCode ?? null), phone: phoneKey(subject.canonicalPhone),
-      };
-      const candidates = new Set<string>();
-      const include = (index: Map<string, Set<string>>, value: string) => { for (const key of index.get(value) ?? []) candidates.add(key); };
-      include(codes, current.code); include(phones, current.phone); include(names, current.names.join(''));
-      for (const token of new Set(current.names)) for (const lookup of lookupTokens(token)) include(tokens, lookup);
-      candidates.delete(current.key);
-      const hardConflicts: DuplicateMatch[] = [], possibleMatches: DuplicateMatch[] = [];
-      const matchedPeople: IndexedPerson[] = [];
-      for (const key of [...candidates].sort()) {
-        const candidate = byKey.get(key)!;
-        const reasons: DuplicateReason[] = [];
-        if (current.code && current.code === candidate.code) reasons.push('EMPLOYEE_CODE');
-        if (current.phone && current.phone === candidate.phone) reasons.push('PERSONAL_MOBILE');
-        const name = nameReason(current.names, candidate.names);
-        if (name) reasons.push(name);
-        if (!reasons.length) continue;
-        const hard = reasons.includes('EMPLOYEE_CODE') || reasons.includes('PERSONAL_MOBILE');
-        (hard ? hardConflicts : possibleMatches).push(matchDetails(candidate, reasons, subject));
-        matchedPeople.push(candidate);
-      }
-      const token = matchedPeople.length ? createHash('sha256')
-        .update(JSON.stringify(['ems-duplicate-review-v1', organizationId, fingerprint(current), matchedPeople.map(fingerprint)]))
+      const { current, hardConflicts, possibleMatches: open, notes, clearedMatches, matchedPeople, allPeople } = inspect(subject);
+      const tokenOf = (people: IndexedPerson[]) => people.length ? createHash('sha256')
+        .update(JSON.stringify(['ems-duplicate-review-v1', organizationId, fingerprint(current), people.map(fingerprint)]))
         .digest('hex') : null;
       const stored = receipt && typeof receipt === 'object' ? receipt as Partial<DuplicateReviewReceipt> : null;
-      const reviewed = !!(possibleMatches.length && !hardConflicts.length && token && stored?.version === 1 && stored.token === token &&
+      const valid = (token: string | null) => !!(token && stored?.version === 1 && stored.token === token &&
         typeof stored.confirmedByUserId === 'string' && stored.confirmedByUserId.trim() &&
         typeof stored.confirmedAt === 'string' && Number.isFinite(Date.parse(stored.confirmedAt)));
+      // The record HR confirmed keeps showing its confirmed matches (and Undo). The other side of a
+      // confirmed pair simply has nothing left to review.
+      const allToken = tokenOf(allPeople);
+      const reviewed = !hardConflicts.length && open.length + clearedMatches.length > 0 && valid(allToken);
+      const possibleMatches = reviewed ? [...open, ...clearedMatches].sort((a, b) => a.key.localeCompare(b.key)) : open;
+      const token = reviewed ? allToken : tokenOf(matchedPeople);
       const requiresReview = possibleMatches.length > 0 && !reviewed;
-      return { token, hardConflicts, possibleMatches, reviewed, requiresReview,
+      return { token, hardConflicts, possibleMatches, notes, clearedMatches: reviewed ? [] : clearedMatches, reviewed, requiresReview,
         blocked: hardConflicts.length > 0 || requiresReview, confirmedAt: reviewed ? stored!.confirmedAt! : null };
     },
+    /** The pair decisions to save when HR confirms this record is a different person from its open matches. */
+    pairDecisions(subject: DuplicatePerson): DuplicatePairDecision[] {
+      const { current, openPairs } = inspect(subject);
+      return openPairs.map(candidate => pairToken(organizationId, current, candidate));
+    },
+    /** The stable key used for this person in pair decisions. */
+    keyOf: (subject: DuplicatePerson) => personKey(subject),
   };
 }

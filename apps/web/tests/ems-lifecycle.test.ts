@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LIFECYCLE_MODULES, lifecycleModule, moduleAvailability, moduleOwners, onboardingNumbers } from '../components/ems/lifecycle-modules';
+import { emsNavigation } from '../components/ems/ems-navigation';
+
+test('the life cycle follows the workbook: Onboarding, then Modules 1 to 14', () => {
+  assert.deepEqual(LIFECYCLE_MODULES.map(m => m.number), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  assert.equal(new Set(LIFECYCLE_MODULES.map(m => m.slug)).size, LIFECYCLE_MODULES.length);
+  for (const stage of LIFECYCLE_MODULES) {
+    assert.ok(stage.purpose && stage.sections.length, stage.slug);
+    for (const section of stage.sections) assert.ok(section.owners.length, `${stage.slug} ${section.code}`);
+    if (stage.number) assert.ok(stage.sections.every(s => s.code.startsWith(`${stage.number}.`)), stage.slug);
+  }
+  assert.deepEqual(moduleOwners(lifecycleModule('recruitment-joining')!), ['HOD', 'HR', 'Manager']);
+});
+
+test('only Onboarding and Attendance & leave open; the rest are "Coming" and never link', () => {
+  const open = LIFECYCLE_MODULES.filter(stage => moduleAvailability(stage, () => true, true).status === 'available').map(s => s.slug);
+  assert.deepEqual(open, ['onboarding', 'attendance-leave']);
+  for (const stage of LIFECYCLE_MODULES) if (!open.includes(stage.slug))
+    assert.deepEqual(moduleAvailability(stage, () => true, true), { status: 'coming', href: undefined });
+});
+
+test('Attendance & leave needs Leave or Team Workspace; Onboarding is for HR only', () => {
+  const l9 = lifecycleModule('attendance-leave')!;
+  assert.equal(moduleAvailability(l9, k => k === 'LEAVE', false).href, '/ems/lifecycle/attendance-leave');
+  assert.equal(moduleAvailability(l9, k => k === 'WORK', false).status, 'available');
+  assert.equal(moduleAvailability(l9, () => false, true).status, 'coming');
+  const onboarding = lifecycleModule('onboarding')!;
+  assert.equal(moduleAvailability(onboarding, () => true, true).href, '/ems/onboarding');
+  assert.equal(moduleAvailability(onboarding, () => true, false).status, 'coming');
+});
+
+test('Onboarding card numbers count only open imports', () => {
+  assert.deepEqual(onboardingNumbers([
+    { status: 'READY', statusCounts: { NEEDS_FIXING: 2, READY: 10, REGISTERED: 0 } },
+    { status: 'PARTIALLY_REGISTERED', statusCounts: { NEEDS_FIXING: 1, READY: 3, REGISTERED: 40 } },
+    { status: 'REGISTERED', statusCounts: { NEEDS_FIXING: 0, READY: 0, REGISTERED: 50 } },
+    { status: 'CANCELLED', statusCounts: { NEEDS_FIXING: 9, READY: 9 } },
+    { status: 'DRAFT' },
+  ]), { openImports: 3, needsFixing: 3, ready: 13 });
+});
+
+const keys = (role: string, modules: string[] = []) =>
+  emsNavigation(role, key => modules.includes(key)).groups.map(g => [g.name, g.items.map(i => i.key)]);
+
+test('HR, Admin and Super Admin get the full EMS menu', () => {
+  for (const role of ['HR', 'ADMIN', 'SUPER_ADMIN']) {
+    assert.deepEqual(keys(role, ['LEAVE', 'CALENDAR']), [
+      ['Employee management', ['dashboard', 'people', 'organisation', 'lifecycle']],
+      ['My', ['profile', 'leave', 'calendar']],
+    ]);
+    assert.equal(emsNavigation(role, () => false).homeHref, '/ems');
+  }
+});
+
+test('everyone else gets the organisation chart, the life cycle and their own items', () => {
+  for (const role of ['EMPLOYEE', 'HOD', 'MANAGEMENT']) {
+    const nav = emsNavigation(role, key => key === 'CALENDAR');
+    assert.deepEqual(nav.groups.map(g => g.items.map(i => i.href)), [['/ems/organisation/chart', '/ems/lifecycle'], ['/ems/my-profile', '/calendar']]);
+    assert.equal(nav.homeHref, '/ems/my-profile');
+  }
+});
+
+test('My leave and Calendar only appear for switched-on modules; no role, no menu', () => {
+  assert.deepEqual(keys('HR')[1], ['My', ['profile']]);
+  assert.deepEqual(emsNavigation(null, () => true).groups, []);
+});

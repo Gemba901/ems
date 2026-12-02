@@ -52,7 +52,7 @@ describe('durable registration coordinator',()=>{
   it('resumes only unfinished targets and delegates fenced transactional callbacks',async()=>{
     const {ems,service}=setup();jest.spyOn(service,'claim').mockResolvedValue(run());
     await service.tick();
-    expect(ems.registerOnboardingRecords).toHaveBeenCalledWith('org','batch',Role.ADMIN,expect.objectContaining({recordIds:['b'],authorize:expect.any(Function),checkpoint:expect.any(Function)}));
+    expect(ems.registerOnboardingRecords).toHaveBeenCalledWith('org','batch',Role.ADMIN,expect.objectContaining({recordIds:['b'],actorId:'actor',authorize:expect.any(Function),checkpoint:expect.any(Function)}));
   });
   it('limits a claim to 20 remaining records and queues unfinished work automatically',async()=>{
     const {db,ems,service}=setup();const job={...run(),recordIds:Array.from({length:45},(_,i)=>`r${i}`),completedIds:[],registered:0};

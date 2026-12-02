@@ -2052,15 +2052,18 @@ export function ChartV3({
                       <p>{selected.jobTitle || "Job title not recorded"}</p>
                     </div>
                   </div>
-                  <p>
-                    Employee code: {selected.employeeCode || "Not recorded"}
-                  </p>
+                  {/* Employee codes and status are HR detail; staff aren't sent them. */}
+                  {loadEmployment && (
+                    <p>
+                      Employee code: {selected.employeeCode || "Not recorded"}
+                    </p>
+                  )}
                   <p>
                     Department: {selected.department?.name || "Not recorded"}
                   </p>
                   <p>Branch / site: {branchName(selected) || "Not recorded"}</p>
                   <p>
-                    {selected.status ? human(selected.status) : "Current employee"} ·{" "}
+                    {selected.status ? `${human(selected.status)} · ` : ""}
                     {
                       (index.children.get(selected.id) || []).filter(
                         (id) => state.inactive || active(index.byId.get(id)!),

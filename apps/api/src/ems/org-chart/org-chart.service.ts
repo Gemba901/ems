@@ -75,7 +75,8 @@ export class EmsOrgChartService {
       );
       return {
         ...result,
-        people: result.people.map(p => ({...p, active: p.status === "ACTIVE" || p.status === "PROBATION", status: employmentDetails ? p.status : null})),
+        // Staff see who people are, not their employee code or employment status.
+        people: result.people.map(p => ({...p, active: p.status === "ACTIVE" || p.status === "PROBATION", status: employmentDetails ? p.status : null, employeeCode: employmentDetails ? p.employeeCode : null})),
         capabilities: { employmentDetails, inactivePeople: employmentDetails },
         source: "EMS registered employees",
         refreshedAt: new Date().toISOString(),

@@ -24,7 +24,7 @@ import { LeaveService, LEAVE_TYPE_LABELS } from "@/services/leave.service";
 import { Loader2, Camera, Mail, Phone, Hash, CalendarDays } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-type Tab = "overview" | "profile" | "leave" | "committees";
+type Tab = "overview" | "profile" | "lifecycle" | "leave" | "committees";
 
 const GENDER_LABELS = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -264,7 +264,7 @@ function ReportingPanel({ manager, reportees, total }: {
   );
 }
 
-function CompletenessPanel({ completion }: { completion: CompletionResult }) {
+function CompletenessPanel({ completion, lifecycle }: { completion: CompletionResult; lifecycle: boolean }) {
   return (
     <Panel
       title="Record completeness"
@@ -286,9 +286,14 @@ function CompletenessPanel({ completion }: { completion: CompletionResult }) {
           );
         })}
       </ul>
-      {completion.overall < 90 && (
+      {(completion.overall < 100 || !!completion.requiredMissing) && (
         <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
-          Some details are missing. Ask HR to update your record.
+          {completion.requiredMissing
+            ? `${completion.requiredMissing} required ${completion.requiredMissing === 1 ? "detail is" : "details are"} missing. `
+            : "Some details are missing. "}
+          {lifecycle
+            ? <>The <span className="font-medium text-foreground">Life cycle</span> tab shows what&apos;s missing and who fills it.</>
+            : "Ask HR to update your record."}
         </p>
       )}
     </Panel>
@@ -512,7 +517,8 @@ function Committees({ memberships }: { memberships: EmployeeProfile["committeeMe
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export function MyProfileView() {
+/** `lifecycle`: the person's own employee life cycle, supplied by EMS's My profile page (it lives in EMS). */
+export function MyProfileView({ lifecycle }: { lifecycle?: ReactNode } = {}) {
   const { accessToken } = useAuthStore();
   const { hasModule } = useOrgModules();
   const [tab, setTab] = useState<Tab>("overview");
@@ -530,6 +536,7 @@ export function MyProfileView() {
   const tabs = [
     { key: "overview" as const, label: "Overview", show: true },
     { key: "profile" as const, label: "Profile", show: true },
+    { key: "lifecycle" as const, label: "Life cycle", show: !!lifecycle },
     { key: "leave" as const, label: "Leave", show: hasModule("LEAVE") },
     { key: "committees" as const, label: "Committees", show: (employee?.committeeMembers.length ?? 0) > 0 },
   ].filter((t) => t.show);
@@ -562,6 +569,7 @@ export function MyProfileView() {
                 <HolidaysPanel holidays={data?.upcomingHolidays ?? []} />
               </TabsContent>
               <TabsContent value="profile"><ProfileDetails employee={employee} /></TabsContent>
+              {lifecycle && <TabsContent value="lifecycle">{lifecycle}</TabsContent>}
               {tabs.some(({ key }) => key === "leave") && (
                 <TabsContent value="leave"><LeaveBalances /></TabsContent>
               )}
@@ -576,7 +584,7 @@ export function MyProfileView() {
                 reportees={data?.reportees ?? []}
                 total={data?.reporteeCount ?? 0}
               />
-              <CompletenessPanel completion={completion} />
+              <CompletenessPanel completion={completion} lifecycle={!!lifecycle} />
             </aside>
           </div>
         </Tabs>

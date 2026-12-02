@@ -45,7 +45,8 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
       section("1.2", "Current work assignment", "Company HR"),
       section("1.3", "Reporting & employment", "Company HR"),
     ],
-    href: "/ems/onboarding", managersOnly: true, status: "available",
+    // HR sees the onboarding picture and imports; everyone else sees where their own record came from.
+    href: "/ems/lifecycle/onboarding", status: "available",
   },
   {
     slug: "recruitment-joining", number: 1, title: "Manpower requisition, recruitment, background & joining",

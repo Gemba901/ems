@@ -106,7 +106,8 @@ describe("EMS org chart", () => {
     });
     expect(result.people[0]).toMatchObject({
       name: "Jane Test",
-      employeeCode: "EMP-0042",
+      // Staff don't get employee codes or employment status.
+      employeeCode: null,
       active: true, status: null,
       managerId: null,
       department: null,

@@ -234,10 +234,13 @@ export function PersonDetails({
           <dt>Branch / site</dt>
           <dd>{branchName(person) || "Not recorded"}</dd>
         </div>
-        <div>
-          <dt>Employment status</dt>
-          <dd>{person.status ? human(person.status) : "Current employee"}</dd>
-        </div>
+        {/* Staff aren't sent employment status, so the row only shows for HR, Admin and Management. */}
+        {person.status && (
+          <div>
+            <dt>Employment status</dt>
+            <dd>{human(person.status)}</dd>
+          </div>
+        )}
         <div>
           <dt>Reports to</dt>
           <dd>

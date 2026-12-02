@@ -146,8 +146,8 @@ describe('employee reporting request validation', () => {
 
 describe('Board reporting completion', () => {
   it('counts explicit Board reporting as complete without an individual manager', () => {
-    expect(calcEmployeeCompletion({reportsToBoard:true}).groups.WORK_ALLOCATION).toBe(calcEmployeeCompletion({reportingManagerId:'boss'}).groups.WORK_ALLOCATION);
-    expect(calcEmployeeCompletion({reportsToBoard:true}).groups.WORK_ALLOCATION).toBeGreaterThan(calcEmployeeCompletion({}).groups.WORK_ALLOCATION);
+    expect(calcEmployeeCompletion({reportsToBoard:true}).groups['employment-organisation-job']).toBe(calcEmployeeCompletion({reportingManagerId:'boss'}).groups['employment-organisation-job']);
+    expect(calcEmployeeCompletion({reportsToBoard:true}).groups['employment-organisation-job']).toBeGreaterThan(calcEmployeeCompletion({}).groups['employment-organisation-job']);
   });
 });
 

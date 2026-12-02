@@ -7,7 +7,7 @@ export function LifecycleNumbers({ items }: { items: { label: string; value: Rea
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
           <dt className="text-caption text-muted-foreground">{item.label}</dt>
-          <dd className="truncate text-section-title">{item.value}</dd>
+          <dd className="truncate text-body font-semibold tabular-nums">{item.value}</dd>
         </div>
       ))}
     </dl>

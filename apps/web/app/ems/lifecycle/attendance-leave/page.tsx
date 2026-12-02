@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LEAVE_TYPE_LABELS } from "@/services/leave.service";
 import { useLeaveAttendance } from "@/components/ems/useLeaveAttendance";
+import { MyTeam } from "@/components/ems/MyTeam";
 import { dateRange, personName, shortDate, type ViewScope } from "@/components/ems/leave-attendance-summary";
 
 const LIST_LIMIT = 8;
@@ -165,6 +166,8 @@ export default function AttendanceLeavePage() {
             </SectionCard>
           </div>
         )}
+        {/* Who's in today joins this list once Team Workspace can share it with staff. */}
+        {own && <MyTeam />}
       </DashboardPageTemplate>
     </ProtectedRoute>
   );

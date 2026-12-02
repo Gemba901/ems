@@ -49,6 +49,7 @@ describe('chart employment visibility', () => {
       expect(data.people[0]).toMatchObject({
         id: 'one',
         status: null,
+        employeeCode: null,
         active: true,
         managerId: null,
       });
@@ -75,6 +76,7 @@ describe('chart employment visibility', () => {
         'SUSPENDED',
       ]);
       expect(data.capabilities.inactivePeople).toBe(true);
+      expect(data.people.map((p) => p.employeeCode)).toEqual(['E-one', 'E-two']);
       expect(JSON.stringify(data)).not.toMatch(/Private shift|private phone/);
     },
   );

@@ -21,14 +21,15 @@ test('only Onboarding and Attendance & leave open; the rest are "Coming" and nev
     assert.deepEqual(moduleAvailability(stage, () => true, true), { status: 'coming', href: undefined });
 });
 
-test('Attendance & leave needs Leave or Team Workspace; Onboarding is for HR only', () => {
+test('Attendance & leave needs Leave or Team Workspace; Onboarding opens for everyone', () => {
   const l9 = lifecycleModule('attendance-leave')!;
   assert.equal(moduleAvailability(l9, k => k === 'LEAVE', false).href, '/ems/lifecycle/attendance-leave');
   assert.equal(moduleAvailability(l9, k => k === 'WORK', false).status, 'available');
   assert.equal(moduleAvailability(l9, () => false, true).status, 'coming');
   const onboarding = lifecycleModule('onboarding')!;
-  assert.equal(moduleAvailability(onboarding, () => true, true).href, '/ems/onboarding');
-  assert.equal(moduleAvailability(onboarding, () => true, false).status, 'coming');
+  // HR sees the onboarding picture there; staff see where their own record came from.
+  assert.equal(moduleAvailability(onboarding, () => true, true).href, '/ems/lifecycle/onboarding');
+  assert.equal(moduleAvailability(onboarding, () => false, false).href, '/ems/lifecycle/onboarding');
 });
 
 test('Onboarding card numbers count only open imports', () => {

@@ -49,6 +49,18 @@ function hooks() {
   return { recordIds: ['r1'], authorize: jest.fn().mockResolvedValue(Role.ADMIN), checkpoint: jest.fn() };
 }
 describe('durable registration record transactions', () => {
+  it('keeps who started the registration on each registered record', async () => {
+    const { db, service } = fixture();
+    await service.registerOnboardingRecords('org1', 'b1', Role.ADMIN, { ...hooks(), actorId: 'hr-user' });
+    const registered = db.emsOnboardingRecord.update.mock.calls.find(([args]: any[]) => args.data?.status === 'REGISTERED');
+    expect(registered[0].data).toMatchObject({ status: 'REGISTERED', registeredById: 'hr-user' });
+  });
+  it('leaves who registered empty for the internal synchronous path', async () => {
+    const { db, service } = fixture();
+    await service.registerOnboardingRecords('org1', 'b1', Role.ADMIN, hooks());
+    const registered = db.emsOnboardingRecord.update.mock.calls.find(([args]: any[]) => args.data?.status === 'REGISTERED');
+    expect(registered[0].data.registeredById).toBeNull();
+  });
   it('selects a row whose previous duplicate finding has since cleared, just like the Ready view',async()=>{
     const {db,service,batch}=fixture();
     const candidate={...batch.records[0],status:'NEEDS_FIXING',validationErrors:[{field:'duplicateReview',code:'DUPLICATE_PERSON',message:'Old match'}]};

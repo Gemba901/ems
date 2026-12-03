@@ -1006,6 +1006,9 @@ export function projectIntelligence(
         (u) => u.actionKey === row.key,
       );
       const status = update?.status || 'NOT_STARTED';
+      const progress = update?.progress ?? 0;
+      // Area 04 preserves older whole-action checks/completions without a milestone ledger.
+      const isLegacyWholeAction = update !== undefined && !update.milestones;
       return {
         key: row.key,
         documentId: row.documentId,
@@ -1016,7 +1019,11 @@ export function projectIntelligence(
         ownerName: personName(row.action.ownerId),
         dueDate: row.action.dueDate,
         status,
-        progress: update?.progress ?? 0,
+        progress,
+        verifiedMilestoneProgress: isLegacyWholeAction ? null : progress,
+        legacyReportedProgress:
+          update?.legacyReportedProgress ??
+          (isLegacyWholeAction ? update.progress : null),
         overdue:
           !!row.action.dueDate &&
           row.action.dueDate < today &&

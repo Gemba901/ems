@@ -7,6 +7,7 @@ import {
   type ExecutionSource,
 } from '../execution/execution.projection';
 import type {
+  ExecutionActionUpdate,
   ExecutionResult,
   ExecutionState,
 } from '../execution/execution.types';
@@ -183,6 +184,35 @@ function planning(input: ExecutionSource): PlanningView {
     })),
   };
 }
+function deliveryActionSource() {
+  const input = source();
+  input.state.documents[0].versions[0].data.actions = [
+    {
+      ...stamp('action'),
+      title: 'Fix process',
+      goalId: 'goal',
+      parentActionId: '',
+      ownerId: 'provider',
+      dueDate: '2026-01-01',
+      expectedResult: '',
+      completionEvidence: '',
+      support: '',
+      sources: [],
+    },
+  ];
+  return input;
+}
+const reportedAction: ExecutionActionUpdate = {
+  actionKey: 'production-plan/action/action',
+  status: 'IN_PROGRESS',
+  progress: 80,
+  note: 'Private action note',
+  evidence: 'Private evidence',
+  delayReason: '',
+  updatedAt: '',
+  updatedBy: '',
+  history: [],
+};
 const result = (
   day: string,
   inputA: number,
@@ -550,36 +580,10 @@ describe('Area 07 verified reporting projection', () => {
   });
 
   test('actions and support retain delivery/acknowledgement context separately from result numbers', () => {
-    const input = source();
-    input.state.documents[0].versions[0].data.actions = [
-      {
-        ...stamp('action'),
-        title: 'Fix process',
-        goalId: 'goal',
-        parentActionId: '',
-        ownerId: 'provider',
-        dueDate: '2026-01-01',
-        expectedResult: '',
-        completionEvidence: '',
-        support: '',
-        sources: [],
-      },
-    ];
+    const input = deliveryActionSource();
     const state: ExecutionState = {
       ...emptyExecutionState(),
-      actionUpdates: [
-        {
-          actionKey: 'production-plan/action/action',
-          status: 'IN_PROGRESS',
-          progress: 80,
-          note: 'Private action note',
-          evidence: 'Private evidence',
-          delayReason: '',
-          updatedAt: '',
-          updatedBy: '',
-          history: [],
-        },
-      ],
+      actionUpdates: [reportedAction],
       supportRequests: [
         {
           id: 'support',
@@ -608,7 +612,12 @@ describe('Area 07 verified reporting projection', () => {
       openSupport: 1,
       unacknowledgedSupport: 0,
     });
-    expect(view.actions[0]).toMatchObject({ progress: 80, overdue: true });
+    expect(view.actions[0]).toMatchObject({
+      progress: 0,
+      verifiedMilestoneProgress: 0,
+      legacyReportedProgress: 80,
+      overdue: true,
+    });
     expect(view.support[0]).toMatchObject({
       acknowledgedAt: '2026-01-01',
       assignedToName: 'owner',
@@ -616,6 +625,85 @@ describe('Area 07 verified reporting projection', () => {
     expect(view.kpis[0].officialActual).toBeNull();
     expect(JSON.stringify(view)).not.toContain('Private');
   });
+
+  test('an accepted milestone increases verified progress while preserving the earlier 80% reading', () => {
+    const input = deliveryActionSource();
+    input.state.documents[0].versions[0].data.actions[0].milestones = [
+      { id: 'setup', title: 'Setup', weight: 20 },
+      { id: 'rollout', title: 'Rollout', weight: 80 },
+    ];
+    const state = emptyExecutionState();
+    state.actionUpdates.push({
+      ...reportedAction,
+      progress: 20,
+      legacyReportedProgress: 80,
+      milestones: [
+        {
+          milestoneId: 'setup',
+          status: 'VERIFIED',
+          evidence: 'Private milestone evidence',
+          submittedAt: '2026-01-03',
+          submittedBy: 'provider',
+          reviewedAt: '2026-01-04',
+          reviewedBy: 'verifier',
+          reviewNote: '',
+        },
+      ],
+    });
+    const view = projectIntelligence(
+      projectExecution(input, state, 1, '2026-02-01'),
+      planning(input),
+    );
+    expect(view.actions[0]).toMatchObject({
+      progress: 20,
+      verifiedMilestoneProgress: 20,
+      legacyReportedProgress: 80,
+    });
+    expect(view.kpis[0].officialActual).toBeNull();
+    const csv = intelligenceCsv(view);
+    expect(csv).toContain('"IN_PROGRESS","20","80"');
+    expect(csv).not.toContain('Private');
+  });
+
+  test.each([
+    ['NOT_STARTED', null, 0, null],
+    ['IN_PROGRESS', 80, 0, 80],
+    ['IN_PROGRESS', 0, 0, 0],
+    ['PENDING_CHECK', 100, null, 100],
+    ['COMPLETED', 100, null, 100],
+  ] as const)(
+    'exports distinct milestone and historical values for %s with stored progress %s',
+    (status, storedProgress, verified, reported) => {
+      const input = deliveryActionSource();
+      const state = emptyExecutionState();
+      if (storedProgress !== null) {
+        state.actionUpdates.push({
+          ...reportedAction,
+          status,
+          progress: storedProgress,
+        });
+      }
+      const view = projectIntelligence(
+        projectExecution(input, state, 1, '2026-02-01'),
+        planning(input),
+      );
+      expect(view.actions[0]).toMatchObject({
+        status,
+        verifiedMilestoneProgress: verified,
+        legacyReportedProgress: reported,
+      });
+      const csv = intelligenceCsv(view);
+      expect(csv).toContain(
+        '"Status","Verified milestone progress (%)","Previously reported progress (%)"',
+      );
+      const actionRow = csv
+        .split('\r\n')
+        .find((row) => row.startsWith('"AREA_04_ACTION"'));
+      expect(actionRow).toContain(
+        [status, verified, reported].map(csvCell).join(','),
+      );
+    },
+  );
 
   test.each([
     [30, 40, null, 'LOWER', -10, 'FAVOURABLE'],

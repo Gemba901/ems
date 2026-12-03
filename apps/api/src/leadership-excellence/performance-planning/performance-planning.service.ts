@@ -10,6 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import { PlanningReferencesService } from './planning-references.service';
+import type {
+  PlanningCalendarContext,
+  PlanningCalendarSelection,
+} from './planning-dependency.contracts';
 import { emptyPlanningState } from './planning.seed';
 import {
   approvedPlanningLibrary,
@@ -72,6 +76,7 @@ import type {
   ItemKind,
   KpiDefinition,
   PlanningActor,
+  PlanningCalendar,
   PlanningCommand,
   PlanningDocument,
   PlanningReferences,
@@ -85,7 +90,11 @@ import type {
   DeliveryAction,
 } from './planning.types';
 
-type Context = { references: PlanningReferences; actor: PlanningActor };
+type Context = {
+  references: PlanningReferences;
+  actor: PlanningActor;
+  calendarSelections?: Map<string, PlanningCalendar>;
+};
 const organisationToday = (timeZone = 'UTC') => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
@@ -269,6 +278,7 @@ export class PerformancePlanningService {
                       item.id,
                       state,
                       context.references,
+                      today,
                     ),
                   ]),
                 )
@@ -391,7 +401,12 @@ export class PerformancePlanningService {
           .map((action) => ({
             documentId: document.id,
             ...(action.goalId || action.parent
-              ? { readOnly: !permissions({ ...document, status: 'DRAFT' }, context.actor).canEdit }
+              ? {
+                  readOnly: !permissions(
+                    { ...document, status: 'DRAFT' },
+                    context.actor,
+                  ).canEdit,
+                }
               : {}),
             action: {
               ...structuredClone(action),
@@ -536,14 +551,11 @@ export class PerformancePlanningService {
       .filter(Boolean)
       .join('-');
   }
-  private createPlan(
-    state: PlanningState,
-    payload: Record<string, unknown>,
+  private planScope(
+    kind: PlanningDocument['kind'],
+    scope: string,
     context: Context,
   ) {
-    const kind = cleanText(payload.kind) as PlanningDocument['kind'],
-      scope = cleanText(payload.scopeId, 200);
-    const { cycle, startDate, endDate } = resolvePlanningPeriod(payload);
     if (
       ![
         'SWOT',
@@ -580,7 +592,6 @@ export class PerformancePlanningService {
         );
       departmentId = position.departmentId;
     }
-    const scopeId = ['SWOT', 'COMPANY'].includes(kind) ? 'COMPANY' : scope;
     if (
       ['SWOT', 'COMPANY'].includes(kind)
         ? !isCoordinator(actor)
@@ -589,14 +600,6 @@ export class PerformancePlanningService {
           !(kind === 'INDIVIDUAL' && scope === actor.employeeId)
     )
       throw new ForbiddenException('You cannot create a plan for this scope.');
-    if (
-      state.documents.some(
-        (d) => d.kind === kind && d.scopeId === scopeId && d.cycle === cycle,
-      )
-    )
-      throw new ConflictException(
-        'This scope already has a plan for this planning period. Open its existing plan.',
-      );
     // Keep the real EMS scope, but do not require another planning record just
     // to save a draft. Team/position department plans are checked at finalisation;
     // an individual may contribute to an authorised plan in another department.
@@ -607,6 +610,28 @@ export class PerformancePlanningService {
       throw new BadRequestException(
         'This EMS employee, team or position needs a valid department assignment.',
       );
+    return departmentId;
+  }
+
+  private createPlan(
+    state: PlanningState,
+    payload: Record<string, unknown>,
+    context: Context,
+  ) {
+    const { actor, references } = context;
+    const kind = cleanText(payload.kind) as PlanningDocument['kind'];
+    const scope = cleanText(payload.scopeId, 200);
+    const departmentId = this.planScope(kind, scope, context);
+    const scopeId = ['SWOT', 'COMPANY'].includes(kind) ? 'COMPANY' : scope;
+    const { cycle, startDate, endDate } = resolvePlanningPeriod(payload);
+    if (
+      state.documents.some(
+        (d) => d.kind === kind && d.scopeId === scopeId && d.cycle === cycle,
+      )
+    )
+      throw new ConflictException(
+        'This scope already has a plan for this planning period. Open its existing plan.',
+      );
     const data = blankData();
     data.title =
       cleanText(payload.title, 350) ||
@@ -615,6 +640,8 @@ export class PerformancePlanningService {
     data.approverId = isManager(actor) ? actor.employeeId : '';
     data.startDate = startDate;
     data.endDate = endDate;
+    if (payload.calendar && references.calendar)
+      data.calendar = structuredClone(references.calendar);
     if (kind === 'TEAM')
       data.contributorIds = references.teams.find(
         (t) => t.id === scope,
@@ -745,6 +772,7 @@ export class PerformancePlanningService {
           document.data[key] = ids;
         }
       }
+    this.bindPlanCalendar(document, payload, context);
     document.acknowledgement = null;
     this.log(document, context.actor, 'Plan settings updated');
   }
@@ -815,10 +843,37 @@ export class PerformancePlanningService {
       kind === 'assignment'
         ? (old as unknown as Assignment | undefined)?.calendar
         : undefined;
-    const itemReferences =
-      oldCalendar && itemInput.useCurrentCalendar !== true
-        ? { ...context.references, calendar: oldCalendar }
-        : context.references;
+    const requestRef =
+      itemInput.calendar && typeof itemInput.calendar === 'object'
+        ? (itemInput.calendar as PlanningCalendar)
+        : undefined;
+    const explicitCalendar = requestRef
+      ? context.calendarSelections?.get(
+          JSON.stringify([requestRef.id, String(requestRef.version)]),
+        )
+      : undefined;
+    const changingCalendar =
+      requestRef &&
+      oldCalendar &&
+      (requestRef.id !== oldCalendar.id ||
+        String(requestRef.version) !== String(oldCalendar.version));
+    const retainingUnboundAssignment =
+      kind === 'assignment' &&
+      !!old &&
+      !oldCalendar &&
+      itemInput.calendar === undefined &&
+      context.references.calendars !== undefined;
+    const itemReferences = {
+      ...context.references,
+      calendar: retainingUnboundAssignment
+        ? undefined
+        : explicitCalendar ||
+          (oldCalendar &&
+          itemInput.useCurrentCalendar !== true &&
+          !changingCalendar
+            ? oldCalendar
+            : context.references.calendar),
+    };
     if (kind === 'finding' && old?.reviewStatus === 'REVIEWED')
       throw new ConflictException(
         'This finding is reviewed and locked. Reopen it with a reason before editing.',
@@ -853,7 +908,9 @@ export class PerformancePlanningService {
           previous ? previous.milestones || [] : undefined,
         );
       } else if (itemInput.milestones !== undefined) {
-        throw new BadRequestException('Milestones belong to actions linked to a goal.');
+        throw new BadRequestException(
+          'Milestones belong to actions linked to a goal.',
+        );
       }
     }
     if (kind === 'goal' && document.kind === 'DEPARTMENT') {
@@ -1258,6 +1315,7 @@ export class PerformancePlanningService {
       id,
       state,
       context.references,
+      today,
     );
     if (issues.length) throw new BadRequestException({ message: issues });
     const key = kind === 'objective' ? 'objectives' : 'goals';
@@ -1279,6 +1337,8 @@ export class PerformancePlanningService {
     data.ownerId = document.data.ownerId;
     data.startDate = document.data.startDate;
     data.endDate = document.data.endDate;
+    if (document.data.calendar)
+      data.calendar = structuredClone(document.data.calendar);
     const rows = data[key] as (Objective | Goal)[];
     const index = rows.findIndex((i) => i.id === id);
     if (index >= 0) rows[index] = structuredClone(item);
@@ -1361,7 +1421,9 @@ export class PerformancePlanningService {
       reason: snapshot.reason,
     });
     document.status = 'DRAFT';
-    document.planningModel = 'PROGRAMME';
+    // Approving one department goal must not change how sibling legacy
+    // responsibilities are validated when they are submitted later.
+    if (document.kind === 'COMPANY') document.planningModel = 'PROGRAMME';
     this.log(
       document,
       context.actor,
@@ -1572,7 +1634,9 @@ export class PerformancePlanningService {
         'Only the action owner or authorised planner can record progress.',
       );
     if (action.goalId || action.parent)
-      throw new BadRequestException('Update goal action milestones in Performance Execution > My actions.');
+      throw new BadRequestException(
+        'Update goal action milestones in Performance Execution > My actions.',
+      );
     if (document.kind !== 'SWOT' && !action.sources.length)
       throw new BadRequestException(
         'Link this action to an approved contribution before recording progress.',
@@ -1872,9 +1936,436 @@ export class PerformancePlanningService {
     );
     return link.id;
   }
+  private calendarScope(document: PlanningDocument): PlanningCalendarContext {
+    return {
+      kind: document.kind,
+      departmentId: document.departmentId,
+      employeeId: document.kind === 'INDIVIDUAL' ? document.scopeId : undefined,
+      assigneeId: document.kind === 'INDIVIDUAL' ? document.scopeId : undefined,
+      ownerId: document.data.ownerId,
+      startDate: document.data.startDate,
+      endDate: document.data.endDate,
+    };
+  }
+
+  private calendarSelection(
+    value: unknown,
+  ): PlanningCalendarSelection | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new BadRequestException(
+        'Choose an approved calendar and its version.',
+      );
+    const ref = value as { id?: unknown; version?: unknown };
+    const version = Number(ref.version);
+    if (
+      typeof ref.id !== 'string' ||
+      !ref.id.trim() ||
+      (typeof ref.version !== 'number' &&
+        !(typeof ref.version === 'string' && /^\d+$/.test(ref.version))) ||
+      !Number.isSafeInteger(version) ||
+      version < 1
+    )
+      throw new BadRequestException(
+        'Choose an approved calendar and its version.',
+      );
+    return { id: ref.id, version };
+  }
+
+  /** Read-only contextual choices; this never edits an Area 02 publication. */
+  async calendarContext(
+    user: AccessTokenPayload,
+    query: Record<string, string | undefined>,
+    requireSelected = false,
+  ) {
+    const hasSelection =
+      query.calendarId !== undefined || query.calendarVersion !== undefined;
+    if (
+      hasSelection &&
+      (!query.calendarId?.trim() || !query.calendarVersion?.trim())
+    )
+      throw new BadRequestException(
+        'Choose an approved calendar and its version.',
+      );
+    if (query.assignmentId && !query.documentId)
+      throw new BadRequestException(
+        'Choose the planning record for this KPI assignment.',
+      );
+    const initial = await this.refs.get(user);
+    // Earlier integrations supplied a single organisation calendar without scope.
+    if (
+      requireSelected &&
+      !query.documentId &&
+      !query.kind &&
+      !hasSelection &&
+      initial.references.calendars === undefined
+    )
+      return {
+        calendar: initial.references.calendar,
+        calendars: [],
+        calendarResolution: initial.references.calendarResolution,
+        responsibilityDefaults: initial.references.responsibilityDefaults,
+      };
+    let scope: PlanningCalendarContext;
+    let pinned: PlanningCalendar | undefined;
+    if (query.documentId) {
+      const row = await this.db.lexPlanningWorkspace.findUnique({
+        where: { organizationId: user.organizationId },
+      });
+      const stored = row
+        ? this.readState(row.state).documents.find(
+            (entry) => entry.id === query.documentId,
+          )
+        : undefined;
+      const document =
+        stored &&
+        sanitizeForReader(
+          stored,
+          initial.actor,
+          organisationToday(initial.references.timeZone),
+        );
+      if (!document) throw new NotFoundException('Planning record not found.');
+      scope = this.calendarScope(document);
+      const assignment = query.assignmentId
+        ? document.data.assignments.find(
+            (entry) => entry.id === query.assignmentId,
+          )
+        : undefined;
+      if (query.assignmentId && !assignment)
+        throw new NotFoundException('KPI assignment not found.');
+      pinned =
+        assignment?.calendar ||
+        document.data.calendar ||
+        document.versions.at(-1)?.calendar;
+      if (assignment) {
+        scope.startDate = assignment.startDate;
+        scope.endDate = assignment.endDate;
+      }
+    } else {
+      const kind = query.kind as PlanningDocument['kind'];
+      if (
+        ![
+          'SWOT',
+          'COMPANY',
+          'DEPARTMENT',
+          'TEAM',
+          'POSITION',
+          'INDIVIDUAL',
+        ].includes(kind)
+      )
+        throw new BadRequestException('Choose the planning scope first.');
+      const employee = initial.references.people.find(
+        (entry) => entry.id === query.employeeId,
+      );
+      const departmentId =
+        kind === 'INDIVIDUAL'
+          ? employee?.departmentId || ''
+          : ['COMPANY', 'SWOT'].includes(kind)
+            ? ''
+            : query.departmentId || '';
+      if (kind === 'INDIVIDUAL' && !employee)
+        throw new BadRequestException(
+          'Choose an eligible employee from this company.',
+        );
+      if (
+        !['COMPANY', 'SWOT'].includes(kind) &&
+        !initial.references.departments.some(
+          (entry) => entry.id === departmentId,
+        )
+      )
+        throw new BadRequestException(
+          'Choose an existing department from this company.',
+        );
+      if (
+        !isCoordinator(initial.actor) &&
+        !(
+          initial.actor.role === 'HOD' &&
+          !!departmentId &&
+          departmentId === initial.actor.departmentId
+        ) &&
+        !(
+          kind === 'INDIVIDUAL' && query.employeeId === initial.actor.employeeId
+        )
+      )
+        throw new ForbiddenException(
+          'You cannot configure a calendar for this scope.',
+        );
+      scope = {
+        kind,
+        departmentId,
+        employeeId: kind === 'INDIVIDUAL' ? employee?.id : undefined,
+        assigneeId: kind === 'INDIVIDUAL' ? employee?.id : undefined,
+      };
+    }
+    // Pending form dates and owner affect choices, never the stored publication.
+    for (const key of ['startDate', 'endDate', 'ownerId'] as const)
+      if (query[key] !== undefined) scope[key] = query[key];
+    if (
+      requireSelected &&
+      initial.references.calendars !== undefined &&
+      !pinned &&
+      !hasSelection
+    )
+      throw new BadRequestException(
+        'Choose an applicable approved calendar before generating periods.',
+      );
+    const retain =
+      pinned &&
+      (!hasSelection ||
+        (pinned.id === query.calendarId &&
+          String(pinned.version) === query.calendarVersion));
+    const selection =
+      !retain && hasSelection
+        ? this.calendarSelection({
+            id: query.calendarId,
+            version: query.calendarVersion,
+          })
+        : undefined;
+    const { references } = await this.refs.get(
+      user,
+      scope,
+      retain ? undefined : selection,
+      retain ? pinned : undefined,
+    );
+    return {
+      calendar: retain ? pinned : references.calendar,
+      calendars: references.calendars || [],
+      calendarResolution: retain
+        ? { status: 'ASSIGNED' as const }
+        : references.calendarResolution,
+      responsibilityDefaults: references.responsibilityDefaults,
+    };
+  }
+
+  /** Resolve live dependencies before taking the workspace write lock. The
+   * revision check inside the transaction protects the document used here. */
+  private async commandCalendarContext(
+    user: AccessTokenPayload,
+    command: PlanningCommand,
+    context: Context,
+  ): Promise<Context> {
+    if (context.references.calendars === undefined) return context;
+    const payload = command.payload;
+    let document: PlanningDocument | undefined;
+    if (command.documentId) {
+      const row = await this.db.lexPlanningWorkspace.findUnique({
+        where: { organizationId: user.organizationId },
+      });
+      if (row && row.revision !== command.expectedRevision)
+        throw new ConflictException(
+          'Someone updated this plan. Refresh the register before saving; your form entries have not been discarded.',
+        );
+      document = row
+        ? this.readState(row.state).documents.find(
+            (entry) => entry.id === command.documentId,
+          )
+        : undefined;
+      if (!document || !permissions(document, context.actor).canRead)
+        throw new NotFoundException('Planning record not found.');
+    }
+    if (command.action === 'SAVE_GOALS' && document) {
+      assertEdit(document, context.actor);
+      context = await this.commandAssignmentCalendars(
+        user,
+        command,
+        context,
+        document,
+      );
+    }
+    const assignmentInput =
+      command.action === 'SAVE_ITEM' && payload.kind === 'assignment'
+        ? (payload.data as Record<string, unknown> | undefined)
+        : undefined;
+    const oldAssignment = assignmentInput
+      ? document?.data.assignments.find((entry) => entry.id === payload.id)
+      : undefined;
+    const pinned =
+      oldAssignment?.calendar ||
+      document?.data.calendar ||
+      document?.versions.at(-1)?.calendar;
+    const editsCalendar = [
+      'CREATE_PLAN',
+      'SAVE_SETTINGS',
+      'SAVE_ITEM',
+      'SAVE_GOALS',
+    ].includes(command.action);
+    const supplied = editsCalendar
+      ? (assignmentInput?.calendar ?? payload.calendar)
+      : undefined;
+    if (document && supplied != null) assertEdit(document, context.actor);
+    // Legacy Work Settings pins are retained exactly until an explicit Area 02 selection.
+    const suppliedRef =
+      supplied && typeof supplied === 'object'
+        ? (supplied as Record<string, unknown>)
+        : undefined;
+    const samePin =
+      pinned &&
+      suppliedRef?.id === pinned.id &&
+      String(suppliedRef.version) === String(pinned.version);
+    if (pinned && (supplied === undefined || samePin))
+      return {
+        ...context,
+        references: {
+          ...context.references,
+          calendar: structuredClone(pinned),
+          timeZone: pinned.timeZone,
+        },
+      };
+    const selection = this.calendarSelection(supplied);
+    if (!selection)
+      return {
+        ...context,
+        references: { ...context.references, calendar: undefined },
+      };
+    let scope: PlanningCalendarContext;
+    if (document) scope = this.calendarScope(document);
+    else {
+      const period = resolvePlanningPeriod(payload);
+      const kind = payload.kind as PlanningDocument['kind'];
+      const scopeId = String(payload.scopeId || '');
+      scope = {
+        kind,
+        departmentId: this.planScope(kind, scopeId, context),
+        employeeId: kind === 'INDIVIDUAL' ? scopeId : undefined,
+        assigneeId: kind === 'INDIVIDUAL' ? scopeId : undefined,
+        startDate: period.startDate,
+        endDate: period.endDate,
+        ownerId: context.actor.employeeId,
+      };
+    }
+    if (command.action === 'SAVE_SETTINGS') {
+      if (typeof payload.startDate === 'string')
+        scope.startDate = payload.startDate;
+      if (typeof payload.endDate === 'string') scope.endDate = payload.endDate;
+      if (typeof payload.ownerId === 'string') scope.ownerId = payload.ownerId;
+    }
+    if (assignmentInput) {
+      if (typeof assignmentInput.startDate === 'string')
+        scope.startDate = assignmentInput.startDate;
+      if (typeof assignmentInput.endDate === 'string')
+        scope.endDate = assignmentInput.endDate;
+    }
+    const calendar = await this.refs.resolveCalendar(user, scope, selection);
+    if (!calendar)
+      throw new BadRequestException(
+        'The selected approved calendar does not apply to this scope or period.',
+      );
+    return {
+      ...context,
+      references: {
+        ...context.references,
+        calendar,
+        timeZone: calendar.timeZone,
+      },
+    };
+  }
+
+  private async commandAssignmentCalendars(
+    user: AccessTokenPayload,
+    command: PlanningCommand,
+    context: Context,
+    document: PlanningDocument,
+  ): Promise<Context> {
+    const goals = command.payload.goals;
+    if (!Array.isArray(goals) || goals.length > 50) return context;
+    const calendarSelections = new Map<string, PlanningCalendar>();
+    for (const goal of goals) {
+      if (
+        !goal ||
+        typeof goal !== 'object' ||
+        !Array.isArray(goal.assignments) ||
+        goal.assignments.length > 50
+      )
+        continue;
+      for (const assignment of goal.assignments) {
+        const input = assignment?.data;
+        if (!input?.calendar || typeof input !== 'object') continue;
+        const existing = document.data.assignments.find(
+          (entry) => entry.id === assignment.id,
+        )?.calendar;
+        const key = JSON.stringify([
+          input.calendar.id,
+          String(input.calendar.version),
+        ]);
+        if (
+          existing &&
+          existing.id === input.calendar.id &&
+          String(existing.version) === String(input.calendar.version)
+        ) {
+          calendarSelections.set(key, structuredClone(existing));
+          continue;
+        }
+        const selected = this.calendarSelection(input.calendar);
+        const calendar = await this.refs.resolveCalendar(
+          user,
+          {
+            ...this.calendarScope(document),
+            startDate:
+              typeof input.startDate === 'string'
+                ? input.startDate
+                : document.data.startDate,
+            endDate:
+              typeof input.endDate === 'string'
+                ? input.endDate
+                : document.data.endDate,
+          },
+          selected,
+        );
+        if (!calendar)
+          throw new BadRequestException(
+            'Choose an applicable approved KPI calendar.',
+          );
+        calendarSelections.set(key, calendar);
+      }
+    }
+    return { ...context, calendarSelections };
+  }
+
+  private bindPlanCalendar(
+    document: PlanningDocument,
+    payload: Record<string, unknown>,
+    context: Context,
+  ) {
+    if (!('calendar' in payload) || payload.calendar == null) return;
+    assertEdit(document, context.actor);
+    const calendar = context.references.calendar;
+    if (!calendar)
+      throw new BadRequestException('Choose an applicable approved calendar.');
+    const previous =
+      document.data.calendar || document.versions.at(-1)?.calendar;
+    const changed =
+      !previous ||
+      previous.id !== calendar.id ||
+      String(previous.version) !== String(calendar.version);
+    if (
+      changed &&
+      document.versions.length &&
+      !document.revisionReason &&
+      !document.itemApprovals?.some(
+        (entry) =>
+          entry.status === 'DRAFT' && entry.reason && entry.effectiveDate,
+      )
+    )
+      throw new ConflictException(
+        'Open a revision with a reason and effective date before changing the approved calendar.',
+      );
+    document.data.calendar = structuredClone(calendar);
+    if (changed)
+      this.log(
+        document,
+        context.actor,
+        'Reporting calendar selected',
+        `${calendar.name || calendar.id} - v${calendar.version}`,
+      );
+  }
+
   async command(user: AccessTokenPayload, command: PlanningCommand) {
-    const context = await this.refs.get(user),
-      today = organisationToday(context.references.timeZone);
+    const context = await this.commandCalendarContext(
+      user,
+      command,
+      await this.refs.get(user),
+    );
+    const today = organisationToday(context.references.timeZone);
     return this.db.$transaction(
       async (tx) => {
         await tx.lexPlanningWorkspace.upsert({
@@ -2051,6 +2542,11 @@ export class PerformancePlanningService {
               );
           }
           focusId = document.id;
+          if (
+            ['SAVE_GOALS', 'SAVE_ITEM'].includes(command.action) &&
+            payload.kind !== 'assignment'
+          )
+            this.bindPlanCalendar(document, payload, context);
           if (command.action === 'SAVE_SETTINGS')
             this.settings(document, payload, context);
           else if (command.action === 'SAVE_ITEM')

@@ -65,7 +65,6 @@ function fixture() {
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
   );
   return { row, db, refs, service, controller };
 }

@@ -13,6 +13,7 @@ import {
   UsePipes,
   ValidationPipe,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -39,7 +40,6 @@ import {
   calendarPeriods,
   resolveAssignmentCalendar,
 } from './planning-calendar';
-import { PlanningReferencesService } from './planning-references.service';
 import { PlanningLibraryService } from './planning-library.service';
 import { PlanningLibraryQueryDto } from './dto/planning-library-query.dto';
 import type { Frequency } from './planning.types';
@@ -68,7 +68,6 @@ export class PerformancePlanningController {
     private readonly service: PerformancePlanningService,
     private readonly evidence: PlanningEvidenceService,
     private readonly backup: PlanningBackupService,
-    private readonly references: PlanningReferencesService,
     private readonly library: PlanningLibraryService,
   ) {}
 
@@ -153,7 +152,17 @@ export class PerformancePlanningController {
     response.send(Buffer.from(file.content));
   }
 
+  @Get('calendar-context')
+  @Header('Cache-Control', 'no-store')
+  calendarContext(
+    @CurrentUser() user: AccessTokenPayload,
+    @Query() query: Record<string, string | undefined>,
+  ) {
+    return this.service.calendarContext(user, query);
+  }
+
   @Get('periods')
+  @Header('Cache-Control', 'no-store')
   async periods(
     @CurrentUser() user: AccessTokenPayload,
     @Query('start') start: string,
@@ -166,29 +175,42 @@ export class PerformancePlanningController {
     @Query('documentId') documentId?: string,
     @Query('assignmentId') assignmentId?: string,
     @Query('useCurrentCalendar') useCurrentCalendar?: string,
+    @Query('calendarId') calendarId?: string,
+    @Query('calendarVersion') calendarVersion?: string,
+    @Query('kind') kind?: string,
+    @Query('departmentId') departmentId?: string,
+    @Query('employeeId') employeeId?: string,
   ) {
-    let baseCalendar;
-    if (documentId && assignmentId && useCurrentCalendar !== 'true') {
-      const view = await this.service.getWorkspace(user);
-      const assignment = view.documents
-        .find((document) => document.id === documentId)
-        ?.data.assignments.find((item) => item.id === assignmentId);
-      if (!assignment) throw new NotFoundException('KPI assignment not found.');
-      baseCalendar = assignment.calendar;
-    }
-    const calendar = resolveAssignmentCalendar(
-      baseCalendar || (await this.references.getCalendar(user.organizationId)),
+    const context = await this.service.calendarContext(
+      user,
       {
-        ...(weekStart !== undefined ? { weekStart: Number(weekStart) } : {}),
-        ...(fortnightAnchor !== undefined ? { fortnightAnchor } : {}),
-        ...(twiceMonthlySplit !== undefined
-          ? { twiceMonthlySplit: Number(twiceMonthlySplit) }
-          : {}),
-        ...(submissionDueDays !== undefined
-          ? { submissionDueDays: Number(submissionDueDays) }
-          : {}),
+        documentId,
+        assignmentId: useCurrentCalendar === 'true' ? undefined : assignmentId,
+        calendarId,
+        calendarVersion,
+        kind,
+        departmentId,
+        employeeId,
+        startDate: start,
+        endDate: end,
       },
+      true,
     );
+    const baseCalendar = context.calendar;
+    if (!baseCalendar)
+      throw new BadRequestException(
+        'Choose an applicable approved calendar before generating periods.',
+      );
+    const calendar = resolveAssignmentCalendar(baseCalendar, {
+      ...(weekStart !== undefined ? { weekStart: Number(weekStart) } : {}),
+      ...(fortnightAnchor !== undefined ? { fortnightAnchor } : {}),
+      ...(twiceMonthlySplit !== undefined
+        ? { twiceMonthlySplit: Number(twiceMonthlySplit) }
+        : {}),
+      ...(submissionDueDays !== undefined
+        ? { submissionDueDays: Number(submissionDueDays) }
+        : {}),
+    });
     return calendarPeriods(start, end, frequency, calendar);
   }
 

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
+import { calendarDateLabel, calendarPeriodLabel } from "@/services/leadership-excellence/calendar-display";
 import {
   PerformancePlanningService,
   type Frequency,
@@ -16,7 +17,9 @@ import {
   type ProgrammeAssignmentDraftRow,
 } from "@/services/leadership-excellence/performance-planning/individual-kpi-draft";
 import { usePlanning } from "./PlanningProvider";
-import { Button, control, ErrorList, Field, frequencies } from "./PlanningUi";
+import { Button, control, ErrorList, Field } from "./PlanningUi";
+import { PlanningCalendarFields, PlanningPeriodDeadlines } from "./PlanningCalendarFields";
+import { calendarDateBounds, calendarDateIssue, calendarFrequencyChoices, savedPlanningCalendar } from "@/services/leadership-excellence/performance-planning/calendar-options";
 
 export {
   initAssignmentRows,
@@ -37,6 +40,7 @@ const scheduleKey = (
   row: ProgrammeAssignmentDraftRow,
   start: string,
   end: string,
+  employeeId: string,
 ) =>
   JSON.stringify([
     row.data.startDate,
@@ -46,6 +50,7 @@ const scheduleKey = (
     row.data.useCurrentCalendar,
     start,
     end,
+    employeeId,
   ]);
 
 export type ProgrammeIndividualKpisProps = {
@@ -56,6 +61,7 @@ export type ProgrammeIndividualKpisProps = {
   startDate: string;
   endDate: string;
   document?: PlanningDocument;
+  planCalendar?: PlanningCalendar;
   readOnly: boolean;
   onCreateDefinition?: () => void;
 };
@@ -69,6 +75,7 @@ export function ProgrammeIndividualKpis({
   startDate,
   endDate,
   document,
+  planCalendar,
   readOnly,
   onCreateDefinition,
 }: ProgrammeIndividualKpisProps) {
@@ -90,6 +97,7 @@ export function ProgrammeIndividualKpis({
   const add = () => {
     if (readOnly || busy) return;
     const key = `${keyPrefix}-kpi-${nextKey.current++}`;
+    const calendar = planCalendar || savedPlanningCalendar(document, data.references);
     onChange([
       ...assignments,
       {
@@ -111,8 +119,8 @@ export function ProgrammeIndividualKpis({
           target: "",
           upper: "",
           targets: [],
-          ...(data.references.calendar
-            ? { calendar: structuredClone(data.references.calendar) }
+          ...(calendar
+            ? { calendar: structuredClone(calendar) }
             : {}),
         },
         badNumbers: {},
@@ -152,6 +160,7 @@ export function ProgrammeIndividualKpis({
             goalStart={startDate}
             goalEnd={endDate}
             document={document}
+            employeeId={ownerId}
             readOnly={readOnly}
           />
         ))}
@@ -199,6 +208,7 @@ function AssignmentFields({
   goalStart,
   goalEnd,
   document,
+  employeeId,
   readOnly,
 }: {
   row: ProgrammeAssignmentDraftRow;
@@ -208,6 +218,7 @@ function AssignmentFields({
   goalStart: string;
   goalEnd: string;
   document?: PlanningDocument;
+  employeeId: string;
   readOnly: boolean;
 }) {
   const { data, busy } = usePlanning();
@@ -215,11 +226,11 @@ function AssignmentFields({
   const [error, setError] = useState(""),
     [generating, setGenerating] = useState(false),
     [shown, setShown] = useState(12);
-  const latest = useRef({ row, onChange, goalStart, goalEnd });
+  const latest = useRef({ row, onChange, goalStart, goalEnd, employeeId });
   const mounted = useRef(true);
   useEffect(() => {
-    latest.current = { row, onChange, goalStart, goalEnd };
-  }, [row, onChange, goalStart, goalEnd]);
+    latest.current = { row, onChange, goalStart, goalEnd, employeeId };
+  }, [row, onChange, goalStart, goalEnd, employeeId]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -235,6 +246,7 @@ function AssignmentFields({
   const calendar = row.data.calendar as PlanningCalendar | undefined;
   const currentCalendar = data.references.calendar;
   const periods = assignmentDraftPeriods(row);
+  const dateBounds = calendarDateBounds(calendar, goalStart, goalEnd);
   const datesOutsideGoal =
     (!!goalStart &&
       !!valueOf(row, "startDate") &&
@@ -270,8 +282,8 @@ function AssignmentFields({
         type={type}
         value={valueOf(row, key)}
         step={type === "number" ? "any" : undefined}
-        min={type === "date" ? goalStart || undefined : undefined}
-        max={type === "date" ? goalEnd || undefined : undefined}
+        min={type === "date" ? dateBounds.startDate || undefined : undefined}
+        max={type === "date" ? dateBounds.endDate || undefined : undefined}
         onChange={(event) =>
           change(
             key,
@@ -296,7 +308,7 @@ function AssignmentFields({
         <option value="">Select…</option>
         {valueOf(row, key) &&
           !options.some((option) => option.id === valueOf(row, key)) && (
-            <option value={valueOf(row, key)}>
+            <option value={valueOf(row, key)} disabled>
               Saved selection · currently unavailable
             </option>
           )}
@@ -328,14 +340,18 @@ function AssignmentFields({
       );
       return;
     }
-    const signature = scheduleKey(row, goalStart, goalEnd);
+    if (!calendar && data.references.calendars !== undefined) {
+      setError("Select an approved reporting calendar before generating periods.");
+      return;
+    }
+    const calendarIssue = calendarDateIssue(calendar, start, end);
+    if (calendarIssue) { setError(calendarIssue); return; }
+    const signature = scheduleKey(row, goalStart, goalEnd, employeeId);
     setGenerating(true);
     setError("");
     try {
-      const payload = serializeAssignmentRows([row])[0].data;
-      const requestedCalendar = payload.calendar as
-        | PlanningCalendar
-        | undefined;
+      serializeAssignmentRows([row]);
+      const requestedCalendar = calendar;
       const generated = await PerformancePlanningService.periods(
         token,
         start,
@@ -347,6 +363,12 @@ function AssignmentFields({
           twiceMonthlySplit: requestedCalendar?.twiceMonthlySplit,
           submissionDueDays: requestedCalendar?.submissionDueDays,
           documentId: document?.id,
+          calendarId: requestedCalendar?.source === "AREA_02" ? requestedCalendar.id : undefined,
+          calendarVersion: requestedCalendar?.source === "AREA_02" ? requestedCalendar.version : undefined,
+          kind: "INDIVIDUAL",
+          employeeId,
+          assigneeId: employeeId,
+          ownerId: valueOf(row, "ownerId"),
           assignmentId: row.id,
           useCurrentCalendar: row.data.useCurrentCalendar === true,
         },
@@ -355,7 +377,7 @@ function AssignmentFields({
       const current = latest.current;
       if (
         signature !==
-        scheduleKey(current.row, current.goalStart, current.goalEnd)
+        scheduleKey(current.row, current.goalStart, current.goalEnd, current.employeeId)
       ) {
         setError(
           "The goal or KPI dates changed. Generate the periods again for the updated dates.",
@@ -469,67 +491,35 @@ function AssignmentFields({
           {goalEnd || "end not set"}). Your entered dates have not been changed.
         </p>
       )}
+      <PlanningCalendarFields
+        calendar={calendar}
+        context={{ documentId: document?.id, assignmentId: row.id, kind: "INDIVIDUAL", employeeId, assigneeId: employeeId, ownerId: valueOf(row, "ownerId"), startDate: valueOf(row, "startDate"), endDate: valueOf(row, "endDate") }}
+        people={data.references.people}
+        values={{ ownerId: valueOf(row, "ownerId"), providerId: valueOf(row, "providerId"), verifierId: valueOf(row, "verifierId") }}
+        onResponsibility={change}
+        disabled={disabled}
+        clearsTargets
+        onChange={(selected) => onChange({ ...row, data: { ...row.data, calendar: selected, useCurrentCalendar: true, targets: [] }, badNumbers: Object.fromEntries(Object.entries(row.badNumbers || {}).filter(([key]) => !key.startsWith("calendar."))) })}
+      />
       <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
         {select(
           "updateFrequency",
           "Result update frequency",
-          frequencies.map(([id, name]) => ({ id, name })),
+          calendarFrequencyChoices(calendar).map(([id, name]) => ({ id, name })),
         )}
         {select(
           "reviewFrequency",
           "Management review frequency",
-          frequencies.map(([id, name]) => ({ id, name })),
+          calendarFrequencyChoices(calendar, "review").map(([id, name]) => ({ id, name })),
         )}
       </div>
-      <details className="rounded-lg border border-slate-200 p-3">
+      {calendar?.source !== "AREA_02" && data.references.calendars === undefined && <details className="rounded-lg border border-slate-200 p-3">
         <summary className="cursor-pointer text-xs font-medium text-slate-700">
           Reporting calendar & submission deadline
         </summary>
         <div className="mt-3 space-y-4">
-          {row.id && (
-            <label className="flex items-start gap-2 text-xs leading-5">
-              <input
-                className="mt-1"
-                type="checkbox"
-                checked={row.data.useCurrentCalendar === true}
-                onChange={(event) =>
-                  onChange({
-                    ...row,
-                    data: {
-                      ...row.data,
-                      useCurrentCalendar: event.target.checked,
-                      calendar: event.target.checked
-                        ? currentCalendar
-                          ? structuredClone(currentCalendar)
-                          : undefined
-                        : row.savedCalendar
-                          ? structuredClone(row.savedCalendar)
-                          : currentCalendar,
-                      targets: event.target.checked
-                        ? []
-                        : structuredClone(row.savedTargets || []),
-                    },
-                    badNumbers: Object.fromEntries(
-                      Object.entries(row.badNumbers || {}).filter(
-                        ([key]) => !key.startsWith("calendar."),
-                      ),
-                    ),
-                  })
-                }
-              />
-              <span>
-                Use the current organisation calendar
-                <span className="block text-slate-500">
-                  Changing calendars clears the generated grid. Generate it
-                  again and review targets before saving.
-                </span>
-              </span>
-            </label>
-          )}
           <p className="text-xs leading-5 text-slate-500">
-            {calendar?.source === "AREA_02"
-              ? `Approved organisation calendar · version ${calendar.version}`
-              : "Uses organisation work settings and recorded holidays."}{" "}
+            Uses saved organisation work settings and recorded holidays.{" "}
             ·{" "}
             {calendar?.timeZone ||
               data.references.timeZone ||
@@ -537,7 +527,6 @@ function AssignmentFields({
           </p>
           {calendar && (
             <fieldset
-              disabled={calendar.source === "AREA_02"}
               className="grid min-w-0 gap-3 sm:grid-cols-2"
             >
               <Field label="Week starts on">
@@ -612,7 +601,7 @@ function AssignmentFields({
             empty, never zero. Saved assignments retain their calendar version.
           </p>
         </div>
-      </details>
+      </details>}
       {select("targetMode", "Period target method", [
         { id: "SAME", name: "Same target for every period" },
         { id: "VARIED", name: "Set each period separately" },
@@ -657,21 +646,15 @@ function AssignmentFields({
               >
                 <div className="self-center text-xs">
                   <span className="font-medium text-slate-800">
-                    {period.label}
+                    {calendarPeriodLabel(period)}
                   </span>
                   <span className="mt-1 block text-slate-500">
-                    {period.start} – {period.end}
+                    {calendarDateLabel(period.start)} – {calendarDateLabel(period.end)}
                   </span>
-                  <span className="mt-1 block text-slate-500">
-                    {period.scheduled === false
-                      ? "Not scheduled"
-                      : period.submissionDate
-                        ? `Submit by ${period.submissionDate}`
-                        : ""}
-                  </span>
+                  <PlanningPeriodDeadlines period={{ ...period, target: null, upper: null }} />
                 </div>
                 <Field
-                  label={`${range ? "Lower limit" : "Target"} ${period.label}`}
+                  label={`${range ? "Lower limit" : "Target"} ${calendarPeriodLabel(period)}`}
                 >
                   <input
                     className={control}
@@ -696,7 +679,7 @@ function AssignmentFields({
                   />
                 </Field>
                 {range && (
-                  <Field label={`Upper limit ${period.label}`}>
+                  <Field label={`Upper limit ${calendarPeriodLabel(period)}`}>
                     <input
                       className={control}
                       type="number"

@@ -54,6 +54,10 @@ export function intelligenceNumber(value: number | null): string {
     : numberFormat.format(value);
 }
 
+function progressPercent(value: number | null): string {
+  return Number.isFinite(value) ? `${intelligenceNumber(value)}%` : "—";
+}
+
 export function intelligenceTime(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
@@ -353,16 +357,21 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
             aria-label="Delivery actions"
             tabIndex={0}
           >
-            <table className="w-full min-w-[650px] text-sm">
+            <table className="w-full min-w-[740px] text-sm">
               <thead className="border-y border-slate-200 bg-slate-50">
                 <tr>
-                  {["Action", "Owner", "Due", "Progress", "Status"].map(
-                    (label) => (
-                      <th key={label} scope="col" className={head}>
-                        {label}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "Action",
+                    "Owner",
+                    "Due",
+                    "Verified milestone progress",
+                    "Previously reported progress",
+                    "Status",
+                  ].map((label) => (
+                    <th key={label} scope="col" className={head}>
+                      {label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -390,7 +399,10 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
                       )}
                     </td>
                     <td className={`${cell} tabular-nums`}>
-                      {intelligenceNumber(action.progress)}%
+                      {progressPercent(action.verifiedMilestoneProgress)}
+                    </td>
+                    <td className={`${cell} tabular-nums`}>
+                      {progressPercent(action.legacyReportedProgress)}
                     </td>
                     <td className={cell}>
                       <Badge>

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { measurementValueIssue } from './planning-measurements';
 import {
   calendarPeriods,
+  planningCalendarIssues,
   MAX_TARGET_PERIODS,
   resolveAssignmentCalendar,
   TARGET_PERIOD_LIMIT_MESSAGE,
@@ -179,6 +180,8 @@ export const FREQUENCIES: Frequency[] = [
   'FORTNIGHTLY',
   'TWICE_MONTHLY',
   'MONTHLY',
+  'EVERY_TWO_MONTHS',
+  'CUSTOM',
   'QUARTERLY',
   'HALF_YEARLY',
   'YEARLY',
@@ -1172,6 +1175,9 @@ export function cleanItem(
     );
     const calendar = resolveAssignmentCalendar(refs.calendar, input.calendar);
     if (calendar) data.calendar = calendar;
+    if (calendar?.area02 && !calendar.frequencies?.includes(data.reviewFrequency as Frequency) &&
+      calendar.area02.reviewFrequency !== data.reviewFrequency)
+      throw new BadRequestException('Choose a review frequency supported by the approved calendar.');
     data.targets = calendarPeriods(
       String(data.startDate),
       String(data.endDate),
@@ -1448,12 +1454,14 @@ export function assignmentReadinessIssues(
       ['SAME', 'VARIED'].includes(assignment.targetMode),
       `${assignment.code}: select a target method.`,
     );
-    const expected = calendarPeriods(
-      assignment.startDate,
-      assignment.endDate,
-      assignment.updateFrequency,
-      assignment.calendar,
-    );
+    if (document.data.calendar?.area02 && !assignment.calendar?.area02)
+      errors.push(`${assignment.code}: select an approved Area 02 calendar and regenerate its reporting periods.`);
+    let expected: TargetPeriod[] = [];
+    try {
+      expected = calendarPeriods(assignment.startDate, assignment.endDate, assignment.updateFrequency, assignment.calendar);
+    } catch (error) {
+      errors.push(`${assignment.code}: ${error instanceof Error ? error.message : 'Check the reporting calendar.'}`);
+    }
     need(
       expected.length &&
         assignment.targets.length === expected.length &&
@@ -1520,6 +1528,7 @@ export function validatePlan(
   state: PlanningState,
   refs: PlanningReferences,
   today: string,
+  goalId?: string,
 ): string[] {
   const data = document.data,
     errors: string[] = [];
@@ -1538,7 +1547,8 @@ export function validatePlan(
         `${label}: dates must stay within the plan period.`,
       );
   };
-  errors.push(...planSetupIssues(document, state, refs));
+  if (!goalId)
+    errors.push(...planSetupIssues(document, state, refs), ...planningCalendarIssues(document, refs));
   if (document.kind === 'SWOT') {
     for (const pillar of PILLAR_CODES)
       need(
@@ -1676,6 +1686,7 @@ export function validatePlan(
   }
   need(data.goals.length, 'Add at least one goal or role contribution.');
   for (const goal of data.goals) {
+    if (goalId && goal.id !== goalId) continue;
     for (const [label, value] of [
       ['Baseline', goal.baseline],
       ['Target', goal.target],
@@ -1779,9 +1790,10 @@ export function validatePlan(
       );
     }
   }
-  errors.push(...assignmentReadinessIssues(document, state, refs));
+  errors.push(...assignmentReadinessIssues(document, state, refs, goalId));
   const seenLinks = new Set<string>();
   for (const link of data.actionLinks || []) {
+    if (goalId && link.goalId !== goalId) continue;
     const key = `${link.documentId}/${link.actionId}`;
     need(
       !seenLinks.has(key),
@@ -1791,6 +1803,7 @@ export function validatePlan(
     errors.push(...actionLinkIssues(document, link, state, today));
   }
   for (const action of data.actions) {
+    if (goalId && action.goalId !== goalId) continue;
     const contribution = data.goals.find((g) => g.id === action.goalId);
     need(
       action.title && contribution,

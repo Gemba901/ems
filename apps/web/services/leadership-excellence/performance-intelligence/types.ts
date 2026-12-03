@@ -178,6 +178,8 @@ export interface IntelligenceView {
     dueDate: string;
     status: string;
     progress: number;
+    verifiedMilestoneProgress: number | null;
+    legacyReportedProgress: number | null;
     overdue: boolean;
     sourceHref: string;
   }[];

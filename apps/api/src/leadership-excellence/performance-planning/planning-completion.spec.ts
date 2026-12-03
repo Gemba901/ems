@@ -208,6 +208,15 @@ function harness(initialState?: PlanningState) {
     noActionReason: 'Covered by the existing approved routine work programme.',
     ...extra,
   });
+  const departmentGoalData = (extra: Record<string, unknown> = {}) => ({
+    ...goalData(),
+    definition: 'Sum the unplanned downtime hours for all production shifts.',
+    direction: 'LOWER',
+    baselinePeriod: 'Production, December 2025',
+    source: 'Shift downtime logs checked by the production HOD',
+    frequency: 'MONTHLY',
+    ...extra,
+  });
   const assignment = async (
     documentId: string,
     goalId: string,
@@ -234,7 +243,7 @@ function harness(initialState?: PlanningState) {
     const goalId = await item(
       id,
       'goal',
-      goalData(withAction ? { noActionReason: '' } : {}),
+      departmentGoalData(withAction ? { noActionReason: '' } : {}),
     );
     await assignment(id, goalId);
     const actionId = withAction
@@ -276,6 +285,7 @@ function harness(initialState?: PlanningState) {
     item,
     document,
     goalData,
+    departmentGoalData,
     assignment,
     department,
     swot,
@@ -646,6 +656,111 @@ describe('Area 03 completion workflows', () => {
     ).rejects.toThrow(/locked/);
     expect(h.snapshot()).toEqual(before);
   });
+  test('a department goal saved without direction must pass the same measurement checks for item and whole-plan approval', async () => {
+    const h = await programmeFixture();
+    const department = await h.plan('DEPARTMENT', 'production');
+    const fields = { ...h.goalData(), parent: h.parent };
+    const goalId = await h.item(department, 'goal', fields);
+    await h.assignment(department, goalId);
+
+    const draft = await h.document(department);
+    const goalCode = draft.data.goals[0].code;
+    const missingMeasures = [
+      'how this measure is counted',
+      'higher, lower or maintained',
+      'baseline measurement period',
+      'measurement source and checks',
+      'measurement review frequency',
+    ];
+    const itemApproval = { kind: 'goal', id: goalId, evidenceChecked: true };
+    const before = h.snapshot();
+    expect(draft.status).toBe('DRAFT');
+    expect(draft.issues).toEqual(draft.programmeIssues?.[goalId]);
+    for (const phrase of missingMeasures) {
+      expect(draft.issues).toContainEqual(expect.stringContaining(phrase));
+    }
+    expect(draft.issues.every((message) => message.includes(goalCode))).toBe(
+      true,
+    );
+    for (const action of ['APPROVE_ITEM', 'SUBMIT', 'APPROVE'] as const) {
+      await expect(
+        h.command(
+          action,
+          action === 'APPROVE_ITEM' ? itemApproval : {},
+          department,
+        ),
+      ).rejects.toMatchObject({ response: { message: draft.issues } });
+      expect(h.snapshot()).toEqual(before);
+    }
+
+    await h.item(
+      department,
+      'goal',
+      h.departmentGoalData({ parent: h.parent }),
+      goalId,
+    );
+    const ready = await h.document(department);
+    expect(ready.issues).toEqual([]);
+    expect(ready.programmeIssues?.[goalId]).toEqual([]);
+
+    const itemRoute = harness(h.snapshot().get('org-one')!.state);
+    await itemRoute.command('APPROVE_ITEM', itemApproval, department);
+    await h.command('SUBMIT', {}, department);
+    await h.command('APPROVE', {}, department);
+    const approvedGoal = expect.objectContaining({ id: goalId, code: goalCode });
+    for (const route of [itemRoute, h])
+      expect(
+        (await route.document(department)).versions.at(-1)!.data.goals,
+      ).toContainEqual(approvedGoal);
+  });
+
+  test('whole-plan approval validates pending department goals and retains the existing version of a locked historical goal', async () => {
+    const h = await programmeFixture();
+    const department = await h.plan('DEPARTMENT', 'production');
+    const fields = h.departmentGoalData({ parent: h.parent });
+    const first = await h.item(department, 'goal', fields);
+    const second = await h.item(department, 'goal', {
+      ...fields,
+      title: 'Reduce downtime on the packaging line',
+      source: '',
+    });
+    await h.command(
+      'APPROVE_ITEM',
+      { kind: 'goal', id: first, evidenceChecked: true },
+      department,
+    );
+
+    const state = h.snapshot().get('org-one')!.state;
+    const stored = state.documents.find((d) => d.id === department)!;
+    // Simulate a saved approval from before the measurement source was required.
+    stored.data.goals.find((goal) => goal.id === first)!.source = '';
+    stored.versions[0].data.goals[0].source = '';
+    const historical = structuredClone(stored.versions[0]);
+    const reopened = harness(state);
+    const draft = await reopened.document(department);
+    expect(draft.issues).toEqual(draft.programmeIssues?.[second]);
+    expect(draft.issues).toEqual([
+      expect.stringContaining(draft.data.goals[1].code),
+    ]);
+    await expect(
+      reopened.command('APPROVE', {}, department),
+    ).rejects.toMatchObject({ response: { message: draft.issues } });
+
+    await reopened.item(
+      department,
+      'goal',
+      { ...draft.data.goals[1], source: 'Packaging shift log' },
+      second,
+    );
+    await reopened.command('APPROVE', {}, department);
+    const approved = await reopened.document(department);
+    expect(approved.versions[0]).toEqual(historical);
+    expect(approved.versions.at(-1)!.itemVersions).toEqual({
+      [first]: 1,
+      [second]: 2,
+    });
+  });
+
   test('department SMART explanations are draft-safe, required by both approval paths and retained in the approved version', async () => {
     const h = await programmeFixture();
     const department = await h.plan('DEPARTMENT', 'production');
@@ -3139,7 +3254,7 @@ describe('Area 03 completion workflows', () => {
       {
         kind: 'goal',
         id: department.goalId,
-        data: h.goalData({ parent }),
+        data: h.departmentGoalData({ parent }),
       },
       department.id,
       hod,
@@ -3246,7 +3361,7 @@ describe('Area 03 completion workflows', () => {
     await h.item(
       dept.id,
       'goal',
-      h.goalData({ title: 'Future approved department commitment' }),
+      h.departmentGoalData({ title: 'Future approved department commitment' }),
       dept.goalId,
     );
     expect(
@@ -3369,7 +3484,7 @@ describe('Area 03 completion workflows', () => {
     await h.item(
       dept.id,
       'goal',
-      h.goalData({ approach: 'Private department planning details' }),
+      h.departmentGoalData({ approach: 'Private department planning details' }),
       dept.goalId,
     );
     const action = (await h.document(dept.id)).data.actions[0];
@@ -3392,7 +3507,7 @@ describe('Area 03 completion workflows', () => {
     const unrelatedGoal = await h.item(
       dept.id,
       'goal',
-      h.goalData({ title: 'Unrelated approved department goal' }),
+      h.departmentGoalData({ title: 'Unrelated approved department goal' }),
     );
     await h.assignment(dept.id, unrelatedGoal, { ownerId: 'leader' });
     const unrelatedAction = await h.item(dept.id, 'action', {
@@ -3550,7 +3665,7 @@ describe('Area 03 completion workflows', () => {
     const unrelatedGoal = await h.item(
       dept.id,
       'goal',
-      h.goalData({ title: 'Another approved goal' }),
+      h.departmentGoalData({ title: 'Another approved goal' }),
     );
     await h.assignment(dept.id, unrelatedGoal, { ownerId: 'leader' });
     await h.command('APPROVE', {}, dept.id);
@@ -3670,12 +3785,17 @@ describe('Area 03 completion workflows', () => {
   test('no-action reason and duplicate measure assignments block approval without discarding drafts', async () => {
     const h = harness();
     const { id, goalId } = await h.department();
-    await h.item(id, 'goal', h.goalData({ noActionReason: '' }), goalId);
+    await h.item(
+      id,
+      'goal',
+      h.departmentGoalData({ noActionReason: '' }),
+      goalId,
+    );
     const before = h.snapshot();
     await expect(h.command('APPROVE', {}, id)).rejects.toThrow();
     expect(h.snapshot()).toEqual(before);
     expect((await h.document(id)).issues.join(' ')).toMatch(/action/i);
-    await h.item(id, 'goal', h.goalData(), goalId);
+    await h.item(id, 'goal', h.departmentGoalData(), goalId);
     await h.assignment(id, goalId, { target: 3 });
     await expect(h.command('APPROVE', {}, id)).rejects.toThrow();
     expect((await h.document(id)).issues.join(' ')).toMatch(

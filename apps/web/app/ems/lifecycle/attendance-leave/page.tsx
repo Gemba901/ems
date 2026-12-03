@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { LEAVE_TYPE_LABELS } from "@/services/leave.service";
 import { useLeaveAttendance } from "@/components/ems/useLeaveAttendance";
 import { MyTeam } from "@/components/ems/MyTeam";
+import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
+import { rememberReturn } from "@/hooks/useReturnLink";
 import { dateRange, personName, shortDate, type ViewScope } from "@/components/ems/leave-attendance-summary";
 
 const LIST_LIMIT = 8;
@@ -22,8 +24,16 @@ const DESCRIPTIONS: Record<ViewScope, string> = {
   own: "Your leave and attendance, from the Leave and Team Workspace modules.",
 };
 
+/** Leave and Team Workspace show "← Back to EMS" in their menu when you go there from this page. */
+const leavesEms = (href: string) => /^\/(leave|work)(\/|$|\?)/.test(href);
+
 function LinkButton({ href, children, primary = false }: { href: string; children: ReactNode; primary?: boolean }) {
-  return <Button variant={primary ? "default" : "outline"} nativeButton={false} render={<Link href={href} />}>{children}</Button>;
+  return (
+    <Button variant={primary ? "default" : "outline"} nativeButton={false} render={<Link href={href} />}
+      onClick={() => { if (leavesEms(href)) rememberReturn("/ems/lifecycle/attendance-leave", "Back to EMS"); }}>
+      {children}
+    </Button>
+  );
 }
 
 /**
@@ -32,6 +42,7 @@ function LinkButton({ href, children, primary = false }: { href: string; childre
  */
 export default function AttendanceLeavePage() {
   const data = useLeaveAttendance();
+  const emsHome = useEmsHome();
   const { view, hasLeave, hasWork, attendance } = data;
   const own = view === "own";
   const dash = data.loading ? "…" : "—";
@@ -71,7 +82,7 @@ export default function AttendanceLeavePage() {
         header={{
           title: "Attendance & leave",
           description: DESCRIPTIONS[view],
-          breadcrumbs: [{ label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Attendance & leave" }],
+          breadcrumbs: [{ label: "EMS", href: emsHome }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Attendance & leave" }],
           actions: hasLeave || hasWork ? actions : undefined,
         }}
         stats={[...leaveStats, ...attendanceStats]}

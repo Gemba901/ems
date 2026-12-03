@@ -1,6 +1,14 @@
 import { MyProfileView } from "@/components/profile/MyProfileView";
-import { MyLifecycle } from "@/components/ems/LifecycleRecord";
+import { MyAnalytics, MyCompletenessPanel, MyModules } from "@/components/ems/LifecycleRecord";
+import { MyProfileBreadcrumbs } from "@/components/ems/EmsBreadcrumbs";
 
 export default function MyProfilePage() {
-  return <MyProfileView lifecycle={<MyLifecycle />} />;
+  return (
+    <MyProfileView
+      breadcrumbs={<MyProfileBreadcrumbs />}
+      modules={<MyModules />}
+      analytics={<MyAnalytics />}
+      completeness={<MyCompletenessPanel />}
+    />
+  );
 }

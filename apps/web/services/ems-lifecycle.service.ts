@@ -69,6 +69,11 @@ export interface EmployeeLifecycle {
   origin: OriginDetail[];
 }
 
+export interface CompletenessPerson {
+  id: string; name: string; jobTitle: string | null; departmentId: string | null; department: string | null;
+  overall: number; requiredMissing: string[];
+}
+
 export interface LifecycleOverview {
   scope: "company" | "department";
   completion: {
@@ -78,7 +83,8 @@ export interface LifecycleOverview {
     requiredMissingByDetail: { field: string; label: string; people: number }[];
     modules: { slug: string; average: number }[];
     departments: { departmentId: string | null; name: string; people: number; average: number; requiredMissing: number }[];
-    lowest: { id: string; name: string; department: string | null; overall: number; requiredMissing: string[] }[];
+    /** Everyone in scope: most required details missing first, then the lowest records. */
+    everyone: CompletenessPerson[];
   };
   onboarding: {
     registeredThisMonth: number;

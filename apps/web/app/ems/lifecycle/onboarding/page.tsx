@@ -12,10 +12,15 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth.store";
 import { canViewDepartments } from "@/components/ems/organisation-navigation";
 import { useLifecycleOverview } from "@/components/ems/LifecycleOverview";
-import { MyLifecycle } from "@/components/ems/LifecycleRecord";
+import { MyOnboardingDetails } from "@/components/ems/LifecycleRecord";
 import { longDate } from "@/components/ems/lifecycle-record";
+import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
 
-const BREADCRUMBS = [{ label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Onboarding" }];
+/** EMS / Employee life cycle / Onboarding ("EMS" leads to the Dashboard for HR, My profile for everyone else). */
+function useBreadcrumbs() {
+  const home = useEmsHome();
+  return [{ label: "EMS", href: home }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Onboarding" }];
+}
 
 function LinkButton({ href, children, primary = false }: { href: string; children: ReactNode; primary?: boolean }) {
   return <Button variant={primary ? "default" : "outline"} nativeButton={false} render={<Link href={href} />}>{children}</Button>;
@@ -29,19 +34,21 @@ export default function LifecycleOnboardingPage() {
 }
 
 function MyOnboarding() {
+  const breadcrumbs = useBreadcrumbs();
   return (
     <div className="space-y-section">
       <PageHeader
         title="My onboarding information"
         description="The details BEES needs to register you: where each one came from, and what's still missing."
-        breadcrumbs={BREADCRUMBS}
+        breadcrumbs={breadcrumbs}
       />
-      <MyLifecycle part="onboarding" />
+      <MyOnboardingDetails />
     </div>
   );
 }
 
 function HrOnboarding() {
+  const breadcrumbs = useBreadcrumbs();
   const overview = useLifecycleOverview();
   const onboarding = overview.data?.onboarding;
   const completion = overview.data?.completion;
@@ -51,7 +58,7 @@ function HrOnboarding() {
       header={{
         title: "Onboarding",
         description: "How current staff records were set up, and what still needs HR's attention.",
-        breadcrumbs: BREADCRUMBS,
+        breadcrumbs,
         actions: <>
           <LinkButton href="/ems/onboarding" primary>Open imports</LinkButton>
           <LinkButton href="/ems/onboarding/new">New import</LinkButton>

@@ -351,19 +351,21 @@ export class EmsLifecycleService {
           average: average(scores),
         }))
         .sort((a, b) => a.average - b.average || a.name.localeCompare(b.name)),
-      lowest: scored
-        .sort((a, b) =>
-          a.completion.requiredMissing.length -
-            b.completion.requiredMissing.length !==
-          0
-            ? b.completion.requiredMissing.length -
-              a.completion.requiredMissing.length
-            : a.completion.overall - b.completion.overall,
+      // Everyone in scope, those missing the most required details first, then the lowest records. The page
+      // shows the first few as "needs attention" and the rest in a searchable table.
+      everyone: scored
+        .sort(
+          (a, b) =>
+            b.completion.requiredMissing.length -
+              a.completion.requiredMissing.length ||
+            a.completion.overall - b.completion.overall ||
+            (fullName(a.emp) ?? '').localeCompare(fullName(b.emp) ?? ''),
         )
-        .slice(0, 10)
         .map(({ emp, completion }) => ({
           id: emp.id,
           name: fullName(emp)!,
+          jobTitle: emp.jobTitle ?? null,
+          departmentId: emp.departmentId ?? null,
           department: emp.department?.name ?? null,
           overall: completion.overall,
           requiredMissing: completion.requiredMissing.map(

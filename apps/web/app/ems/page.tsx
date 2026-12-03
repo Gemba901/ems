@@ -179,6 +179,9 @@ export default function EmsDashboardPage() {
                       <p className="text-[11px] text-muted-foreground">Employee record completeness across your organization</p>
                     </div>
                   </div>
+                  <Link href="/ems/lifecycle/completeness" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Who&apos;s missing what
+                  </Link>
                 </div>
 
                 <div className="px-5 py-5 space-y-4">

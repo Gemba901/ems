@@ -3,13 +3,14 @@
 import { use, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuthStore } from "@/store/auth.store";
 import { Role } from "@/types/role";
 import { EmsOrganisationService } from "@/services/ems-organisation.service";
 import { BranchLabel, branchShade, HodLine, IssueList, OrganisationHeader } from "@/components/ems/OrganisationParts";
 import { DepartmentHodDialog } from "@/components/ems/DepartmentHodDialog";
+import { DepartmentActions } from "@/components/ems/DepartmentActions";
 import { personFullName } from "@/components/ems/person-name";
 import { activeOnly, departmentIssues, departmentsBackHref, hasSeveralBranches, initials } from "@/components/ems/department-directory";
 import { coloursForGroups } from "@/components/ems/branch-colours";
@@ -22,7 +23,8 @@ import { Table } from "@/components/ui/table";
 const field = "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring";
 /** Every box on the page: an edge that stands off the grey background (darker outline + a light shadow). */
 const box = "border border-border bg-card shadow-sm";
-const linkButton = "text-sm font-medium text-primary hover:underline";
+// A text link that acts (Choose HOD, Change): the kit's link button without its padding, so it lines up with the text around it.
+const linkButton = "h-auto p-0 text-sm font-medium whitespace-normal";
 const secondary = "inline-flex min-h-9 items-center justify-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50";
 
 const STATUS_TONE: Record<string, string> = { ACTIVE: "bg-success-subtle text-success", PROBATION: "bg-info-subtle text-info" };
@@ -57,11 +59,11 @@ function Department({ id }: { id: string }) {
   const choose = (branchKey: string) => { setFeedback(null); setChoosing(branchKey); };
   const shade = (key: string) => branchShade(colours, key);
   const chooseLink = (hod: { state: string }, branchKey: string) => canChoose
-    ? <Button variant="ghost" type="button" className={`${linkButton} h-auto whitespace-normal`} onClick={() => choose(branchKey)}>{hod.state === "NOT_RECORDED" ? "Choose HOD" : "Change"}</Button> : null;
+    ? <Button variant="link" type="button" className={linkButton} onClick={() => choose(branchKey)}>{hod.state === "NOT_RECORDED" ? "Choose HOD" : "Change"}</Button> : null;
 
   return <div className="mx-auto max-w-6xl space-y-5">
-    <OrganisationHeader />
-    <Link href={back} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> {isOrgChartAddress(back) ? "Back to org chart" : "Departments"}</Link>
+    {/* The breadcrumb is the way back: to the Departments view you came from, or to the org chart. */}
+    <OrganisationHeader crumbs={[{ label: isOrgChartAddress(back) ? "Org chart" : "Organisation", href: back }, { label: department?.name ?? "Department" }]} />
     {feedback && <p role="status" className="rounded-lg border border-success/30 bg-success-subtle px-4 py-2.5 text-sm text-success">{feedback}</p>}
     {directory.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading department…</p>
       : directory.error ? <p role="alert" className="rounded-lg border border-danger/30 bg-danger-subtle p-4 text-sm text-danger">{(directory.error as Error).message}</p>
@@ -70,7 +72,10 @@ function Department({ id }: { id: string }) {
         {/* Name, branch(es) and totals together, always visible at the top. */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-foreground">{department.name}</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xl font-bold text-foreground">{department.name}</h2>
+              {canChoose && <DepartmentActions id={department.id} name={department.name} onRenamed={setFeedback} />}
+            </div>
             {multi && department.branches.length > 0 && <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{department.branches.map(b => <BranchLabel key={b.key} label={b.label} colour={shade(b.key)} />)}</div>}
           </div>
           <dl className="flex gap-2">

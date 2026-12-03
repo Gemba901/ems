@@ -8,11 +8,14 @@ import { ErrorState } from "@/components/patterns/ErrorState";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useAuthStore } from "@/store/auth.store";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { EmsLifecycleService, type LifecycleCompletion, type OriginDetail } from "@/services/ems-lifecycle.service";
 import {
   completionTone, longDate, moduleRows, originGroups, originHeading, ownerLabel, setupSentence, uncountedModules,
   type RecordViewer,
 } from "./lifecycle-record";
+import { LIFECYCLE_MODULES, moduleAvailability, moduleLabel } from "./lifecycle-modules";
+import { CompletionDonut } from "./CompletionDonut";
 
 /** Required onboarding details still missing: shown apart from the score so they stand out at any percentage. */
 function RequiredDetails({ completion, viewer }: { completion: LifecycleCompletion; viewer: RecordViewer }) {
@@ -100,37 +103,102 @@ export function RecordOriginList({ origin, viewer }: { origin: readonly OriginDe
   );
 }
 
-/**
- * A person's own life cycle. "all" (My profile) shows completion by module and where onboarding details came from;
- * "onboarding" (the life cycle's Onboarding page) shows only the onboarding details, not a repeat of the profile.
- */
-export function MyLifecycle({ part = "all" }: { part?: "all" | "onboarding" }) {
+/** The signed-in person's own life-cycle record (shared by My profile's tabs and the life cycle's cards). */
+export function useMyLifecycle(enabled = true) {
   const accessToken = useAuthStore((state) => state.accessToken);
-  const query = useQuery({
+  return useQuery({
     queryKey: ["ems-lifecycle-me"],
     queryFn: () => EmsLifecycleService.mine(accessToken!),
-    enabled: !!accessToken,
+    enabled: enabled && !!accessToken,
   });
+}
+
+function MyRecordState({ query }: { query: ReturnType<typeof useMyLifecycle> }) {
   if (query.isLoading) return <LoadingState label="Loading your record…" />;
   if (query.error) return <ErrorState title="Your record couldn't be loaded" description={(query.error as Error).message} onRetry={() => void query.refetch()} />;
-  if (!query.data) return null;
+  return null;
+}
+
+/**
+ * The life cycle's Onboarding page for staff: their onboarding details and where each came from, not a repeat of
+ * the profile.
+ */
+export function MyOnboardingDetails() {
+  const query = useMyLifecycle();
+  if (!query.data) return <MyRecordState query={query} />;
   const { setup, completion, origin } = query.data;
-  if (part === "onboarding")
-    return (
-      <SectionCard
-        title="My onboarding details"
-        description={`${setupSentence(setup)} Details marked HR are updated by HR: ask them to fix anything wrong.`}
-        actions={<Link className="text-body text-primary underline-offset-4 hover:underline" href="/ems/my-profile">My whole record</Link>}
-      >
-        <div className="space-y-4">
-          <RequiredDetails completion={completion} viewer="self" />
-          <RecordOriginList origin={origin} viewer="self" />
+  return (
+    <SectionCard
+      title="My onboarding details"
+      description={`${setupSentence(setup)} Details marked HR are updated by HR: ask them to fix anything wrong.`}
+      actions={<Link className="text-body text-primary underline-offset-4 hover:underline" href="/ems/my-profile">My whole record</Link>}
+    >
+      <div className="space-y-4">
+        <RequiredDetails completion={completion} viewer="self" />
+        <RecordOriginList origin={origin} viewer="self" />
+      </div>
+    </SectionCard>
+  );
+}
+
+/** My profile → Modules: one card per life-cycle module with how complete the person's record is in it. */
+export function MyModules() {
+  const query = useMyLifecycle();
+  const { hasModule } = useOrgModules();
+  if (!query.data) return <MyRecordState query={query} />;
+  const { completion } = query.data;
+  const rows = new Map(moduleRows(completion).map((row) => [row.slug, row]));
+  const required = completion.requiredMissing.length;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-card">
+        <CompletionDonut percent={completion.overall} label="Your record" size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Your record is {completion.overall}% complete</p>
+          <p className="text-caption text-muted-foreground">
+            {completion.filled} of {completion.total} details across the modules BEES holds today.
+            {required > 0 && <span className="text-danger"> {required === 1 ? "1 required detail is" : `${required} required details are`} missing.</span>}
+          </p>
         </div>
-      </SectionCard>
-    );
+      </div>
+      <ol className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {LIFECYCLE_MODULES.filter((stage) => !stage.managersOnly).map((stage) => {
+          const row = rows.get(stage.slug);
+          const { href } = moduleAvailability(stage, hasModule, false);
+          return (
+            <li key={stage.slug} className={`flex min-w-0 flex-col gap-3 rounded-xl p-card ${row || href
+              ? "border border-foreground/20 bg-card" : "border border-dashed border-foreground/30 text-muted-foreground"}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-caption font-semibold text-muted-foreground">{stage.number === 0 ? "Start here" : moduleLabel(stage)}</p>
+                  <p className={row || href ? "font-semibold" : "font-medium"}>{stage.shortTitle}</p>
+                </div>
+                {row ? <CompletionDonut percent={row.percent} label={stage.shortTitle} />
+                  // In use but holding nothing of the person's record (e.g. Attendance & leave): nothing to complete.
+                  : href ? <Badge variant="success">In use</Badge> : <Badge variant="neutral">Not in BEES yet</Badge>}
+              </div>
+              {row ? (
+                row.gaps.length
+                  ? <p className="text-caption text-muted-foreground">Missing: {row.gaps.map((gap) => `${gap.label} (${ownerLabel(gap.owners, "self")})`).join(", ")}</p>
+                  : <p className="text-caption text-muted-foreground">Everything BEES holds here is filled in.</p>
+              ) : <p className="line-clamp-2 text-caption">{stage.purpose}</p>}
+              {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={href}>Open {stage.shortTitle}</Link>}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** My profile → Analytics: record completeness and where onboarding details came from (performance joins later). */
+export function MyAnalytics() {
+  const query = useMyLifecycle();
+  if (!query.data) return <MyRecordState query={query} />;
+  const { setup, completion, origin } = query.data;
   return (
     <div className="space-y-section">
-      <SectionCard title="My record" description={setupSentence(setup)}>
+      <SectionCard title="Record completeness" description={setupSentence(setup)}>
         <CompletionByModule completion={completion} viewer="self" />
       </SectionCard>
       <SectionCard
@@ -140,6 +208,29 @@ export function MyLifecycle({ part = "all" }: { part?: "all" | "onboarding" }) {
         <RecordOriginList origin={origin} viewer="self" />
       </SectionCard>
     </div>
+  );
+}
+
+/** My profile's side panel: the same completion as the Modules and Analytics tabs, so there's one number. */
+export function MyCompletenessPanel() {
+  const query = useMyLifecycle();
+  const completion = query.data?.completion;
+  const required = completion?.requiredMissing.length ?? 0;
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <header className="border-b border-border px-5 py-3"><h2 className="text-sm font-semibold">Record completeness</h2></header>
+      <div className="flex items-center gap-4 p-5">
+        {completion ? <CompletionDonut percent={completion.overall} label="Your record" size="md" /> : <span className="text-caption text-muted-foreground">{query.isLoading ? "Loading…" : "—"}</span>}
+        {completion && (
+          <p className="min-w-0 text-caption text-muted-foreground">
+            {required ? <span className="font-medium text-danger">{required} required {required === 1 ? "detail" : "details"} missing. </span> : null}
+            {completion.overall < 100 || required
+              ? <>The <span className="font-medium text-foreground">Modules</span> and <span className="font-medium text-foreground">Analytics</span> tabs show what&apos;s missing and who fills it.</>
+              : "Everything BEES holds about you is filled in."}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 

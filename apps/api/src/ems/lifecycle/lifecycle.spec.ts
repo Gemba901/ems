@@ -145,17 +145,45 @@ const imported = {
 
 describe('record origin', () => {
   it("shows today's values, and the import's value only for a changed detail", () => {
-    const byField = Object.fromEntries(recordOrigin(imported as never, complete as never).map((d) => [d.field, d]));
-    expect(byField.jobTitle).toMatchObject({ origin: 'CHANGED', value: 'Supervisor', wasValue: 'Operator' });
-    expect(byField.department).toMatchObject({ origin: 'FROM_SETUP', value: 'Injection Moulding' });
+    const byField = Object.fromEntries(
+      recordOrigin(imported as never, complete as never).map((d) => [
+        d.field,
+        d,
+      ]),
+    );
+    expect(byField.jobTitle).toMatchObject({
+      origin: 'CHANGED',
+      value: 'Supervisor',
+      wasValue: 'Operator',
+    });
+    expect(byField.department).toMatchObject({
+      origin: 'FROM_SETUP',
+      value: 'Injection Moulding',
+    });
     expect(byField.department.wasValue).toBeUndefined();
     expect(byField.reportingLine.value).toBe('Peter Mwangi');
     expect(byField.whatsappNumber.value).toBe('+254700201101');
     expect(byField.employmentType.value).toBe('Permanent');
-    expect(recordOrigin(imported as never, { ...complete, shift: null } as never).find((d) => d.field === 'shift')!.value).toBeNull();
-    const board = recordOrigin({ ...imported, reportingToEmployeeId: null, reportingToName: null, reportingToBoard: true } as never,
-      { ...complete, reportingManagerId: 'm1' } as never).find((d) => d.field === 'reportingLine')!;
-    expect(board).toMatchObject({ origin: 'CHANGED', wasValue: 'Board', value: 'Peter Mwangi' });
+    expect(
+      recordOrigin(
+        imported as never,
+        { ...complete, shift: null } as never,
+      ).find((d) => d.field === 'shift')!.value,
+    ).toBeNull();
+    const board = recordOrigin(
+      {
+        ...imported,
+        reportingToEmployeeId: null,
+        reportingToName: null,
+        reportingToBoard: true,
+      } as never,
+      { ...complete, reportingManagerId: 'm1' } as never,
+    ).find((d) => d.field === 'reportingLine')!;
+    expect(board).toMatchObject({
+      origin: 'CHANGED',
+      wasValue: 'Board',
+      value: 'Peter Mwangi',
+    });
   });
 
   const origin = (rec: object | null, emp: object) =>
@@ -363,8 +391,10 @@ describe('life-cycle service', () => {
     expect(result.completion.requiredMissingByDetail).toEqual([
       { field: 'whatsappNumber', label: 'WhatsApp number', people: 1 },
     ]);
-    expect(result.completion.lowest[0]).toMatchObject({
+    expect(result.completion.everyone).toHaveLength(2);
+    expect(result.completion.everyone[0]).toMatchObject({
       id: 'e2',
+      departmentId: 'd1',
       requiredMissing: ['WhatsApp number'],
     });
   });

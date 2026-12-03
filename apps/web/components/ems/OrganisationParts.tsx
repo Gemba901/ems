@@ -8,12 +8,14 @@ import { colourOf } from "./branch-colours";
 import { useAuthStore } from "@/store/auth.store";
 import { canViewDepartments, ORG_CHART_PATH } from "./organisation-navigation";
 import { Button } from "@/components/ui/button";
+import { EmsBreadcrumbs, type Crumb } from "./EmsBreadcrumbs";
 
 /** A branch's colour on these pages. "Branch not recorded" gets a visible grey instead of the chart's near-white fill. */
 export const branchShade = (colours: ReadonlyMap<string, string>, key: string) => key ? colourOf(colours, key) : "#94a3b8";
 
 /** Organisation's shared navigation. Department records remain restricted to HR and administrators. */
-export function OrganisationHeader({ actions, activeTab = "departments" }: { actions?: ReactNode; activeTab?: "departments" | "chart" }) {
+/** `crumbs`: the breadcrumb after "EMS" (default "Organisation"); a department page passes where you came from and its name. */
+export function OrganisationHeader({ actions, activeTab = "departments", crumbs }: { actions?: ReactNode; activeTab?: "departments" | "chart"; crumbs?: Crumb[] }) {
   const { user } = useAuthStore();
   const departments = canViewDepartments(user?.roleLevel);
   const tabClass = (tab: "departments" | "chart") => activeTab === tab
@@ -22,7 +24,7 @@ export function OrganisationHeader({ actions, activeTab = "departments" }: { act
   return <header className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="text-xs text-muted-foreground">{departments ? <Link href="/ems" className="hover:text-primary hover:underline">EMS</Link> : "EMS"} / Organisation</p>
+        <EmsBreadcrumbs trail={crumbs ?? [{ label: "Organisation" }]} />
         <h1 className="mt-1 text-2xl font-bold text-foreground">Organisation</h1>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -83,8 +85,8 @@ export function HodLine({ hod, compact = false, avatar = true, onSelect }: { hod
 /** A HOD's name that shows their HOD roles, with a small icon beside it for their profile. */
 export function HodName({ id, name, onSelect, className = "" }: { id: string; name: string; onSelect: (personId: string) => void; className?: string }) {
   return <span className={`flex min-w-0 items-center gap-1 ${className}`}>
-    <Button variant="ghost" type="button" onClick={() => onSelect(id)} title={`Show ${name}'s HOD roles`}
-      className="truncate text-left font-medium text-primary hover:underline h-auto">{name}</Button>
+    <Button variant="link" type="button" onClick={() => onSelect(id)} title={`Show ${name}'s HOD roles`}
+      className="block h-auto min-w-0 truncate p-0 text-left font-medium">{name}</Button>
     <Link href={`/ems/employees/${encodeURIComponent(id)}`} aria-label={`Open ${name}'s profile`} title="Open profile"
       className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-primary"><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></Link>
   </span>;
@@ -106,15 +108,18 @@ function IssueItem({ issue, action, onBranch }: { issue: DepartmentIssue; action
   return <li className="text-sm">
     <div className="flex items-start gap-2">
       <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${issue.kind === "EMPTY" ? "bg-muted-foreground" : "bg-warning"}`} />
-      {issue.lead && branches.length ? <span className="text-foreground">{issue.lead}{issue.kind === "NO_HOD" ? ":" : ""}{" "}
-        {shown.map((b, i) => <span key={b.key}>{i > 0 && ", "}
-          {onBranch ? <Button variant="ghost" type="button" onClick={() => onBranch(issue, b.key)} title={`Choose HOD for ${b.label}`}
-            className="font-medium text-primary hover:underline h-auto whitespace-normal">{b.label}</Button> : b.label}</span>)}
-        {hidden > 0 && <> <Button variant="ghost" type="button" aria-expanded={all} onClick={() => setAll(v => !v)}
-          className="rounded-full bg-muted px-1.5 text-xs font-semibold text-foreground hover:bg-muted h-auto whitespace-normal">{all ? "show fewer" : `+${hidden}`}</Button></>}
-      </span> : <span className="text-foreground">{issue.text}</span>}
-      <Button variant="ghost" type="button" aria-expanded={open} aria-controls={id} aria-label={`What does “${issue.text}” mean?`} onClick={() => setOpen(v => !v)}
-        className="shrink-0 rounded text-muted-foreground hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring h-auto whitespace-normal"><Info className="h-4 w-4" /></Button>
+      {/* Text, branch links and the (i) flow as one line of text: no button padding, so commas sit tight and (i) always follows the words. */}
+      <span className="min-w-0 text-foreground">
+        {issue.lead && branches.length ? <>{issue.lead}{issue.kind === "NO_HOD" ? ":" : ""}{" "}
+          {shown.map((b, i) => <span key={b.key}>{i > 0 && ", "}
+            {onBranch ? <Button variant="link" type="button" onClick={() => onBranch(issue, b.key)} title={`Choose HOD for ${b.label}`}
+              className="h-auto p-0 align-baseline font-medium whitespace-normal">{b.label}</Button> : b.label}</span>)}
+          {hidden > 0 && <> <Button variant="secondary" size="xs" type="button" aria-expanded={all} onClick={() => setAll(v => !v)}
+            className="h-5 rounded-full px-1.5 align-baseline">{all ? "show fewer" : `+${hidden}`}</Button></>}
+        </> : issue.text}{" "}
+        <Button variant="ghost" size="icon-xs" type="button" aria-expanded={open} aria-controls={id} aria-label={`What does “${issue.text}” mean?`} onClick={() => setOpen(v => !v)}
+          className="size-5 align-text-bottom text-muted-foreground hover:text-primary"><Info className="size-4" /></Button>
+      </span>
       {action}
     </div>
     {open && <p id={id} className="ml-4 mt-1 rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">{issue.help}</p>}

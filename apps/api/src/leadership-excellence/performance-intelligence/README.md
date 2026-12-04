@@ -104,6 +104,11 @@ active catalogue; existing approved plans retain their immutable definitions.
 - Company/department measured results use their own Area 03 verified records;
   employee results and completed actions cannot replace them. Their summary is
   explicitly the latest verified reporting period, not an inferred year total.
+- Delivery reports show verified milestone progress and previously reported action
+  progress separately. For example, an earlier 80% report stays visible when the
+  first 20% milestone is verified. A completed legacy action with no milestone
+  record has no verified milestone percentage. CSV leaves unavailable percentages
+  blank and preserves recorded zeros.
 - CSV exports the same authorised projection, including filters, generated time,
   coverage, period/source IDs and versions. Spreadsheet formula-like text is
   escaped. Private SWOT and review notes are not exported.

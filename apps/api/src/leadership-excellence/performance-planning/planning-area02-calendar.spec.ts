@@ -3,6 +3,7 @@ import {
   planningCalendarFromArea02,
 } from './planning-area02-calendar.service';
 import { RulesCalendarService } from '../organisation-framework/rules-calendar/rules-calendar.service';
+import { calendarPeriods } from './planning-calendar';
 import { approvalSnapshot } from '../organisation-framework/rules-calendar/calendar-engine';
 import { initialRules } from '../organisation-framework/rules-calendar/calendar-model';
 import type {
@@ -331,6 +332,44 @@ describe('Area 03 real Area 02 calendar consumer', () => {
     source.rules.workdays.push(0);
     expect(mapped.area02?.periods.CUSTOM?.[0].submitBy?.time).toBe('14:35');
     expect(mapped.workingDays).not.toContain(0);
+
+    const [workingSaturday] = calendarPeriods(
+      '2026-01-03',
+      '2026-01-03',
+      'CUSTOM',
+      mapped,
+    );
+    expect(workingSaturday).toMatchObject({
+      calendarPeriodKey: source.periods.custom![0].key,
+      partial: true,
+      scheduled: true,
+      workingDays: 1,
+      submissionDate: '2026-01-19',
+      submissionTime: '14:35',
+      submissionTimeZone: 'Asia/Kolkata',
+      verificationPendingSubmission: true,
+    });
+    const [twoMonth] = calendarPeriods(
+      '2026-01-01',
+      '2026-02-28',
+      'EVERY_TWO_MONTHS',
+      mapped,
+    );
+    expect(twoMonth).toMatchObject({
+      calendarPeriodKey: source.periods['every-two-months']![0].key,
+      start: '2026-01-01',
+      end: '2026-02-28',
+    });
+    const review = source.reviews[0];
+    const [reviewPeriod] = calendarPeriods(
+      review.start,
+      review.end,
+      mapped.area02!.reviewFrequency,
+      mapped,
+      'REVIEW',
+    );
+    expect(reviewPeriod.reviewDate).toBe(review.completeBy);
+    expect(reviewPeriod.submissionDate).toBeUndefined();
   });
 
   it('chooses company and department calendars with scope precedence', async () => {

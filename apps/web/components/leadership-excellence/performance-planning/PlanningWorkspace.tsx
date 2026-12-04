@@ -20,6 +20,7 @@ import type {
   Goal,
   ItemKind,
   ParentGoal,
+  PlanningCalendar,
   PlanningDocument,
   PlanningView,
   SourceLink,
@@ -56,6 +57,7 @@ import { PlanningRegister as Register } from "./PlanningRegister";
 import { PlanningFlowNav } from "./PlanningFlowNav";
 import { resolveParentGoal } from "@/services/leadership-excellence/performance-planning/measurable-objective";
 import { PlanningCreateGoal } from "./PlanningCreateGoal";
+import { PlanningCalendarFields } from "./PlanningCalendarFields";
 import { PlanningApprovedGoals } from "./PlanningApprovedGoals";
 import { PlanCollection, Readiness } from "./PlanningOverview";
 import {
@@ -113,18 +115,21 @@ function NewPlan({
     ),
     [title, setTitle] = useState(""),
     [error, setError] = useState("");
+  const [calendar, setCalendar] = useState<PlanningCalendar>();
   const cycle = planningPeriodKey(startDate, endDate);
   const scopes =
     kind === "DEPARTMENT"
-      ? data.references.departments
+      ? data.references.departments.map((d) => ({ ...d, departmentId: d.id }))
       : kind === "TEAM"
         ? data.references.teams.map((team) => ({
             id: team.id,
+            departmentId: team.departmentId,
             name: `${team.name} · ${data.references.departments.find((department) => department.id === team.departmentId)?.name || "Department unavailable"}`,
           }))
         : kind === "POSITION"
           ? (data.references.positions || []).map((position) => ({
               id: position.id,
+              departmentId: position.departmentId,
               name: `${position.name}${position.holderIds.length ? "" : " · Vacant"}`,
             }))
           : data.references.people
@@ -135,11 +140,12 @@ function NewPlan({
               )
               .map((p) => ({
                 id: p.id,
+                departmentId: p.departmentId,
                 name: `${p.name} · ${p.position}`,
               }));
   const requiresScope = !["SWOT", "COMPANY"].includes(kind);
-  const validScope =
-    !requiresScope || scopes.some((scope) => scope.id === scopeId);
+  const selectedScope = scopes.find((scope) => scope.id === scopeId);
+  const validScope = !requiresScope || !!selectedScope;
   return (
     <Modal
       title={
@@ -167,6 +173,9 @@ function NewPlan({
                 endDate,
                 scopeId,
                 title,
+                ...(calendar
+                  ? { calendar: { id: calendar.id, version: calendar.version } }
+                  : {}),
               }),
               cycle,
             );
@@ -184,6 +193,7 @@ function NewPlan({
             onChange={(e) => {
               setKind(e.target.value as typeof kind);
               setScope("");
+              setCalendar(undefined);
             }}
           >
             {kinds.map((k) => (
@@ -208,7 +218,10 @@ function NewPlan({
               max="2200-12-31"
               value={startDate}
               readOnly={lockCycle}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setCalendar(undefined);
+              }}
             />
           </Field>
           <Field label="To">
@@ -219,7 +232,10 @@ function NewPlan({
               max="2200-12-31"
               value={endDate}
               readOnly={lockCycle}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setCalendar(undefined);
+              }}
             />
           </Field>
         </div>
@@ -245,7 +261,10 @@ function NewPlan({
               className={control}
               value={scopeId}
               disabled={!scopes.length}
-              onChange={(e) => setScope(e.target.value)}
+              onChange={(e) => {
+                setScope(e.target.value);
+                setCalendar(undefined);
+              }}
             >
               <option value="">
                 {kind === "TEAM" && !scopes.length
@@ -287,6 +306,7 @@ function NewPlan({
                     size="sm"
                     onClick={() => {
                       setKind("INDIVIDUAL");
+                      setCalendar(undefined);
                       setScope(
                         data.actor.role === "EMPLOYEE"
                           ? data.actor.employeeId
@@ -317,6 +337,22 @@ function NewPlan({
             yet. Position planning needs its stable position ID; use an employee
             plan until the shared position source is connected.
           </p>
+        )}
+        {kind !== "SWOT" && validScope && cycle && (
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              kind,
+              departmentId: selectedScope?.departmentId || undefined,
+              employeeId: kind === "INDIVIDUAL" ? scopeId : undefined,
+              ownerId: data.actor.employeeId || undefined,
+              startDate,
+              endDate,
+            }}
+            people={data.references.people}
+            onChange={setCalendar}
+            disabled={busy}
+          />
         )}
         <Field label="Plan name (optional)">
           <input
@@ -2390,6 +2426,7 @@ export function PlanningWorkspace({ section }: { section: Section }) {
       )}
       {createGoal && (
         <PlanningCreateGoal
+          key={cycle}
           cycle={cycle}
           onClose={() => setCreateGoal(false)}
           onReady={(documentId, kind, initial) =>

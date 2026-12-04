@@ -6,6 +6,13 @@ import { ModuleGuard } from '../../auth/guards/module.guard';
 import { PerformancePlanningController } from './performance-planning.controller';
 import { PerformancePlanningService } from './performance-planning.service';
 import { PlanningReferencesService } from './planning-references.service';
+import { PlanningArea02CalendarService } from './planning-area02-calendar.service';
+import { PlanningPeopleService } from './planning-people.service';
+import { CoreRecordsPlanningPeopleMetadataSource } from './planning-people-metadata.source';
+import {
+  PLANNING_PEOPLE_SOURCE,
+  PLANNING_PEOPLE_METADATA_SOURCE,
+} from './planning-people.contracts';
 import { PlanningEvidenceService } from './planning-evidence.service';
 import { PlanningBackupService } from './planning-backup.service';
 import { PlanningLibraryService } from './planning-library.service';
@@ -27,6 +34,12 @@ import { WorkScheduleService } from '../../work/work-schedule';
   providers: [
     PerformancePlanningService,
     PlanningReferencesService,
+    PlanningArea02CalendarService,
+    { provide: PLANNING_PEOPLE_SOURCE, useClass: PlanningPeopleService },
+    {
+      provide: PLANNING_PEOPLE_METADATA_SOURCE,
+      useClass: CoreRecordsPlanningPeopleMetadataSource,
+    },
     PlanningEvidenceService,
     PlanningBackupService,
     PlanningLibraryService,

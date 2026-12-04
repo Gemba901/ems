@@ -90,15 +90,12 @@ export const categories = {
     ink: "text-rose-800",
   },
 };
-export const frequencies = [
-  ["DAILY", "Daily"],
-  ["WEEKLY", "Weekly"],
-  ["FORTNIGHTLY", "Every two weeks (14 days)"],
-  ["TWICE_MONTHLY", "Twice monthly"],
-  ["MONTHLY", "Monthly"],
-  ["QUARTERLY", "Quarterly"],
-  ["HALF_YEARLY", "Half-yearly"],
-  ["YEARLY", "Yearly"],
+export { planningFrequencies as frequencies } from "@/services/leadership-excellence/performance-planning/calendar-options";
+export const goalDirections: [string, string][] = [
+  ["HIGHER", "Higher is better"],
+  ["LOWER", "Lower is better"],
+  ["MAINTAIN_MIN", "Maintain at least"],
+  ["MAINTAIN_MAX", "Maintain at most"],
 ];
 export const responseLabels: Record<string, string> = {
   "": "Not decided",

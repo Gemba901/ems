@@ -182,7 +182,12 @@ export interface IntelligenceView {
     ownerName: string;
     dueDate: string;
     status: string;
+    /** Area 04 progress as originally exposed to report consumers. */
     progress: number;
+    /** Null for older whole-action completions or pending checks without a milestone ledger. */
+    verifiedMilestoneProgress: number | null;
+    /** Previous whole-action reading, including completion recorded by status. Null if absent. */
+    legacyReportedProgress: number | null;
     overdue: boolean;
     sourceHref: string;
   }[];

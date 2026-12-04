@@ -9,10 +9,42 @@ import type {
   PlanningView,
   TargetPeriod,
   Frequency,
+  PlanKind,
+  PlanningCalendar,
 } from "./performance-planning/types";
 export type * from "./performance-planning/types";
 
 const BASE = "/api/leadership-excellence/performance-planning";
+export interface PlanningCalendarContext {
+  documentId?: string;
+  assignmentId?: string;
+  kind?: PlanKind;
+  departmentId?: string;
+  employeeId?: string;
+  ownerId?: string;
+  assigneeId?: string;
+  startDate?: string;
+  endDate?: string;
+  calendarId?: string;
+  calendarVersion?: string | number;
+}
+export interface PlanningCalendarContextResult {
+  calendar?: PlanningCalendar;
+  calendars: PlanningCalendar[];
+  calendarResolution?: { message?: string };
+  responsibilityDefaults?: {
+    ownerId?: string;
+    providerId?: string;
+    verifierId?: string;
+    approverId?: string;
+    unresolved?: string[];
+  };
+}
+function queryString(values: Record<string, unknown>) {
+  return new URLSearchParams(Object.entries(values)
+    .filter(([, value]) => value !== undefined && value !== "")
+    .map(([key, value]) => [key, String(value)]));
+}
 export interface EvidenceFile {
   id: string;
   name: string;
@@ -58,6 +90,10 @@ async function request<T>(
   return result as T;
 }
 export const PerformancePlanningService = {
+  calendarContext: (token: string, context: PlanningCalendarContext, signal?: AbortSignal) =>
+    request<PlanningCalendarContextResult>(
+      token, `/calendar-context?${queryString({ ...context })}`, undefined, signal,
+    ),
   resultPeriods: (
     token: string,
     documentId: string,
@@ -155,28 +191,17 @@ export const PerformancePlanningService = {
     start: string,
     end: string,
     frequency: Frequency,
-    schedule?: {
+    schedule?: PlanningCalendarContext & {
       weekStart?: number;
       fortnightAnchor?: string;
       twiceMonthlySplit?: number;
       submissionDueDays?: number;
-      documentId?: string;
-      assignmentId?: string;
       useCurrentCalendar?: boolean;
     },
   ) =>
     request<TargetPeriod[]>(
       token,
-      `/periods?${new URLSearchParams({
-        start,
-        end,
-        frequency,
-        ...Object.fromEntries(
-          Object.entries(schedule || {})
-            .filter(([, value]) => value !== undefined && value !== "")
-            .map(([key, value]) => [key, String(value)]),
-        ),
-      })}`,
+      `/periods?${queryString({ start, end, frequency, ...schedule })}`,
     ),
   getWorkspace: (token: string, signal?: AbortSignal) =>
     request<PlanningView>(token, "/workspace", undefined, signal),

@@ -1,3 +1,4 @@
+import type { PlanningResponsibilityDefaults } from './planning-dependency.contracts';
 import type {
   ApprovedCalendarSnapshot,
   CalendarAudience,
@@ -155,13 +156,17 @@ export interface TargetPeriod {
   upper: number | null;
   scheduled?: boolean;
   submissionDate?: string;
-  /** Approved local deadline metadata; absent on legacy target periods. */
+  calendarPeriodKey?: string;
+  naturalStart?: string;
+  naturalEnd?: string;
+  partial?: boolean;
+  workingDays?: number;
+  reasons?: string[];
   submissionTime?: string;
   submissionTimeZone?: string;
   verificationDate?: string;
   reviewDate?: string;
   verificationPendingSubmission?: boolean;
-  partial?: boolean;
 }
 export interface PlanningCalendar {
   id: string;
@@ -243,6 +248,7 @@ export interface SharedAction {
   action: DeliveryAction;
 }
 export interface PlanData {
+  calendar?: PlanningCalendar;
   title: string;
   ownerId: string;
   approverId: string;
@@ -367,6 +373,14 @@ export interface PlanningPillarWeights {
   weights: Record<Pillar, number>;
 }
 export interface PlanningReferences {
+  /** Only approved Area 02 publications; drafts are never exposed here. */
+  calendars?: PlanningCalendar[];
+  calendarResolution?: {
+    status: 'ASSIGNED' | 'UNASSIGNED' | 'CONFLICT';
+    message?: string;
+  };
+  responsibilityDefaults?: PlanningResponsibilityDefaults;
+
   /** Absent until Area 01 publishes a versioned, approved allocation. */
   pillarWeights?: PlanningPillarWeights;
   calendar?: PlanningCalendar;
@@ -375,7 +389,7 @@ export interface PlanningReferences {
   source?: string;
   dependencyStatus?: {
     pillarWeights?: 'APPROVED' | 'UNAVAILABLE';
-    calendar: 'APPROVED' | 'WORK_SETTINGS_FALLBACK';
+    calendar: 'APPROVED' | 'WORK_SETTINGS_FALLBACK' | 'UNAVAILABLE';
     positions: 'AVAILABLE' | 'UNAVAILABLE';
     library: 'AVAILABLE' | 'LOCAL_CATALOGUE';
     direction: 'AVAILABLE' | 'UNAVAILABLE';

@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { AccessTokenPayload } from '../../auth/access-token-payload';
 import { Role } from '../../common/enum/role.enum';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { PerformancePlanningController } from './performance-planning.controller';
 import { PerformancePlanningService } from './performance-planning.service';
 import type {
   PlanningCalendarContext,
@@ -223,7 +224,7 @@ function harness(initialState?: PlanningState) {
         employeeId: 'leader',
         name: 'Leader',
         departmentId: 'production',
-        role: Role.MANAGEMENT,
+        role: user.roleLevel,
       },
     }),
     resolveCalendar,
@@ -282,6 +283,11 @@ function harness(initialState?: PlanningState) {
       title: 'Keep equipment available',
       ongoingReason: 'Essential production responsibility',
       measure: 'Unplanned downtime',
+      definition: 'Sum the unplanned downtime hours for all production shifts.',
+      direction: 'LOWER',
+      baselinePeriod: 'Production, December 2025',
+      source: 'Shift downtime logs checked by the production HOD',
+      frequency: 'MONTHLY',
       baseline: 8,
       target: 4,
       unit: 'hours',
@@ -297,6 +303,7 @@ function harness(initialState?: PlanningState) {
     return { id, goalId, assignmentId };
   };
   return {
+    service,
     command,
     document,
     department,
@@ -316,6 +323,116 @@ describe('Area 02 calendars at the public planning command boundary', () => {
     jest.setSystemTime(Date.parse('2026-01-10T09:00:00Z'));
   });
   afterEach(() => jest.useRealTimers());
+
+  test('calendar suggestions require an explicit selection or saved pin before generating KPI periods', async () => {
+    const h = harness();
+    const api = new PerformancePlanningController(
+      h.service,
+      null!,
+      null!,
+      null!,
+    );
+    const scope = { kind: 'DEPARTMENT', departmentId: 'production' };
+    const generate = (
+      documentId?: string,
+      calendarId?: string,
+      version?: string,
+    ) =>
+      api.periods(
+        h.user,
+        '2026-01-01',
+        '2026-01-31',
+        'MONTHLY',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        documentId,
+        undefined,
+        undefined,
+        calendarId,
+        version,
+        scope.kind,
+        scope.departmentId,
+      );
+    const choices = await api.calendarContext(h.user, scope);
+    expect(choices.calendars).toContainEqual(publication(1));
+    expect(choices.calendar).toEqual(publication(1));
+    await expect(generate()).rejects.toThrow(
+      /choose an applicable approved calendar/i,
+    );
+    await expect(generate(undefined, undefined, '1')).rejects.toThrow(
+      /calendar and its version/,
+    );
+    await expect(generate(undefined, 'production-calendar')).rejects.toThrow(
+      /calendar and its version/,
+    );
+    await expect(
+      generate(undefined, 'production-calendar', 'invalid'),
+    ).rejects.toThrow(/calendar and its version/);
+    const explicit = await generate(undefined, 'production-calendar', '1');
+    expect(explicit[0].submissionDate).toBe('2026-02-05');
+    const { id } = await h.department();
+    h.references.calendar = publication(2);
+    expect(await generate(id)).toEqual(explicit);
+    const state = h.snapshot()!.state;
+    const workCalendar: PlanningCalendar = {
+      ...publication(1),
+      id: 'work-calendar:org-one',
+      version: 'old-work-schedule',
+      source: 'WORK_SETTINGS',
+      approved: false,
+      area02: undefined,
+    };
+    state.documents[0].data.calendar = workCalendar;
+    const historical = harness(state);
+    expect(
+      (
+        await historical.service.calendarContext(
+          historical.user,
+          {
+            documentId: id,
+            calendarId: workCalendar.id,
+            calendarVersion: String(workCalendar.version),
+          },
+          true,
+        )
+      ).calendar,
+    ).toEqual(workCalendar);
+    delete h.references.calendars;
+    expect(
+      await api.periods(h.user, '2026-01-01', '2026-01-31', 'MONTHLY'),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ submissionDate: '2026-02-09' }),
+      ]),
+    );
+  });
+
+  test('calendar lookup respects the same creation scope permissions before resolving the publication', async () => {
+    const h = harness();
+    h.user.roleLevel = Role.HOD;
+    await expect(
+      h.service.calendarContext(h.user, {
+        kind: 'COMPANY',
+        departmentId: 'production',
+      }),
+    ).rejects.toThrow(/cannot configure/);
+    await expect(
+      h.command('CREATE_PLAN', {
+        kind: 'COMPANY',
+        cycle: '2026',
+        calendar: { id: 'production-calendar', version: 1 },
+      }),
+    ).rejects.toThrow(/cannot create/);
+    await expect(
+      h.service.calendarContext(h.user, {
+        kind: 'TEAM',
+        departmentId: 'missing',
+      }),
+    ).rejects.toThrow(/existing department/);
+    expect(h.resolveCalendar).not.toHaveBeenCalled();
+  });
 
   test.each([
     ['DEPARTMENT', 'production', undefined],

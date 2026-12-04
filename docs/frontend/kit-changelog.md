@@ -8,6 +8,18 @@ that module developers need to know about. Put the newest entries first.
 Module developers can ask for kit changes in the monthly kit review. Bring
 the screen, the gap you hit, and what you used instead.
 
+## 2026-12-04: DESIGN.md and thinner field focus
+
+- New root [`DESIGN.md`](../../DESIGN.md): the short rulebook for consistent
+  UI, with a review checklist. It points back to `conventions.md` for detail.
+- Hand-styled fields and input groups now use one 1px focus ring:
+  `focus-visible:ring-1 focus-visible:ring-ring/30` (or `focus-within:` on
+  a group wrapper). The auth screens were moved to it. In an input group the
+  wrapper owns the border and ring, and the inner `Input` turns off its own.
+  The kit `Input` default (`ring-3`) is unchanged.
+- The sign-in method toggle on the login screen now uses kit `Tabs`, and
+  the label reads "Employee code".
+
 ## 2026-12-04: PR #23 review follow-ups
 
 ### Enforcement

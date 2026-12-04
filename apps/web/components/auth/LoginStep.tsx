@@ -107,13 +107,13 @@ export function LoginStep({ data, onBack: _onBack, onOrgRequired }: LoginStepPro
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 bg-card border border-border rounded-lg text-sm focus:ring-2 focus:ring-ring/20 focus:border-ring outline-none transition-all font-mono placeholder:text-muted-foreground"
+              className="w-full px-4 py-3 bg-card border border-border rounded-lg text-sm focus-visible:ring-1 focus-visible:ring-ring/30 focus-visible:border-ring outline-none transition-all font-mono placeholder:text-muted-foreground"
               placeholder="••••••••••••"
             />
             <Button variant="ghost"
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground transition-colors h-auto whitespace-normal"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors h-auto whitespace-normal"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </Button>

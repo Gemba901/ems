@@ -123,7 +123,7 @@ function NewPasswordForm() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => { setPassword(e.target.value); setError(null); }}
-                    className="w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus:ring-2 focus:ring-ring/20 focus:border-ring outline-none transition-all placeholder:text-muted-foreground font-mono"
+                    className="w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus-visible:ring-1 focus-visible:ring-ring/30 focus-visible:border-ring outline-none transition-all placeholder:text-muted-foreground font-mono"
                     placeholder="••••••••••••"
                   />
                   <Button variant="ghost"
@@ -169,10 +169,10 @@ function NewPasswordForm() {
                   type={showPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={(e) => { setConfirmPassword(e.target.value); setError(null); }}
-                  className={`w-full px-4 py-3 bg-muted border rounded-lg text-sm focus:ring-2 outline-none transition-all font-mono ${
+                  className={`w-full px-4 py-3 bg-muted border rounded-lg text-sm focus-visible:ring-1 outline-none transition-all font-mono ${
                     mismatch
-                      ? "border-danger/50 focus:ring-danger/20 focus:border-danger"
-                      : "border-border focus:ring-ring/20 focus:border-ring"
+                      ? "border-danger/50 focus-visible:ring-danger/30 focus-visible:border-danger"
+                      : "border-border focus-visible:ring-ring/30 focus-visible:border-ring"
                   }`}
                   placeholder="••••••••••••"
                 />

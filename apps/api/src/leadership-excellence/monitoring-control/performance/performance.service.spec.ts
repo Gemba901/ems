@@ -237,6 +237,7 @@ describe('PerformanceService scope', () => {
     } as unknown as ExecutionProvider;
     return {
       db,
+      planning,
       execution,
       service: new PerformanceService(
         db as unknown as PrismaService,
@@ -270,6 +271,79 @@ describe('PerformanceService scope', () => {
       3,
     );
   });
+  it('intelligence keeps source versions and verified calculation inputs within the employee scope', async () => {
+    const { service, db, planning, execution } = make(
+      { id: 'emp-provider', departmentId: 'dept-9' },
+      ['emp-report'],
+    );
+    const target = month('2026-09');
+    jest.mocked(execution.listOfficial).mockResolvedValue([
+      {
+        ...official(target, 42, { inputA: 10500, inputB: 250 }),
+        submissionId: 'verified-1',
+        assignmentId: 'kpi-1',
+        periodStart: target.start,
+        periodEnd: target.end,
+      },
+    ]);
+    const rows = await service.getIntelligenceAssignments(user(Role.EMPLOYEE));
+    expect(rows.map((row) => row.assignmentId)).toEqual(['kpi-1', 'kpi-3']);
+    expect(rows[0]).toMatchObject({
+      documentId: 'doc1',
+      planVersion: 1,
+      periods: [
+        {
+          actual: 42,
+          inputA: 10500,
+          inputB: 250,
+          revision: 1,
+          verifiedAt: NOW,
+        },
+      ],
+    });
+    expect(db.employee.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'user-1', organizationId: 'org-1' },
+      select: { id: true, departmentId: true, employmentStatus: true },
+    });
+    expect(planning.listApprovedAssignments).toHaveBeenCalledWith('org-1');
+    expect(planning.getPeriodTargets).toHaveBeenCalledWith('org-1', 'kpi-1', {
+      documentId: 'doc1',
+      version: 1,
+    });
+    expect(execution.listOfficial).toHaveBeenCalledTimes(1);
+    expect(execution.listOfficial).toHaveBeenCalledWith('org-1', [
+      'kpi-1',
+      'kpi-3',
+    ]);
+    expect(execution.listSubmitted).toHaveBeenCalledTimes(1);
+    expect(execution.listSubmitted).toHaveBeenCalledWith('org-1', [
+      'kpi-1',
+      'kpi-3',
+    ]);
+  });
+
+  it('intelligence honours HOD and org-wide scopes without requiring per-KPI detail calls', async () => {
+    const hod = make({ id: 'emp-hod', departmentId: 'dept-2' });
+    expect(
+      (await hod.service.getIntelligenceAssignments(user(Role.HOD))).map(
+        (row) => row.assignmentId,
+      ),
+    ).toEqual(['kpi-2', 'kpi-3']);
+    const admin = make(null);
+    expect(
+      await admin.service.getIntelligenceAssignments(user(Role.ADMIN)),
+    ).toHaveLength(3);
+  });
+
+  it('intelligence returns no data to an employee without a linked EMS record', async () => {
+    const { service, execution } = make(null);
+    expect(
+      await service.getIntelligenceAssignments(user(Role.EMPLOYEE)),
+    ).toEqual([]);
+    expect(execution.listOfficial).not.toHaveBeenCalled();
+    expect(execution.listSubmitted).not.toHaveBeenCalled();
+  });
+
   it('filters by department and month', async () => {
     const { service } = make(null);
     const rows = await service.getOverview(user(Role.ADMIN), {

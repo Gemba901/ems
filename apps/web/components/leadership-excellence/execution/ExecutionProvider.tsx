@@ -12,6 +12,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
+import { isOwnMonitoringChange } from "@/services/leadership-excellence/monitoring-changes";
 import {
   ExecutionApiError,
   ExecutionService,
@@ -106,7 +107,7 @@ export function ExecutionProvider({ children }: { children: ReactNode }) {
     ].map((name) => {
       const channel = new BroadcastChannel(name);
       channel.onmessage = (event) => {
-        if (event.data?.organizationId === user.organizationId)
+        if (event.data?.organizationId === user.organizationId && !isOwnMonitoringChange(event.data))
           void queryClient.invalidateQueries({ queryKey: key, exact: true });
       };
       return channel;

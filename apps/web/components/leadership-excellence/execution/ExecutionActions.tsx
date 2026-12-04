@@ -7,6 +7,7 @@ import { ArrowRight, LifeBuoy } from "lucide-react";
 import type { ExecutionAction } from "@/services/leadership-excellence/execution.service";
 import { useExecution } from "./ExecutionProvider";
 import { useExecutionScope } from "./ExecutionFrame";
+import { ExecutionMilestones } from "./ExecutionMilestones";
 import {
   ExecutionStatus,
   HistoryList,
@@ -36,16 +37,16 @@ export function ExecutionActions() {
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const selected = actions.find((a) => a.key === selectedKey);
-  const status = (key: string) =>
-    data.actionUpdates.find((u) => u.actionKey === key)?.status ||
-    "NOT_STARTED";
-  const visible = actions.filter(
-    (a) =>
-      (filter === "ALL" || status(a.key) === filter) &&
-      `${a.action.title} ${a.goalTitle}`
+  const visible = actions.filter((a) => {
+    const update = data.actionUpdates.find((u) => u.actionKey === a.key);
+    const matchesStatus = filter === "ALL" ||
+      (filter === "MILESTONES_PENDING"
+        ? update?.milestones?.some((step) => step.status === "SUBMITTED")
+        : (update?.status || "NOT_STARTED") === filter);
+    return matchesStatus && `${a.action.title} ${a.goalTitle}`
         .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+        .includes(search.toLowerCase());
+  });
   const href = (key?: string) =>
     `${BASE}/delivery-actions?scope=${scope}&cycle=${encodeURIComponent(cycle)}${key ? `&action=${encodeURIComponent(key)}` : ""}`;
   return (
@@ -84,6 +85,7 @@ export function ExecutionActions() {
                 ["IN_PROGRESS", "In progress"],
                 ["BLOCKED", "Needs help"],
                 ["PENDING_CHECK", "Waiting for check"],
+                ["MILESTONES_PENDING", "Milestones awaiting verification"],
                 ["COMPLETED", "Completed"],
               ].map(([value, label]) => (
                 <option key={value} value={value}>
@@ -99,6 +101,7 @@ export function ExecutionActions() {
             const overdue =
               entry.action.dueDate < data.today &&
               update?.status !== "COMPLETED";
+            const pendingChecks = update?.milestones?.filter((step) => step.status === "SUBMITTED").length || 0;
             return (
               <article key={entry.key} className={card}>
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -125,8 +128,9 @@ export function ExecutionActions() {
                   <div className="space-y-2 text-right">
                     <ExecutionStatus status={update?.status || "NOT_STARTED"} />
                     <p className="text-sm font-medium">
-                      {update?.progress || 0}%
+                      {update?.progress || 0}%{entry.action.milestones?.length ? " verified" : update?.status === "PENDING_CHECK" ? " reported" : " complete"}
                     </p>
+                    {pendingChecks > 0 && <p className="text-xs text-amber-700">{pendingChecks} awaiting verification</p>}
                   </div>
                 </div>
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -169,45 +173,18 @@ function ActionDialog({
   const { data, run, busy } = useExecution();
   const { scope, cycle } = useExecutionScope();
   const update = data.actionUpdates.find((u) => u.actionKey === entry.key);
-  const [status, setStatus] = useState(
-    update?.status === "BLOCKED"
-      ? "BLOCKED"
-      : update?.status === "PENDING_CHECK"
-        ? "PENDING_CHECK"
-        : "IN_PROGRESS",
-  );
-  const [progress, setProgress] = useState(String(update?.progress || 0));
-  const [note, setNote] = useState(update?.note || "");
-  const [evidence, setEvidence] = useState(update?.evidence || "");
-  const [delay, setDelay] = useState(update?.delayReason || "");
+  const weighted = Boolean(entry.action.milestones?.length);
   const [checkNote, setCheckNote] = useState("");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(data.revision);
-  const editable =
-    entry.canUpdate &&
-    !["COMPLETED", "PENDING_CHECK"].includes(update?.status || "");
-  async function save(decision?: "COMPLETE" | "RETURN") {
+  async function checkCompletion(decision: "COMPLETE" | "RETURN") {
     setError("");
     try {
-      if (decision)
-        await run(
-          "CHECK_ACTION",
-          { actionKey: entry.key, decision, note: checkNote },
-          revision,
-        );
-      else
-        await run(
-          "UPDATE_ACTION",
-          {
-            actionKey: entry.key,
-            status,
-            progress: status === "PENDING_CHECK" ? 100 : Number(progress),
-            note,
-            evidence,
-            delayReason: delay,
-          },
-          revision,
-        );
+      await run(
+        "CHECK_ACTION",
+        { actionKey: entry.key, decision, note: checkNote },
+        revision,
+      );
       onClose();
     } catch (cause) {
       setError(
@@ -240,23 +217,16 @@ function ActionDialog({
             <Button variant="outline" disabled={busy} onClick={onClose}>
               Close
             </Button>
-            {editable && (
-              <Button disabled={busy} onClick={() => void save()}>
-                {status === "PENDING_CHECK"
-                  ? "Send for completion check"
-                  : "Save progress"}
-              </Button>
-            )}
-            {entry.canCheck && update?.status === "PENDING_CHECK" && (
+            {!weighted && entry.canCheck && update?.status === "PENDING_CHECK" && (
               <>
                 <Button
                   variant="outline"
                   disabled={busy}
-                  onClick={() => void save("RETURN")}
+                  onClick={() => void checkCompletion("RETURN")}
                 >
                   Return for changes
                 </Button>
-                <Button disabled={busy} onClick={() => void save("COMPLETE")}>
+                <Button disabled={busy} onClick={() => void checkCompletion("COMPLETE")}>
                   Confirm completion
                 </Button>
               </>
@@ -289,71 +259,11 @@ function ActionDialog({
         </section>
         <div className="flex items-center gap-4">
           <ExecutionStatus status={update?.status || "NOT_STARTED"} />
-          <span className="text-sm font-medium">
-            {update?.progress || 0}% complete
-          </span>
+          {!weighted && <span className="text-sm font-medium">
+            {update?.progress || 0}% {update?.status === "PENDING_CHECK" ? "reported" : "complete"}
+          </span>}
         </div>
-        {editable ? (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="What is happening?">
-                <NativeSelect
-                  className={control}
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="IN_PROGRESS">Work in progress</option>
-                  <option value="BLOCKED">Blocked / need help</option>
-                  <option value="PENDING_CHECK">
-                    Finished — ready for check
-                  </option>
-                </NativeSelect>
-              </Field>
-              <Field label="Progress (%)">
-                <Input
-                  className={control}
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={status === "PENDING_CHECK" ? "100" : progress}
-                  disabled={status === "PENDING_CHECK"}
-                  onChange={(e) => setProgress(e.target.value)}
-                />
-              </Field>
-            </div>
-            <Field label="Progress update">
-              <Textarea
-                className={control}
-                rows={3}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="What has been done, and what is next?"
-              />
-            </Field>
-            <Field label="Evidence reference or link">
-              <Input
-                className={control}
-                value={evidence}
-                onChange={(e) => setEvidence(e.target.value)}
-                placeholder="Report, checklist, photo reference or document link"
-              />
-            </Field>
-            <Field
-              label={
-                status === "BLOCKED"
-                  ? "What is blocking the work?"
-                  : "Reason for delay (if applicable)"
-              }
-            >
-              <Textarea
-                className={control}
-                rows={2}
-                value={delay}
-                onChange={(e) => setDelay(e.target.value)}
-              />
-            </Field>
-          </>
-        ) : (
+        {weighted ? <ExecutionMilestones entry={entry} update={update} /> : (
           <div className="space-y-2 text-sm">
             <p>
               <strong>Update:</strong> {update?.note || "No update yet."}

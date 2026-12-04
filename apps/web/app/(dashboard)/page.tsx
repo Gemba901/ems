@@ -213,8 +213,7 @@ export default function DashboardPage() {
     enabled: !!accessToken,
   });
   const activeModules = modules.data?.modules ?? [];
-  // EMS card temporarily hidden from the dashboard; the module itself stays enabled.
-  const enabledModules = activeModules.filter((key) => key !== "EMS").flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
+  const enabledModules = activeModules.flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
 
   return (
     <div className="mx-auto space-y-section pb-16">

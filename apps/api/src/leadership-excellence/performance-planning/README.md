@@ -19,9 +19,11 @@ The API prefix is `/leadership-excellence/performance-planning`. Browser request
 | --- | --- |
 | `GET /workspace` | Actor-filtered planning records and existing EMS reference IDs; an empty workspace does not create business records |
 | `GET /library-templates?kind=finding\|objective\|department-goal` | Active shared examples from the database; authenticated tenant and module access are required |
+| `GET /definition-catalogue` | Tenant KRA/KPI definitions only; current effective library versions are projected without exposing plans or targets |
 | `POST /commands` | Mutate the shared workspace through validated commands |
 | `GET /approved` | Effective approved non-SWOT plans for downstream consumers, filtered for the requesting actor |
-| `GET /periods?start=YYYY-MM-DD&end=YYYY-MM-DD&frequency=MONTHLY` | Generate reporting periods without inventing target values |
+| `GET /calendar-context?documentId=…` | List approved calendar versions applicable to the plan. Before a draft exists, pass its kind, scope and dates. |
+| `GET /periods?documentId=…&start=YYYY-MM-DD&end=YYYY-MM-DD&frequency=MONTHLY` | Preview periods and deadlines from the saved calendar. To preview another publication, pass its `calendarId` and `calendarVersion`. |
 | `GET /:documentId/findings/:findingId/evidence` | List evidence metadata after assessment access checks |
 | `POST /:documentId/findings/:findingId/evidence?revision=N` | Attach one multipart `file` to an editable, unreviewed finding |
 | `GET /:documentId/findings/:findingId/evidence/:id` | Download evidence with the same tenant and assessment checks |
@@ -43,16 +45,20 @@ The command envelope is `{ expectedRevision, action, documentId?, payload }`. Th
 - `LINK_ACTION` / `UNLINK_ACTION`: attach or detach a reference to an approved department action in a contribution plan. The reference keeps the department document ID, original action ID and approved version; it does not create another action.
 - `CONSIDER_PILLAR`: record that a fixed pillar has been assessed; empty quadrants are allowed.
 - `CONSIDER_ALL_PILLARS`: confirm all six fixed pillars together in one editable SWOT assessment. Existing confirmations stay marked; repeated requests never toggle them off. The audit records the newly considered pillars. Later finding edits still clear consideration for their affected primary/shared pillars, requiring renewed confirmation.
-- `SAVE_DEFINITION`: create or adapt a reusable KPI definition under an existing/new KRA without overwriting an existing definition.
+- `SAVE_DEFINITION`: create or adapt a reusable KPI definition under an existing/new KRA without overwriting an existing definition. The same ID is registered as an unapproved draft in the Area 07 definition library; an approval is never inferred from creation.
 - `SUBMIT`, `APPROVE`, `RETURN`: one designated authorised approver; finalisation validates completeness.
 - `REVISE`: open a draft with a reason and effective date while preserving approved versions.
 - `ACKNOWLEDGE`: acknowledge the employee's own effective approved individual plan.
 
 `LexPlanningWorkspace` stores one versioned JSON aggregate per organisation. All planning screens operate on this state. Commands use a database transaction and compare-and-swap on `revision`; a stale write returns `409` rather than overwriting another editor. Refresh the register and reconcile before retrying. This is an aggregate persistence model, not a new department/employee master.
 
+The independent `PerformanceIntelligenceLibraryModule` publishes approved definitions to Area 03 without importing the Area 07 reporting module. Library drafts, approved versions and audit records live in `state.definitionLibrary`. Effective definitions are resolved from the same workspace revision and organisation date as the plan read, so a concurrent approval or scheduled effective date cannot mix snapshots. Approved assignment snapshots remain unchanged. Backup restore cannot remove or change library approval history.
+
 `LexPlanningLibraryTemplate` is a separate global catalogue shared by all organisations. Templates are fetched from the database; reading the library never seeds records or creates a planning workspace. Selecting a template fills an editable form, and the existing save command creates the organisation's draft. Template content never supplies actual owners, organisation IDs, approved state or parent/source record links. An empty or unavailable catalogue is surfaced to the user rather than replaced with bundled frontend examples. Shared catalogue updates do not rewrite existing organisation drafts.
 
 Draft fields may be incomplete. Referential checks, tenant membership, valid supplied values and the minimum SWOT finding fields still apply when saving. Full readiness validation runs before submission/approval. Missing numeric data remains `null`, distinct from zero.
+
+Department goals use the same readiness checks for individual approval, whole-plan submission and whole-plan approval. Each pending goal needs a counting definition, improvement direction, baseline period, measurement source and review frequency. The approval screen identifies the goal and its missing fields. A previously approved goal keeps its version until a revision is opened.
 
 `CREATE_PLAN` accepts paired ISO `startDate`/`endDate` values spanning one or multiple years. A full calendar year keeps the existing four-digit `cycle`; other periods use `YYYY-MM-DD..YYYY-MM-DD`. Passing only a supported cycle derives its exact boundaries. Parent/source links must use the same cycle, and duplicate prevention remains per organisation, scope and cycle. New display codes use compact years while the full period stays in the cycle key. Multi-year plans are supported; an individual KPI assignment is limited to 732 generated target periods and must still respect its reporting calendar.
 
@@ -98,7 +104,9 @@ Measurements start PENDING. `VERIFY_RESULT {id, decision: "VERIFIED" | "REJECTED
 
 `SAVE_REVIEW {itemId, version, decision: "INVESTIGATE" | "SUSTAIN" | "REVISE", note, nextReviewDate}` records a management decision. Investigation may be recorded without a result; SUSTAIN requires the company's own latest verified measurement meeting its directional target. Department, individual and completed-action counts never replace company achievement. A REVISE decision does not silently change the approved target; use the authorised revision command.
 
-`SAVE_ITEM` actions can pin an approved department goal via `parent`, or one reviewed finding in their SWOT document via `sources`, without inventing an objective. Direct SWOT actions retain assessment confidentiality. `UPDATE_ACTION_PROGRESS` appends PLANNED/IN_PROGRESS/COMPLETED events, with completion evidence mandatory. `programmeActions` exposes authorised post-approval actions without modifying prior approved goal snapshots. `programmeActionProgress`, `programmeResults` and `programmeReviews` are filtered by the actor's approved-record access.
+`SAVE_ITEM` actions can pin an approved department goal via `parent`, or one reviewed finding in their SWOT document via `sources`, without inventing an objective. Direct SWOT actions retain assessment confidentiality. Their `UPDATE_ACTION_PROGRESS` command appends PLANNED/IN_PROGRESS/COMPLETED events, with completion evidence mandatory. `programmeActions` exposes authorised post-approval actions without modifying prior approved goal snapshots. `programmeActionProgress`, `programmeResults` and `programmeReviews` are filtered by the actor's approved-record access.
+
+For a goal-linked action, the planner enters named milestones with whole-number percentage weights totalling 100. A single completion step defaults to 100%. The action owner submits milestone evidence in Area 04 and a separate verifier accepts or returns it. The action's progress is the sum of accepted weights. KPI results retain their own verification workflow.
 
 ## Evidence and backups
 
@@ -110,7 +118,7 @@ Backup exports include confidential SWOT and evidence. Only management may expor
 
 - **Area 01:** fixed pillars reuse the shared contract. Approved company direction uses the providing service when available; its implementation is currently a scaffold on this branch. Area 03 does not implement direction editing or query its tables directly.
 - **EMS:** existing department/employee IDs, job titles and sections are reused, with source and refresh metadata. A stable position master (including vacancies) is not currently implemented by EMS on this branch. The position contract and planning flow are ready for that provider, and the UI explicitly explains why position selection is unavailable until then.
-- **Area 02:** the calendar adapter consumes the approved provider when available; this branch's Area 02 implementation remains a scaffold. The fallback reads the existing work calendar, holidays and organisation timezone. Assignment schedules preserve their calendar/settings with the approved plan. Every 14 days and twice monthly are deliberately different; non-working daily dates are not scheduled, and missing targets are never converted to zero. Annual targets are not divided automatically. Fallback calendar data is labelled as such, not presented as an approved Area 02 calendar.
+- **Area 02 reporting calendars.** A planner chooses an approved publication for the plan scope and date range. Area 03 stores its ID, version and published schedule with the plan or KPI assignment. Drafts can be saved before selection. Final approval checks the selection, and changing a previously approved plan calendar requires a dated revision. Existing assignments retain their own saved schedules. KPI periods include the published submission deadlines, verification rules and working-day exceptions. Management reviews use the publication's review schedule. Older Work Settings snapshots remain readable under their original label.
 - **Area 07:** the shared library adapter uses the approved provider when available. On this branch the provider remains a scaffold, so the existing single workspace catalogue and labelled reference examples remain available. Definitions and adaptation lineage are separate from assignment targets and frequencies; approved versions snapshot their definitions. Do not build a second library during downstream integration.
 - **Areas 04–07:** `/approved` supplies planning commitments and stable references. This programme now stores its own dated measurements, verification, delivery progress and management decisions to complete the approved workflow. These records remain scoped to Area 03; they do not implement or write to the other areas' shared execution, reporting or intelligence modules.
 

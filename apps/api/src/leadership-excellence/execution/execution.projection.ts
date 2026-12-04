@@ -373,8 +373,11 @@ export function projectExecution(
   const assignmentKeys = new Set(assignments.map((a) => a.key));
   const actionRows = [...actions.values()];
   const actionKeys = new Set(actionRows.map((a) => a.key));
-  const actionUpdates = stored.actionUpdates.filter((entry) =>
-    actionKeys.has(entry.actionKey),
+  const actionUpdates = structuredClone(
+    stored.actionUpdates.filter((entry) => actionKeys.has(entry.actionKey)),
+  );
+  const storedActionKeys = new Set(
+    actionUpdates.map((entry) => entry.actionKey),
   );
   for (const action of actionRows) {
     if (actionUpdates.some((entry) => entry.actionKey === action.key)) continue;
@@ -407,6 +410,30 @@ export function projectExecution(
           detail: event.note,
         })),
       });
+  }
+  // Every active action uses verified progress. Project older manual readings
+  // without rewriting storage, and preserve checks already awaiting a decision.
+  const progressByAction = new Map(
+    actionUpdates.map((row) => [row.actionKey, row]),
+  );
+  for (const { key, action } of actionRows) {
+    const update = progressByAction.get(key);
+    if (
+      !update?.milestones &&
+      (update?.status === 'PENDING_CHECK' || update?.status === 'COMPLETED')
+    )
+      continue;
+    if (!action.milestones?.length) {
+      action.milestones = [
+        { id: '__completion__', title: 'Complete action', weight: 100 },
+      ];
+    }
+    if (update && !update.milestones) {
+      if (storedActionKeys.has(key) && Number.isFinite(update.progress))
+        update.legacyReportedProgress ??= update.progress;
+      update.progress = 0;
+      update.milestones = [];
+    }
   }
   const supportRequests = stored.supportRequests
     .filter(

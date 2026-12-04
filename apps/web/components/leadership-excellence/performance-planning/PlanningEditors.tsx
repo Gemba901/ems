@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Info } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
+import { calendarPeriodLabel } from "@/services/leadership-excellence/calendar-display";
 import {
   PerformancePlanningService,
   PlanningApiError,
@@ -15,6 +16,10 @@ import {
   type Pillar,
 } from "@/services/leadership-excellence/performance-planning.service";
 import { usePlanning } from "./PlanningProvider";
+import type { ActionMilestone } from "@/services/leadership-excellence/performance-planning/types";
+import { ActionMilestoneFields, usePlannedMilestones } from "./ActionMilestoneFields";
+import { calendarDateBounds, calendarDateIssue, calendarFrequencyChoices, savedPlanningCalendar } from "@/services/leadership-excellence/performance-planning/calendar-options";
+import { PlanningCalendarFields, PlanningPeriodDeadlines } from "./PlanningCalendarFields";
 import { PlanningEvidence } from "./PlanningEvidence";
 import { QcdsmtGuidance } from "./QcdsmtGuidance";
 import { FindingWeightage } from "./FindingWeightage";
@@ -62,9 +67,13 @@ import {
   categories,
   responseLabels,
   frequencies,
+  goalDirections,
 } from "./PlanningUi";
 
 type Fields = Record<string, unknown>;
+const assignmentScheduleKey = (values: Fields) => JSON.stringify([
+  values.startDate, values.endDate, values.updateFrequency, values.calendar, values.useCurrentCalendar,
+]);
 const weightageInputMessage =
   "Enter a whole-number weightage from 1 to 10, or leave it blank for a draft.";
 const formError = (cause: unknown) =>
@@ -276,6 +285,7 @@ function PlanningItemEditor({
   const { data, run, busy, refresh } = usePlanning();
   const token = useAuthStore((s) => s.accessToken);
   const [formRevision, setFormRevision] = useState(data.revision);
+  const milestones = usePlannedMilestones(initial.milestones as ActionMilestone[] | undefined);
   const [openingDocument] = useState(() =>
     planningDocumentFingerprint(document),
   );
@@ -345,10 +355,15 @@ function PlanningItemEditor({
     reviewFrequency: "MONTHLY",
     targetMode: "SAME",
     targets: [],
-    calendar: data.references.calendar,
+    calendar: kind === "assignment" && initial.id && !initial.calendar
+      ? undefined
+      : savedPlanningCalendar(document, data.references),
     ...initialForm.values,
   });
   const [step, setStep] = useState(0);
+  const latestForm = useRef(form);
+  useEffect(() => { latestForm.current = form; }, [form]);
+  const [generatingPeriods, setGeneratingPeriods] = useState(false);
   // Keep the preview's single form: sources, direction and ownership are visible
   // together, and Save Draft is available before the approval checks are met.
   const compactForm = true;
@@ -420,11 +435,16 @@ function PlanningItemEditor({
   };
   const text = (key: string) => String(form[key] ?? "");
   const ids = (key: string) => (form[key] || []) as string[];
-  const calendar = (form.calendar || data.references.calendar) as
+  const calendar = form.calendar as
     | PlanningCalendar
     | undefined;
   const setCalendar = (key: string, value: string | number) =>
     set("calendar", { ...calendar, [key]: value });
+  const dateBounds = calendarDateBounds(
+    kind === "assignment" ? calendar : undefined,
+    document.data.startDate,
+    document.data.endDate,
+  );
   const close = () => {
     if (!dirty || window.confirm("Discard your unsaved changes?")) onClose();
   };
@@ -450,6 +470,8 @@ function PlanningItemEditor({
         }
         maxLength={key === "title" ? 350 : 4000}
         step={type === "number" ? "any" : undefined}
+        min={type === "date" ? dateBounds.startDate || undefined : undefined}
+        max={type === "date" ? dateBounds.endDate || undefined : undefined}
         value={text(key)}
         onChange={(e) =>
           set(
@@ -487,6 +509,9 @@ function PlanningItemEditor({
         onChange={(e) => set(key, e.target.value)}
       >
         <option value="">Select...</option>
+        {text(key) && !options.some((option) => option.id === text(key)) && (
+          <option value={text(key)} disabled>Saved selection · currently unavailable</option>
+        )}
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.name}
@@ -588,6 +613,10 @@ function PlanningItemEditor({
       : formRevision;
   async function save() {
     setError("");
+    if (kind === "action" && form.goalId && milestones.error) {
+      setError(milestones.error);
+      return;
+    }
     if (
       kind === "objective" &&
       (["baseline", "target"] as const).some(
@@ -657,7 +686,11 @@ function PlanningItemEditor({
                         ? null
                         : Number(objectiveWeightInput),
                   }
-                : form,
+                : kind === "action" && form.goalId
+                  ? { ...form, milestones: milestones.values }
+                  : kind === "assignment" && calendar?.source === "AREA_02"
+                    ? { ...form, calendar: { id: calendar.id, version: calendar.version } }
+                    : form,
         },
         document.id,
         saveRevision,
@@ -669,7 +702,16 @@ function PlanningItemEditor({
     }
   }
   async function generatePeriods() {
+    if (generatingPeriods) return;
+    if (!calendar && data.references.calendars !== undefined) {
+      setError("Select an approved reporting calendar before generating periods.");
+      return;
+    }
+    const requestedSchedule = assignmentScheduleKey(form);
+    setGeneratingPeriods(true);
     try {
+      const issue = calendarDateIssue(calendar, text("startDate"), text("endDate"));
+      if (issue) throw new Error(issue);
       const rows = await PerformancePlanningService.periods(
         token!,
         text("startDate"),
@@ -681,30 +723,36 @@ function PlanningItemEditor({
           twiceMonthlySplit: calendar?.twiceMonthlySplit,
           submissionDueDays: calendar?.submissionDueDays,
           documentId: document.id,
+          calendarId: calendar?.source === "AREA_02" ? calendar.id : undefined,
+          calendarVersion: calendar?.source === "AREA_02" ? calendar.version : undefined,
+          ownerId: text("ownerId"),
           assignmentId: typeof initial.id === "string" ? initial.id : undefined,
           useCurrentCalendar: form.useCurrentCalendar === true,
         },
       );
-      const previous = (form.targets || []) as TargetPeriod[];
+      if (requestedSchedule !== assignmentScheduleKey(latestForm.current)) {
+        throw new Error("The dates, frequency or calendar changed. Generate periods again for the updated schedule.");
+      }
+      const previous = (latestForm.current.targets || []) as TargetPeriod[];
       set(
         "targets",
-        rows.map((p) => ({
-          ...previous.find((old) => old.id === p.id),
-          ...p,
-          target:
-            p.scheduled === false
-              ? null
-              : (previous.find((old) => old.id === p.id)?.target ?? null),
-          upper:
-            p.scheduled === false
-              ? null
-              : (previous.find((old) => old.id === p.id)?.upper ?? null),
-        })),
+        rows.map((period) => {
+          const saved = previous.find((old) =>
+            old.id === period.id && old.start === period.start && old.end === period.end
+          );
+          return {
+            ...period,
+            target: period.scheduled === false ? null : saved?.target ?? null,
+            upper: period.scheduled === false ? null : saved?.upper ?? null,
+          };
+        }),
       );
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not create periods.",
       );
+    } finally {
+      setGeneratingPeriods(false);
     }
   }
   const definition = data.definitions.find((d) => d.id === form.definitionId);
@@ -1718,6 +1766,25 @@ function PlanningItemEditor({
                   {input("baseline", "Baseline - current value", "number")}
                   {input("target", "Target - desired value", "number")}
                 </div>
+                {document.kind === "DEPARTMENT" && (
+                  <>
+                    {area("definition", "Counting or measurement rule")}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {select(
+                        "direction",
+                        "Improvement means",
+                        goalDirections.map(([id, name]) => ({ id, name })),
+                      )}
+                      {select(
+                        "frequency",
+                        "Operating review frequency",
+                        calendarFrequencyChoices(calendar).map(([id, name]) => ({ id, name })),
+                      )}
+                      {input("baselinePeriod", "Baseline period & scope")}
+                      {input("source", "Data source")}
+                    </div>
+                  </>
+                )}
                 {(form.baseline == null || form.baseline === "") && (
                   <details
                     className="rounded-lg border border-slate-200 p-3"
@@ -1873,63 +1940,43 @@ function PlanningItemEditor({
             <h3 className="text-sm font-semibold text-slate-900">
               2. Reporting
             </h3>
+            <PlanningCalendarFields
+              calendar={calendar}
+              context={{ documentId: document.id, assignmentId: typeof initial.id === "string" ? initial.id : undefined, startDate: text("startDate"), endDate: text("endDate"), ownerId: text("ownerId") }}
+              people={data.references.people}
+              values={{ ownerId: text("ownerId"), providerId: text("providerId"), verifierId: text("verifierId") }}
+              onResponsibility={set}
+              disabled={busy}
+              clearsTargets
+              onChange={(selected) => {
+                setDirty(true);
+                setForm((current) => ({ ...current, calendar: selected, useCurrentCalendar: true, targets: [] }));
+              }}
+            />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {select(
                 "updateFrequency",
                 "Result update frequency",
-                frequencies.map(([id, name]) => ({ id, name })),
+                calendarFrequencyChoices(calendar).map(([id, name]) => ({ id, name })),
               )}
               {select(
                 "reviewFrequency",
                 "Management review frequency",
-                frequencies.map(([id, name]) => ({ id, name })),
+                calendarFrequencyChoices(calendar, "review").map(([id, name]) => ({ id, name })),
               )}
             </div>
-            <details className="rounded-lg border border-slate-200 p-4">
+            {calendar?.source !== "AREA_02" && data.references.calendars === undefined && <details className="rounded-lg border border-slate-200 p-4">
               <summary className="cursor-pointer text-sm font-medium">
                 Reporting calendar & submission deadline
               </summary>
               <div className="mt-3 space-y-4">
-                {!!initial.id && (
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={form.useCurrentCalendar === true}
-                      onChange={(event) => {
-                        setDirty(true);
-                        setForm((current) => ({
-                          ...current,
-                          useCurrentCalendar: event.target.checked,
-                          calendar: event.target.checked
-                            ? data.references.calendar
-                            : initial.calendar || data.references.calendar,
-                          targets: event.target.checked
-                            ? []
-                            : initial.targets || [],
-                        }));
-                      }}
-                    />
-                    <span>
-                      Use the current organisation calendar
-                      <span className="block text-xs text-slate-500">
-                        Changing calendars clears the period target grid.
-                        Generate it again and review targets before saving;
-                        approved changes still require a plan revision.
-                      </span>
-                    </span>
-                  </label>
-                )}
                 <p className="text-xs text-slate-500">
-                  {calendar?.source === "AREA_02"
-                    ? `Approved organisation calendar · version ${calendar.version}`
-                    : "Uses the organisation's work settings and recorded holidays. The approved Performance Rules calendar is not connected yet."}{" "}
+                  Uses the saved organisation work settings and recorded holidays.{" "}
                   · {calendar?.timeZone || data.references.timeZone || "UTC"}
                 </p>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Week starts on">
                     <select
-                      disabled={calendar?.source === "AREA_02"}
                       className={control}
                       value={calendar?.weekStart ?? 1}
                       onChange={(event) =>
@@ -1953,7 +2000,6 @@ function PlanningItemEditor({
                   </Field>
                   <Field label="Every-two-weeks anchor date">
                     <input
-                      disabled={calendar?.source === "AREA_02"}
                       className={control}
                       type="date"
                       value={calendar?.fortnightAnchor || ""}
@@ -1964,7 +2010,6 @@ function PlanningItemEditor({
                   </Field>
                   <Field label="Twice-monthly first period ends on day">
                     <input
-                      disabled={calendar?.source === "AREA_02"}
                       className={control}
                       type="number"
                       min={1}
@@ -1983,7 +2028,6 @@ function PlanningItemEditor({
                     hint="Separate from how often results are updated or management reviews them."
                   >
                     <input
-                      disabled={calendar?.source === "AREA_02"}
                       className={control}
                       type="number"
                       min={0}
@@ -2004,7 +2048,7 @@ function PlanningItemEditor({
                   calendar version.
                 </p>
               </div>
-            </details>
+            </details>}
           </section>
         )}
         {kind === "assignment" && (compactForm || step === 2) && (
@@ -2033,6 +2077,7 @@ function PlanningItemEditor({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={generatingPeriods || busy}
                   onClick={() => void generatePeriods()}
                 >
                   Generate / refresh periods
@@ -2044,19 +2089,11 @@ function PlanningItemEditor({
                       className="grid grid-cols-2 gap-3 border-b border-slate-200 py-2 sm:grid-cols-3"
                     >
                       <span className="text-xs self-center">
-                        {p.label}
-                        {p.scheduled === false ? (
-                          <span className="block text-slate-500">
-                            Not scheduled
-                          </span>
-                        ) : p.submissionDate ? (
-                          <span className="block text-slate-500">
-                            Submit by {p.submissionDate}
-                          </span>
-                        ) : null}
+                        {calendarPeriodLabel(p)}
+                        <PlanningPeriodDeadlines period={p} />
                       </span>
                       <input
-                        aria-label={`Target ${p.label}`}
+                        aria-label={`Target ${calendarPeriodLabel(p)}`}
                         className={control}
                         type="number"
                         disabled={p.scheduled === false}
@@ -2081,7 +2118,7 @@ function PlanningItemEditor({
                       />
                       {definition?.direction === "RANGE" && (
                         <input
-                          aria-label={`Upper limit ${p.label}`}
+                          aria-label={`Upper limit ${calendarPeriodLabel(p)}`}
                           className={control}
                           type="number"
                           disabled={p.scheduled === false}
@@ -2140,6 +2177,7 @@ function PlanningItemEditor({
               "completionEvidence",
               "Evidence required to confirm completion",
             )}
+            {!!form.goalId && <ActionMilestoneFields draft={milestones} />}
             <details className="rounded-lg border border-slate-200 p-3">
               <summary className="cursor-pointer text-xs font-medium text-slate-500">
                 Support & dependencies
@@ -2260,6 +2298,7 @@ export function PlanSettings({
   const [formRevision] = useState(data.revision);
   const [form, setForm] = useState({
       ...document.data,
+      calendar: savedPlanningCalendar(document, data.references),
       startDate:
         document.data.startDate ||
         planningPeriodBounds(document.cycle)?.startDate ||
@@ -2272,6 +2311,7 @@ export function PlanSettings({
     [error, setError] = useState("");
   const access = data.documents.find((d) => d.id === document.id)!.permissions;
   const canChangeOwner = document.kind !== "SWOT" || access.canConfigure;
+  const bounds = calendarDateBounds(form.calendar, planningPeriodBounds(document.cycle)?.startDate, planningPeriodBounds(document.cycle)?.endDate);
   const change = (key: string, value: unknown) =>
     setForm((f) => ({ ...f, [key]: value }));
   const people = data.references.people.map((p) => ({
@@ -2284,6 +2324,7 @@ export function PlanSettings({
         title: form.title,
         startDate: form.startDate,
         endDate: form.endDate,
+        ...(form.calendar?.source === "AREA_02" ? { calendar: { id: form.calendar.id, version: form.calendar.version } } : {}),
       };
       if (canChangeOwner) payload.ownerId = form.ownerId;
       if (access.canConfigure)
@@ -2306,7 +2347,7 @@ export function PlanSettings({
     >
       <div className="space-y-5">
         <ErrorList error={error} />
-        <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">These are the saved settings for {document.kind === "SWOT" ? "this SWOT assessment" : "this plan"}. When it was first created, EMS generated its name and period dates and selected available owner/reviewer defaults. They may have been updated since creation. Owner, reviewer and contributor selections below control responsibility and access; the dates control this plan's period.</p>
+        <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">These are the saved settings for {document.kind === "SWOT" ? "this SWOT assessment" : "this plan"}. When it was first created, EMS generated its name and period dates and selected available owner/reviewer defaults. They may have been updated since creation. Owner, reviewer and contributor selections below control responsibility and access; the dates control this plan&apos;s period.</p>
         <Field label="Plan name">
           <input
             className={control}
@@ -2323,14 +2364,23 @@ export function PlanSettings({
               <input
                 className={control}
                 type="date"
-                min={planningPeriodBounds(document.cycle)?.startDate}
-                max={planningPeriodBounds(document.cycle)?.endDate}
+                min={bounds.startDate}
+                max={bounds.endDate}
                 value={form[key as "startDate"]}
                 onChange={(e) => change(key, e.target.value)}
               />
             </Field>
           ))}
         </div>
+        {document.kind !== "SWOT" && <PlanningCalendarFields
+          calendar={form.calendar}
+          context={{ documentId: document.id, startDate: form.startDate, endDate: form.endDate, ownerId: form.ownerId }}
+          people={data.references.people}
+          values={{ ...(canChangeOwner ? { ownerId: form.ownerId } : {}), ...(access.canConfigure ? { approverId: form.approverId } : {}) }}
+          onResponsibility={change}
+          disabled={busy || !access.canEdit || document.status === "APPROVED"}
+          onChange={(calendar) => change("calendar", calendar)}
+        />}
         {["ownerId", ...(access.canConfigure ? ["approverId"] : [])].map(
           (key) => (
             <Field

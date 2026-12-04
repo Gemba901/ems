@@ -1,5 +1,7 @@
 "use client";
 
+import { Table } from "@/components/ui/table";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -19,6 +21,7 @@ import {
 } from "@/services/leadership-excellence/calendar-display";
 import { planningPeriodLabel } from "@/services/leadership-excellence/performance-planning/planning-period";
 import { Button, card, control } from "../performance-planning/PlanningUi";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Badge,
   DeliveryTables,
@@ -86,7 +89,6 @@ export function IntelligenceAnalysis({
   const measures = [...data.kpis, ...data.measuredResults];
   const selected =
     measures.find((measure) => measure.key === selectedKey) || measures[0];
-  const id = useId();
   function selectFromRegister(key: string) {
     setSelectedKey(key);
     measureHeading.current?.focus({ preventScroll: true });
@@ -98,63 +100,33 @@ export function IntelligenceAnalysis({
 
   return (
     <div className="space-y-5" data-analysis-workspace>
-      <div
-        data-print-hidden
-        role="tablist"
-        aria-label="Analysis sections"
-        className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm"
-      >
-        {tabs.map(({ id: tabId, label, icon: Icon }, index) => (
-          <button
-            key={tabId}
-            id={`${id}-${tabId}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === tabId}
-            aria-controls={`${id}-panel`}
-            tabIndex={tab === tabId ? 0 : -1}
-            onClick={() => setTab(tabId)}
-            onKeyDown={(event) => {
-              const next =
-                event.key === "ArrowRight"
-                  ? (index + 1) % tabs.length
-                  : event.key === "ArrowLeft"
-                    ? (index + tabs.length - 1) % tabs.length
-                    : event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? tabs.length - 1
-                        : -1;
-              if (next < 0) return;
-              event.preventDefault();
-              setTab(tabs[next].id);
-              document.getElementById(`${id}-${tabs[next].id}`)?.focus();
-            }}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-500 ${tab === tabId ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}
-          >
-            <Icon size={17} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className="gap-5">
+        <TabsList
+          data-print-hidden
+          variant="line"
+          aria-label="Analysis sections"
+          className="h-auto w-full flex-wrap justify-start rounded-xl border border-border bg-card p-1.5 shadow-sm"
+        >
+          {tabs.map(({ id: tabId, label, icon: Icon }) => (
+            <TabsTrigger key={tabId} value={tabId} className="min-h-10 flex-none gap-2 px-4">
+              <Icon size={17} aria-hidden="true" />
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      <div
-        id={`${id}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${id}-${tab}`}
-        className="space-y-5"
-      >
+        <TabsContent value={tab} className="space-y-5">
         {tab === "measures" && (
           <>
             <section className={card}>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-semibold">Explore a measure</h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Follow its results over time and compare reporting periods.
                   </p>
                 </div>
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-muted-foreground">
                   {measures.length} approved measures
                 </span>
               </div>
@@ -162,10 +134,10 @@ export function IntelligenceAnalysis({
                 <>
                   <label
                     data-print-hidden
-                    className="mt-4 block text-sm font-medium text-slate-700"
+                    className="mt-4 block text-sm font-medium text-foreground"
                   >
                     Measure to analyse
-                    <select
+                    <NativeSelect
                       className={control}
                       value={selected.key}
                       onChange={(event) => setSelectedKey(event.target.value)}
@@ -180,18 +152,18 @@ export function IntelligenceAnalysis({
                           {measure.version}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                     <div className="min-w-0">
                       <h3
                         ref={measureHeading}
                         tabIndex={-1}
-                        className="break-words text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                        className="break-words text-base font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         {selected.name}
                       </h3>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
                         {selected.code} ·{" "}
                         {selected.departmentName || selected.scope}
                         {selected.personName
@@ -216,12 +188,12 @@ export function IntelligenceAnalysis({
                       <ArrowRight size={14} aria-hidden="true" />
                     </Button>
                   </div>
-                  <div className="mt-4 border-t border-slate-100 pt-3">
+                  <div className="mt-4 border-t border-border pt-3">
                     <MeasureSourceLinks measure={selected} />
                   </div>
                 </>
               ) : (
-                <p className="mt-5 rounded-lg bg-slate-50 px-4 py-6 text-sm text-slate-500">
+                <p className="mt-5 rounded-lg bg-muted px-4 py-6 text-sm text-muted-foreground">
                   No approved measures match these filters. Choose another
                   planning period or widen your filters to begin an analysis.
                 </p>
@@ -231,10 +203,10 @@ export function IntelligenceAnalysis({
               <MeasureAnalysis key={selected.key} measure={selected} />
             )}
             <details className={`${card} !p-0`}>
-              <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-slate-700 sm:px-6">
+              <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-foreground sm:px-6">
                 All measures · {measures.length} records
               </summary>
-              <div className="space-y-4 border-t border-slate-100 p-3 sm:p-4">
+              <div className="space-y-4 border-t border-border p-3 sm:p-4">
                 <MeasureTable
                   title="Assigned KPIs"
                   description="Verified values and completeness for the selected filters."
@@ -262,7 +234,8 @@ export function IntelligenceAnalysis({
         {tab === "development" && (
           <DevelopmentPanel development={data.development} />
         )}
-      </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -307,7 +280,7 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-6">
           <div>
             <h2 className="text-lg font-semibold">Result trend</h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-muted-foreground">
               {measure.unit || "Unit not specified"} ·{" "}
               {directions[measure.direction] ||
                 "Compare with the approved target"}
@@ -318,13 +291,13 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
             verified
           </Badge>
         </div>
-        <div className="grid grid-cols-1 divide-y divide-slate-200 border-y border-slate-200 bg-slate-50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-border border-y border-border bg-muted sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {summary.map(([label, value]) => (
             <div key={label} className="px-4 py-3 sm:px-6">
-              <p className="text-xs font-medium text-slate-500">{label}</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800">
+              <p className="text-xs font-medium text-muted-foreground">{label}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
                 {value}{" "}
-                <span className="text-xs font-normal text-slate-500">
+                <span className="text-xs font-normal text-muted-foreground">
                   {value !== "—" ? measure.unit : ""}
                 </span>
               </p>
@@ -334,7 +307,7 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
         <div className="px-4 py-4 sm:px-6">
           <TrendChart periods={periods} unit={measure.unit} />
           {measure.comparisonNote && (
-            <p className="mt-3 text-xs leading-5 text-slate-500">
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">
               {measure.comparisonNote}
             </p>
           )}
@@ -343,20 +316,20 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
 
       <section className={card}>
         <h2 className="text-lg font-semibold">Compare two periods</h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-muted-foreground">
           Compare this measure within approved version {measure.version}. Values
           keep their original units and reporting durations.
         </p>
         {periods.length < 2 ? (
-          <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
+          <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
             At least two reporting periods are needed for a comparison.
           </p>
         ) : (
           <>
             <div data-print-hidden className="mt-4 grid gap-4 md:grid-cols-2">
-              <label className="text-sm font-medium text-slate-700">
+              <label className="text-sm font-medium text-foreground">
                 Period A
-                <select
+                <NativeSelect
                   className={control}
                   value={aId}
                   onChange={(event) => setAId(event.target.value)}
@@ -371,11 +344,11 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                       {calendarPeriodLabel(period)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
-              <label className="text-sm font-medium text-slate-700">
+              <label className="text-sm font-medium text-foreground">
                 Period B
-                <select
+                <NativeSelect
                   className={control}
                   value={bId}
                   onChange={(event) => setBId(event.target.value)}
@@ -390,11 +363,11 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                       {calendarPeriodLabel(period)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
             <div
-              className="mt-4 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3"
+              className="mt-4 grid gap-3 rounded-lg border border-border bg-muted p-4 sm:grid-cols-3"
               aria-live="polite"
             >
               {[
@@ -402,39 +375,39 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                 { label: "Period B", period: periodB, actual: actualB },
               ].map(({ label, period, actual }) => (
                 <div key={label}>
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-xs font-medium text-muted-foreground">
                     {label} ·{" "}
                     {period ? calendarPeriodLabel(period) : "Not selected"}
                   </p>
                   <p className="mt-2 text-lg font-semibold tabular-nums">
                     {intelligenceNumber(actual)}{" "}
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="text-xs font-normal text-muted-foreground">
                       {actual !== null ? measure.unit : ""}
                     </span>
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Target:{" "}
                     {period ? targetLabel(period.target, period.upper) : "—"}
                   </p>
                   {period?.correctionPending && (
-                    <p className="mt-1 text-xs text-amber-800">
+                    <p className="mt-1 text-xs text-warning">
                       Correction pending · verified value retained
                     </p>
                   )}
                 </div>
               ))}
               <div>
-                <p className="text-xs font-medium text-slate-500">
+                <p className="text-xs font-medium text-muted-foreground">
                   Difference (B − A)
                 </p>
                 <p className="mt-2 text-lg font-semibold tabular-nums">
                   {difference !== null && difference > 0 ? "+" : ""}
                   {intelligenceNumber(difference)}{" "}
-                  <span className="text-xs font-normal text-slate-500">
+                  <span className="text-xs font-normal text-muted-foreground">
                     {difference !== null ? measure.unit : ""}
                   </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {difference === null
                     ? "Select two distinct periods with verified results."
                     : "Change in the recorded value; assess against each period’s target."}
@@ -449,17 +422,17 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
         <div className="px-4 py-4 sm:px-6">
           <h2 className="text-lg font-semibold">
             Reporting periods{" "}
-            <span className="font-normal text-slate-500">
+            <span className="font-normal text-muted-foreground">
               ({periods.length})
             </span>
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             Each row retains its applicable target and verification status.
             Missing entries stay blank.
           </p>
         </div>
         {!periods.length ? (
-          <p className="border-t border-slate-100 px-4 py-6 text-sm text-slate-500 sm:px-6">
+          <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground sm:px-6">
             No reporting periods match the selected dates.
           </p>
         ) : (
@@ -470,8 +443,8 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
             className="overflow-x-auto"
             data-report-scroll
           >
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="border-y border-slate-200 bg-slate-50 text-xs text-slate-600">
+            <Table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="border-y border-border bg-muted text-xs text-muted-foreground">
                 <tr>
                   {[
                     "Reporting period",
@@ -492,14 +465,14 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {periods.map((period) => (
-                  <tr key={period.id} className="hover:bg-slate-50/60">
+                  <tr key={period.id} className="hover:bg-muted/60">
                     <td className="min-w-48 px-4 py-3 align-top">
-                      <p className="font-medium text-slate-800">
+                      <p className="font-medium text-foreground">
                         {calendarPeriodLabel(period)}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         Due {calendarDateLabel(period.dueDate)}
                       </p>
                       {period.partial && (
@@ -526,12 +499,12 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                       )}
                     </td>
                     {hasProvisional && (
-                      <td className="px-4 py-3 align-top tabular-nums text-slate-500">
+                      <td className="px-4 py-3 align-top tabular-nums text-muted-foreground">
                         {intelligenceNumber(period.provisionalActual)}
                       </td>
                     )}
                     {hasSources && (
-                      <td className="min-w-44 px-4 py-3 align-top text-xs leading-5 text-slate-500">
+                      <td className="min-w-44 px-4 py-3 align-top text-xs leading-5 text-muted-foreground">
                         <p>
                           {measure.definition?.inputA || "Input A"}:{" "}
                           {intelligenceNumber(period.inputA)}
@@ -560,12 +533,12 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                         {statusLabels[period.status]}
                       </Badge>
                       {period.correctionPending && (
-                        <p className="mt-1 text-xs text-amber-800">
+                        <p className="mt-1 text-xs text-warning">
                           Correction pending · verified value retained
                         </p>
                       )}
                       {period.verifiedAt && (
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           Verified {intelligenceTime(period.verifiedAt)}
                         </p>
                       )}
@@ -573,7 +546,7 @@ function MeasureAnalysis({ measure }: { measure: IntelligenceMeasure }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </section>
@@ -619,7 +592,7 @@ function TrendChart({
   if (!periods.length || !values.length)
     return (
       <div ref={container}>
-        <p className="rounded-lg bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+        <p className="rounded-lg bg-muted px-4 py-10 text-center text-sm text-muted-foreground">
           No target or verified result is available to plot yet.
         </p>
       </div>
@@ -668,13 +641,13 @@ function TrendChart({
   ).length;
   return (
     <div ref={container}>
-      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
+      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-2">
-          <span className="h-0.5 w-5 bg-indigo-600" />
+          <span className="h-0.5 w-5 bg-primary" />
           Verified actual
         </span>
         <span className="inline-flex items-center gap-2">
-          <span className="w-5 border-t-2 border-dashed border-slate-400" />
+          <span className="w-5 border-t-2 border-dashed border-muted-foreground/40" />
           Target
           {periods.some((period) => period.upper !== null)
             ? " / upper limit"
@@ -807,7 +780,7 @@ function TrendChart({
           </text>
         ))}
       </svg>
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-muted-foreground">
         {actualCount === 0
           ? "Targets are shown; no verified results are available yet."
           : "Only verified actuals are plotted. Gaps indicate periods without a verified result."}

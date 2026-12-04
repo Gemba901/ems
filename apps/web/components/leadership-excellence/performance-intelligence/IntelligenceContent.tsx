@@ -1,5 +1,7 @@
 "use client";
 
+import { Button as UiButton } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type {
@@ -21,7 +23,7 @@ const numberFormat = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 4,
 });
 const cell = "px-4 py-3 align-top";
-const head = "px-4 py-3 text-left text-xs font-semibold text-slate-600";
+const head = "px-4 py-3 text-left text-xs font-semibold text-muted-foreground";
 const directions: Record<string, string> = {
   HIGHER: "Higher is better",
   LOWER: "Lower is better",
@@ -73,10 +75,10 @@ export function Badge({
   tone?: "neutral" | "good" | "warning" | "bad";
 }) {
   const colours = {
-    neutral: "bg-slate-100 text-slate-600",
-    good: "bg-emerald-50 text-emerald-800",
-    warning: "bg-amber-50 text-amber-900",
-    bad: "bg-rose-50 text-rose-800",
+    neutral: "bg-muted text-muted-foreground",
+    good: "bg-success-subtle text-success",
+    warning: "bg-warning-subtle text-warning",
+    bad: "bg-destructive/10 text-destructive",
   };
   return (
     <span
@@ -122,10 +124,10 @@ function Coverage({ measure }: { measure: IntelligenceMeasure }) {
   const coverage = measure.coverage;
   return (
     <div className="space-y-1.5">
-      <p className="font-medium text-slate-700">
+      <p className="font-medium text-foreground">
         {coverage.verified} / {coverage.scheduled} verified
       </p>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted-foreground">
         {coverage.due} due · {coverage.notDue} not due
       </p>
       <div className="flex flex-wrap gap-1">
@@ -152,9 +154,9 @@ function Coverage({ measure }: { measure: IntelligenceMeasure }) {
 }
 
 function Trend({ measure }: { measure: IntelligenceMeasure }) {
-  if (!measure.trend.length) return <span className="text-slate-400">—</span>;
+  if (!measure.trend.length) return <span className="text-muted-foreground">—</span>;
   if (measure.trend.length === 1)
-    return <span className="text-xs text-slate-500">1 verified point</span>;
+    return <span className="text-xs text-muted-foreground">1 verified point</span>;
   const first = measure.trend[0];
   const last = measure.trend[measure.trend.length - 1];
   return (
@@ -162,11 +164,11 @@ function Trend({ measure }: { measure: IntelligenceMeasure }) {
       className="text-xs"
       title={`${calendarDateLabel(first.end)} to ${calendarDateLabel(last.end)}`}
     >
-      <p className="whitespace-nowrap font-medium tabular-nums text-slate-700">
+      <p className="whitespace-nowrap font-medium tabular-nums text-foreground">
         {intelligenceNumber(first.actual)} → {intelligenceNumber(last.actual)}
       </p>
-      <p className="mt-1 text-slate-500">First → latest verified</p>
-      <p className="mt-1 text-slate-500">{measure.trend.length} periods</p>
+      <p className="mt-1 text-muted-foreground">First → latest verified</p>
+      <p className="mt-1 text-muted-foreground">{measure.trend.length} periods</p>
     </div>
   );
 }
@@ -185,16 +187,16 @@ export function MeasureTable({
   return (
     <section className={`${card} !p-0 overflow-hidden`}>
       <div className="px-4 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-slate-900">
+        <h2 className="text-lg font-semibold text-foreground">
           {title}{" "}
-          <span className="font-normal text-slate-500">
+          <span className="font-normal text-muted-foreground">
             ({measures.length})
           </span>
         </h2>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
       {!measures.length ? (
-        <p className="border-t border-slate-100 px-4 py-8 text-sm text-slate-500 sm:px-6">
+        <p className="border-t border-border px-4 py-8 text-sm text-muted-foreground sm:px-6">
           No approved measures match these filters.
         </p>
       ) : (
@@ -204,8 +206,8 @@ export function MeasureTable({
           aria-label={title}
           tabIndex={0}
         >
-          <table className="w-full min-w-[850px] text-sm">
-            <thead className="border-y border-slate-200 bg-slate-50">
+          <Table className="w-full min-w-[850px] text-sm">
+            <thead className="border-y border-border bg-muted">
               <tr>
                 {[
                   "Measure",
@@ -221,22 +223,23 @@ export function MeasureTable({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-border">
               {measures.map((measure) => (
-                <tr key={measure.key} className="hover:bg-slate-50/60">
+                <tr key={measure.key} className="hover:bg-muted/60">
                   <td className={`${cell} min-w-64 max-w-96`}>
-                    <button
+                    <UiButton
                       type="button"
-                      className="text-left font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-indigo-500"
+                      variant="link"
+                      className="h-auto whitespace-normal p-0 text-left font-semibold"
                       onClick={() => onSelect(measure.key)}
                     >
                       {measure.name}
-                    </button>
-                    <p className="mt-1 text-xs text-slate-500">
+                    </UiButton>
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {measure.code} · {measure.unit || "No unit"} ·{" "}
                       {planningPeriodLabel(measure.cycle)}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {[measure.departmentName, measure.personName]
                         .filter(Boolean)
                         .join(" · ") || measure.scope}
@@ -282,7 +285,7 @@ export function MeasureTable({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
     </section>
@@ -315,11 +318,11 @@ export function IntelligenceMetrics({ data }: { data: IntelligenceView }) {
     >
       {metrics.map(([label, value, hint]) => (
         <div key={label} data-report-metric className={`${card} !p-4`}>
-          <p className="text-sm font-medium text-slate-600">{label}</p>
-          <strong className="mt-2 block text-3xl font-semibold tabular-nums text-slate-900">
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          <strong className="mt-2 block text-3xl font-semibold tabular-nums text-foreground">
             {value}
           </strong>
-          <p className="mt-2 text-xs leading-5 text-slate-500">{hint}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{hint}</p>
         </div>
       ))}
     </div>
@@ -334,11 +337,11 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
           <div>
             <h2 className="text-lg font-semibold">
               Delivery actions{" "}
-              <span className="font-normal text-slate-500">
+              <span className="font-normal text-muted-foreground">
                 ({data.summary.actions})
               </span>
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-muted-foreground">
               Action progress is tracked separately from measured KPI results.
             </p>
           </div>
@@ -347,7 +350,7 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
           </Badge>
         </div>
         {!data.actions.length ? (
-          <p className="border-t border-slate-100 px-4 py-6 text-sm text-slate-500 sm:px-6">
+          <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground sm:px-6">
             No actions match these filters.
           </p>
         ) : (
@@ -357,8 +360,8 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
             aria-label="Delivery actions"
             tabIndex={0}
           >
-            <table className="w-full min-w-[740px] text-sm">
-              <thead className="border-y border-slate-200 bg-slate-50">
+            <Table className="w-full min-w-[740px] text-sm">
+              <thead className="border-y border-border bg-muted">
                 <tr>
                   {[
                     "Action",
@@ -374,18 +377,18 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {data.actions.map((action) => (
                   <tr key={action.key}>
                     <td className={`${cell} max-w-96`}>
                       <Link
                         href={action.sourceHref}
                         prefetch={false}
-                        className="font-medium text-indigo-700 hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         {action.title}
                       </Link>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {action.goalTitle}
                       </p>
                     </td>
@@ -412,7 +415,7 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </section>
@@ -420,7 +423,7 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-6">
           <div>
             <h2 className="text-lg font-semibold">Support requests</h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-muted-foreground">
               {data.summary.openSupport} open ·{" "}
               {data.summary.unacknowledgedSupport} awaiting acknowledgement
             </p>
@@ -428,7 +431,7 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
           <Badge>{data.support.length} requests</Badge>
         </div>
         {!data.support.length ? (
-          <p className="border-t border-slate-100 px-4 py-6 text-sm text-slate-500 sm:px-6">
+          <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground sm:px-6">
             No support requests match these filters.
           </p>
         ) : (
@@ -438,8 +441,8 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
             aria-label="Support requests"
             tabIndex={0}
           >
-            <table className="w-full min-w-[650px] text-sm">
-              <thead className="border-y border-slate-200 bg-slate-50">
+            <Table className="w-full min-w-[650px] text-sm">
+              <thead className="border-y border-border bg-muted">
                 <tr>
                   {[
                     "Request",
@@ -454,18 +457,18 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {data.support.map((request) => (
                   <tr key={request.id}>
                     <td className={`${cell} max-w-96`}>
                       <Link
                         href={request.sourceHref}
                         prefetch={false}
-                        className="font-medium text-indigo-700 hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         {request.title}
                       </Link>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {request.goalTitle}
                       </p>
                     </td>
@@ -491,7 +494,7 @@ export function DeliveryTables({ data }: { data: IntelligenceView }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </section>
@@ -521,7 +524,7 @@ export function MeasureDetail({
       wide
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-muted-foreground">
             {measure.source === "AREA_04_KPI"
               ? "Area 04 · Performance execution"
               : "Area 03 · Performance planning"}
@@ -547,32 +550,32 @@ export function MeasureDetail({
     >
       <div className="space-y-5">
         <MeasureSourceLinks measure={measure} />
-        <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <section className="rounded-lg border border-border bg-muted p-4">
           <h3 className="font-semibold">Actual definition</h3>
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">
+          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-muted-foreground">
             {definition?.meaning ||
               measure.measurementDefinition ||
               "No measurement definition recorded."}
           </p>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-slate-500">Unit</dt>
+              <dt className="text-xs text-muted-foreground">Unit</dt>
               <dd className="mt-1">{measure.unit || "—"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Direction</dt>
+              <dt className="text-xs text-muted-foreground">Direction</dt>
               <dd className="mt-1">
                 {directions[measure.direction] || measure.direction || "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Calculation</dt>
+              <dt className="text-xs text-muted-foreground">Calculation</dt>
               <dd className="mt-1">
                 {formula || measure.measurementDefinition || "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Period aggregation</dt>
+              <dt className="text-xs text-muted-foreground">Period aggregation</dt>
               <dd className="mt-1">
                 {aggregations[measure.aggregation] ||
                   measure.aggregation ||
@@ -580,20 +583,20 @@ export function MeasureDetail({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Measurement source</dt>
+              <dt className="text-xs text-muted-foreground">Measurement source</dt>
               <dd className="mt-1 whitespace-pre-line">
                 {measure.measurementSource || definition?.dataSource || "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Linked goal</dt>
+              <dt className="text-xs text-muted-foreground">Linked goal</dt>
               <dd className="mt-1">
                 {measure.goalHref ? (
                   <Link
                     href={measure.goalHref}
                     prefetch={false}
                     onClick={() => setCycle(measure.cycle)}
-                    className="text-indigo-700 hover:underline"
+                    className="text-primary hover:underline"
                   >
                     {measure.goalTitle}
                   </Link>
@@ -604,9 +607,9 @@ export function MeasureDetail({
             </div>
           </dl>
         </section>
-        <div className="grid gap-4 rounded-lg border border-slate-200 p-4 sm:grid-cols-3">
+        <div className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-3">
           <div>
-            <p className="text-xs text-slate-500">Comparable target</p>
+            <p className="text-xs text-muted-foreground">Comparable target</p>
             <p className="mt-1 text-lg font-semibold">
               <Target
                 value={measure.comparableTarget}
@@ -615,13 +618,13 @@ export function MeasureDetail({
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Verified actual</p>
+            <p className="text-xs text-muted-foreground">Verified actual</p>
             <p className="mt-1 text-lg font-semibold">
               {intelligenceNumber(measure.officialActual)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Gap</p>
+            <p className="text-xs text-muted-foreground">Gap</p>
             <p className="my-1 text-lg font-semibold">
               {intelligenceNumber(measure.gap)}
             </p>
@@ -629,30 +632,30 @@ export function MeasureDetail({
           </div>
         </div>
         {measure.comparisonNote && (
-          <p className="rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+          <p className="rounded-lg bg-warning-subtle p-3 text-sm leading-6 text-warning">
             {measure.comparisonNote}
           </p>
         )}
         <Coverage measure={measure} />
         <section>
           <h3 className="font-semibold">Source periods</h3>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Verified actuals remain official while a correction awaits
             verification. Provisional values are shown separately.
           </p>
           {!measure.periods.length ? (
-            <p className="mt-4 text-sm text-slate-500">
+            <p className="mt-4 text-sm text-muted-foreground">
               No source periods are available for this filter.
             </p>
           ) : (
             <div
-              className="mt-3 overflow-x-auto rounded-lg border border-slate-200"
+              className="mt-3 overflow-x-auto rounded-lg border border-border"
               role="region"
               aria-label="Source periods"
               tabIndex={0}
             >
-              <table className="w-full min-w-[900px] text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50">
+              <Table className="w-full min-w-[900px] text-sm">
+                <thead className="border-b border-border bg-muted">
                   <tr>
                     {[
                       "Period / due",
@@ -669,14 +672,14 @@ export function MeasureDetail({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border">
                   {measure.periods.map((period) => (
                     <tr key={period.id}>
                       <td className={`${cell} min-w-48`}>
                         <p className="font-medium">
                           {calendarPeriodLabel(period)}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           Due {calendarDateLabel(period.dueDate)}
                           {period.submissionTime
                             ? ` · ${period.submissionTime}${period.submissionTimeZone ? ` ${period.submissionTimeZone}` : ""}`
@@ -744,7 +747,7 @@ export function MeasureDetail({
                           </div>
                         )}
                         {period.verifiedAt && (
-                          <p className="mt-2 text-xs text-slate-500">
+                          <p className="mt-2 text-xs text-muted-foreground">
                             Verified {intelligenceTime(period.verifiedAt)}
                           </p>
                         )}
@@ -752,7 +755,7 @@ export function MeasureDetail({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </section>

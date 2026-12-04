@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/store/auth.store";
 import { calendarDateLabel } from "@/services/leadership-excellence/calendar-display";
@@ -99,7 +100,7 @@ export function PlanningCalendarFields({
   const suggestions = result?.responsibilityDefaults;
   return (
     <section
-      className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4"
+      className="space-y-3 rounded-lg border border-border bg-muted/50 p-4"
       data-planning-calendar
     >
       <Field
@@ -110,7 +111,7 @@ export function PlanningCalendarFields({
             : "Choose the approved calendar and version for this plan. Existing approved versions keep their saved calendar."
         }
       >
-        <select
+        <NativeSelect
           className={control}
           value={currentKey}
           disabled={disabled || !onChange || !ready}
@@ -143,10 +144,10 @@ export function PlanningCalendarFields({
               {calendarDateLabel(item.endDate)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </Field>
       {calendar ? (
-        <div className="space-y-1 text-xs leading-5 text-slate-600">
+        <div className="space-y-1 text-xs leading-5 text-muted-foreground">
           <p>
             {calendar.source === "AREA_02"
               ? "Approved Performance Rules calendar"
@@ -198,34 +199,34 @@ export function PlanningCalendarFields({
           )}
         </div>
       ) : (
-        <p className="text-xs leading-5 text-slate-600">
+        <p className="text-xs leading-5 text-muted-foreground">
           Select a calendar explicitly before approval. Opening this form does
           not replace a saved reporting schedule.
         </p>
       )}
       {ready && !result && !error && (
-        <p className="text-xs text-slate-500" role="status">
+        <p className="text-xs text-muted-foreground" role="status">
           Loading calendars for this plan…
         </p>
       )}
       {error && (
-        <p className="text-xs text-amber-800" role="alert">
+        <p className="text-xs text-warning" role="alert">
           {error} The saved calendar remains selected.
         </p>
       )}
       {result?.calendarResolution?.message && (
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-muted-foreground">
           {result.calendarResolution.message}
         </p>
       )}
       {result && !options.length && (
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-muted-foreground">
           No approved calendars are available for this scope and period. Check
           the calendar’s assignment and dates in Performance Rules.
         </p>
       )}
       {datesIssue && (
-        <p className="text-xs text-amber-800" role="alert">
+        <p className="text-xs text-warning" role="alert">
           {datesIssue}
         </p>
       )}
@@ -233,8 +234,8 @@ export function PlanningCalendarFields({
         suggestions &&
         values &&
         onResponsibility && (
-          <div className="space-y-2 border-t border-slate-200 pt-3">
-            <p className="text-xs font-medium text-slate-700">
+          <div className="space-y-2 border-t border-border pt-3">
+            <p className="text-xs font-medium text-foreground">
               Calendar responsibility suggestions
             </p>
             {Object.entries(labels)
@@ -259,7 +260,7 @@ export function PlanningCalendarFields({
                       {label}: {person.name} · {person.position}
                     </span>
                     {values[field] === person.id ? (
-                      <span className="text-slate-500">Selected</span>
+                      <span className="text-muted-foreground">Selected</span>
                     ) : (
                       <Button
                         type="button"
@@ -275,7 +276,7 @@ export function PlanningCalendarFields({
                 );
               })}
             {!!suggestions.unresolved?.length && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Select the responsible people in the plan where a calendar role
                 has no confirmed person.
               </p>
@@ -289,33 +290,33 @@ export function PlanningCalendarFields({
 /** Deadline dates and local times come directly from the approved calendar. */
 export function PlanningPeriodDeadlines({ period }: { period: TargetPeriod }) {
   if (period.scheduled === false)
-    return <span className="block text-slate-500">Not scheduled</span>;
+    return <span className="block text-muted-foreground">Not scheduled</span>;
   return (
     <>
       {period.submissionDate && (
-        <span className="block text-slate-500">
+        <span className="block text-muted-foreground">
           Submit by {calendarDateLabel(period.submissionDate)}
           {period.submissionTime ? ` at ${period.submissionTime}` : ""}
           {period.submissionTimeZone ? ` (${period.submissionTimeZone})` : ""}
         </span>
       )}
       {period.verificationDate && (
-        <span className="block text-slate-500">
+        <span className="block text-muted-foreground">
           Verify by {calendarDateLabel(period.verificationDate)}
         </span>
       )}
       {period.reviewDate && (
-        <span className="block text-slate-500">
+        <span className="block text-muted-foreground">
           Review by {calendarDateLabel(period.reviewDate)}
         </span>
       )}
       {period.verificationPendingSubmission && (
-        <span className="block text-slate-500">
+        <span className="block text-muted-foreground">
           Verification deadline starts after submission.
         </span>
       )}
       {period.partial && (
-        <span className="block text-slate-500">Partial reporting period</span>
+        <span className="block text-muted-foreground">Partial reporting period</span>
       )}
     </>
   );

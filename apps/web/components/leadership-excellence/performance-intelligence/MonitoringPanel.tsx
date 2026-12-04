@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { IntelligenceView } from "@/services/leadership-excellence/performance-intelligence/types";
@@ -46,7 +48,7 @@ export function MonitoringPanel({
       <div className="space-y-3 px-4 py-4 sm:px-6">
         <div>
           <h2 className="text-lg font-semibold">Monitoring &amp; control</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             Area 05 checks for current approved KPI versions and active alerts
             for these KPIs and actions.
           </p>
@@ -70,17 +72,17 @@ export function MonitoringPanel({
         )}
       </div>
       {!monitoring ? (
-        <p className="border-t border-slate-100 px-4 py-5 text-sm text-slate-500 sm:px-6">
+        <p className="border-t border-border px-4 py-5 text-sm text-muted-foreground sm:px-6">
           Monitoring checks are not available in this report yet.
         </p>
       ) : (
-        <div className="grid border-t border-slate-100 xl:grid-cols-2">
-          <div className="min-w-0 border-b border-slate-100 xl:border-b-0 xl:border-r">
+        <div className="grid border-t border-border xl:grid-cols-2">
+          <div className="min-w-0 border-b border-border xl:border-b-0 xl:border-r">
             <h3 className="px-4 pb-2 pt-4 text-sm font-semibold sm:px-6">
               Verified KPI periods
             </h3>
             {!monitoring.checks.length ? (
-              <p className="px-4 pb-5 text-sm text-slate-500 sm:px-6">
+              <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-6">
                 No matching Area 05 checks are available for these KPI periods.
                 Verified results remain available above.
               </p>
@@ -92,8 +94,8 @@ export function MonitoringPanel({
                 aria-label="Area 05 KPI period checks"
                 tabIndex={0}
               >
-                <table className="w-full min-w-[500px] text-sm">
-                  <thead className="border-y border-slate-100 bg-slate-50 text-xs text-slate-500">
+                <Table className="w-full min-w-[500px] text-sm">
+                  <thead className="border-y border-border bg-muted text-xs text-muted-foreground">
                     <tr>
                       {[
                         "KPI / period",
@@ -111,24 +113,25 @@ export function MonitoringPanel({
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-border">
                     {monitoring.checks.map((check) => (
                       <tr key={`${check.measureKey}:${check.periodId}`}>
                         <td className="px-4 py-3 align-top">
-                          <button
+                          <Button
                             type="button"
                             onClick={() => onSelect(check.measureKey)}
-                            className="text-left font-medium text-indigo-700 hover:underline"
+                            variant="link"
+                    className="h-auto whitespace-normal p-0 text-left font-medium"
                           >
                             {check.name}
-                          </button>
-                          <p className="mt-1 text-xs text-slate-500">
+                          </Button>
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {check.periodLabel} · v{check.version}
                           </p>
                           <Link
                             href={check.sourceHref}
                             prefetch={false}
-                            className="mt-1 inline-flex items-center gap-1 text-xs text-indigo-700 hover:underline"
+                            className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
                           >
                             Open monitoring{" "}
                             <ArrowUpRight size={12} aria-hidden="true" />
@@ -137,16 +140,16 @@ export function MonitoringPanel({
                         <td className="px-4 py-3 align-top tabular-nums">
                           {intelligenceNumber(check.actual)}
                           {units.get(check.measureKey) && (
-                            <span className="ml-1 text-xs text-slate-500">
+                            <span className="ml-1 text-xs text-muted-foreground">
                               {units.get(check.measureKey)}
                             </span>
                           )}
                           {check.correctionPending && (
-                            <p className="mt-1 text-xs text-amber-800">
+                            <p className="mt-1 text-xs text-warning">
                               Correction pending; verified value retained
                             </p>
                           )}
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             Verified {intelligenceTime(check.verifiedAt)}
                           </p>
                         </td>
@@ -157,7 +160,7 @@ export function MonitoringPanel({
                             : ""}
                           {check.target !== null &&
                             units.get(check.measureKey) && (
-                              <span className="ml-1 text-xs text-slate-500">
+                              <span className="ml-1 text-xs text-muted-foreground">
                                 {units.get(check.measureKey)}
                               </span>
                             )}
@@ -170,7 +173,7 @@ export function MonitoringPanel({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
           </div>
@@ -179,13 +182,13 @@ export function MonitoringPanel({
               Active alerts
             </h3>
             {!monitoring.alerts.length ? (
-              <p className="px-4 pb-5 text-sm text-slate-500 sm:px-6">
+              <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-6">
                 No active alerts match these filters.
               </p>
             ) : (
               <ul
                 data-report-scroll
-                className="max-h-80 divide-y divide-slate-100 overflow-auto"
+                className="max-h-80 divide-y divide-border overflow-auto"
                 aria-label="Area 05 active alerts"
               >
                 {monitoring.alerts.map((alert) => (
@@ -203,16 +206,16 @@ export function MonitoringPanel({
                     <Link
                       href={alert.sourceHref}
                       prefetch={false}
-                      className="block font-medium text-indigo-700 hover:underline"
+                      className="block font-medium text-primary hover:underline"
                     >
                       {alert.title}
                     </Link>
                     {alert.detail && (
-                      <p className="text-sm leading-6 text-slate-600">
+                      <p className="text-sm leading-6 text-muted-foreground">
                         {alert.detail}
                       </p>
                     )}
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Opened {intelligenceTime(alert.openedAt)}
                     </p>
                   </li>

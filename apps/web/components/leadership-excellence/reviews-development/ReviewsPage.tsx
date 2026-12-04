@@ -1,5 +1,10 @@
 "use client";
 
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Table } from "@/components/ui/table";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -166,7 +171,7 @@ function ReviewTable({
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm">
+      <Table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>
             <th className="p-2">Review</th>
@@ -210,7 +215,7 @@ function ReviewTable({
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -225,31 +230,14 @@ function Modal({
   children: ReactNode;
 }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[90vh] w-[min(36rem,100%)] overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X />
-          </Button>
-        </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -315,7 +303,7 @@ function CreateDialog({
         >
           <label className="block space-y-1">
             <span className="font-medium">Approved plan</span>
-            <select
+            <NativeSelect
               className={field}
               value={planId}
               onChange={(e) => {
@@ -332,7 +320,7 @@ function CreateDialog({
                   {p.version}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {plan && (
             <p className="text-muted-foreground">
@@ -345,7 +333,7 @@ function CreateDialog({
           {plan && plan.periods.length > 0 && (
             <label className="block space-y-1">
               <span className="font-medium">Suggested period</span>
-              <select
+              <NativeSelect
                 className={field}
                 value={start && end ? `${start}|${end}` : ""}
                 onChange={(e) => {
@@ -361,13 +349,13 @@ function CreateDialog({
                     {p.closed ? "" : " (still open)"}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1">
               <span className="font-medium">From</span>
-              <input
+              <Input
                 type="date"
                 className={field}
                 value={start}
@@ -376,7 +364,7 @@ function CreateDialog({
             </label>
             <label className="space-y-1">
               <span className="font-medium">To</span>
-              <input
+              <Input
                 type="date"
                 className={field}
                 value={end}
@@ -385,7 +373,7 @@ function CreateDialog({
             </label>
             <label className="space-y-1">
               <span className="font-medium">Discussion date</span>
-              <input
+              <Input
                 type="date"
                 className={field}
                 value={meeting}
@@ -659,7 +647,7 @@ function Notice({
   children: ReactNode;
 }) {
   const cls = {
-    amber: "border-amber-300 bg-amber-50 text-amber-900",
+    amber: "border-warning/30 bg-warning-subtle text-warning",
     navy: "border-gemba-navy/30 bg-gemba-navy/5 text-foreground",
     green: "border-gemba-lime/40 bg-gemba-lime/10 text-foreground",
     red: "border-gemba-red/40 bg-gemba-red/10 text-foreground",
@@ -717,7 +705,7 @@ function Facts({
         <Empty>This plan has no KPIs.</Empty>
       ) : (
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full text-xs">
+          <Table className="w-full text-xs">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
                 <th className="p-2">KPI</th>
@@ -777,7 +765,7 @@ function Facts({
                 )),
               )}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
       {s.actions.length > 0 && (
@@ -815,7 +803,7 @@ function Text({
   return (
     <label className="block space-y-1">
       <span className="font-medium">{label}</span>
-      <textarea
+      <Textarea
         className={field}
         rows={3}
         maxLength={2500}
@@ -982,7 +970,7 @@ function DiscussionForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1">
           <span className="font-medium">Discussion date</span>
-          <input
+          <Input
             type="date"
             className={field}
             value={v.meetingDate}
@@ -992,7 +980,7 @@ function DiscussionForm({
         </label>
         <label className="space-y-1">
           <span className="font-medium">Next review (optional)</span>
-          <input
+          <Input
             type="date"
             className={field}
             value={v.nextReviewDate ?? ""}
@@ -1086,7 +1074,7 @@ export function LinkedActions({
       )}
       {canLink && options.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          <select
+          <NativeSelect
             className="h-9 min-w-64 rounded-md border border-input bg-background px-2 text-sm"
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
@@ -1097,7 +1085,7 @@ export function LinkedActions({
                 {a.title} · {person(a.ownerId)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <Button
             size="sm"
             variant="outline"

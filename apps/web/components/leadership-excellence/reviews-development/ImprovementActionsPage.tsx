@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/auth.store";
@@ -103,7 +105,7 @@ export function ImprovementActionsPage() {
       </HowTo>
       <label className="flex w-fit flex-col gap-1 text-sm">
         <span className="text-muted-foreground">Show</span>
-        <select
+        <NativeSelect
           className="h-9 rounded-md border border-input bg-background px-2 text-sm"
           value={filter}
           onChange={(e) => setFilter(e.target.value as Filter)}
@@ -113,7 +115,7 @@ export function ImprovementActionsPage() {
               {l}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {actions.isPending ? (
         <Loading label="Loading actions…" />
@@ -263,8 +265,9 @@ function AssessDialog({
         <legend className="font-medium">Outcome</legend>
         {Object.entries(EFFECT).map(([k, [l]]) => (
           <label key={k} className="flex items-center gap-2">
-            <input
+            <Input
               type="radio"
+              className="size-4 shrink-0 p-0 accent-primary"
               name="effect"
               checked={status === k}
               onChange={() => setStatus(k as EffectivenessStatus)}
@@ -275,7 +278,7 @@ function AssessDialog({
       </fieldset>
       <label className="block space-y-1 text-sm">
         <span className="font-medium">Evidence used</span>
-        <input
+        <Input
           className="w-full rounded-md border border-input bg-background p-2 text-sm"
           maxLength={1500}
           value={evidence}

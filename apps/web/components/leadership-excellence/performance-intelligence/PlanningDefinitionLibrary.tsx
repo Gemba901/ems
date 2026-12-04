@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,7 +67,7 @@ function DefinitionFacts({ definition }: { definition: KpiDefinition }) {
       : `(${definition.inputA || "A"} ÷ ${definition.inputB || "B"})${definition.formula === "PERCENT" ? " × 100" : ""}`;
   return (
     <div className="space-y-3">
-      <p className="text-sm leading-6 text-slate-600">
+      <p className="text-sm leading-6 text-muted-foreground">
         {definition.meaning || "Meaning not entered yet."}
       </p>
       <dl className="grid gap-4 text-sm sm:grid-cols-2">
@@ -83,7 +85,7 @@ function DefinitionFacts({ definition }: { definition: KpiDefinition }) {
           ],
         ].map(([label, value]) => (
           <div key={label}>
-            <dt className="text-slate-500">{label}</dt>
+            <dt className="text-muted-foreground">{label}</dt>
             <dd className="mt-1 break-words font-medium">
               {value || "Not entered"}
             </dd>
@@ -223,7 +225,7 @@ function LibraryWorkspace() {
     return (
       <div
         role="status"
-        className="flex min-h-60 items-center justify-center gap-3 text-slate-500"
+        className="flex min-h-60 items-center justify-center gap-3 text-muted-foreground"
       >
         <Loader2 size={20} className="animate-spin" /> Loading KRA &amp; KPI
         library…
@@ -236,7 +238,7 @@ function LibraryWorkspace() {
     return (
       <section className={card}>
         <h1 className="text-xl font-semibold">KRA &amp; KPI libraries</h1>
-        <p role="alert" className="my-4 text-red-700">
+        <p role="alert" className="my-4 text-destructive">
           {query.error?.message || "The library could not be loaded."}
         </p>
         <Button
@@ -279,13 +281,13 @@ function LibraryWorkspace() {
     setEditor({ mode, entry, data });
   };
   return (
-    <div className="space-y-5 text-slate-900">
+    <div className="space-y-5 text-foreground">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
             KRA &amp; KPI libraries
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-muted-foreground">
             Shared definitions for Performance Planning. Each plan sets its own
             targets, people and calendar.
           </p>
@@ -312,7 +314,7 @@ function LibraryWorkspace() {
       {query.isError && (
         <p
           role="alert"
-          className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          className="rounded-lg border border-warning/30 bg-warning-subtle p-4 text-sm text-warning"
         >
           Could not refresh. These definitions may be out of date; use Refresh
           to try again.
@@ -321,7 +323,7 @@ function LibraryWorkspace() {
       {message && (
         <p
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+          className="rounded-lg border border-success/30 bg-success-subtle p-3 text-sm text-success"
         >
           {message}
         </p>
@@ -329,7 +331,7 @@ function LibraryWorkspace() {
       <section className={`${card} space-y-4`}>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
           <Field label="Search definitions">
-            <input
+            <Input
               type="search"
               className={control}
               value={search}
@@ -338,7 +340,7 @@ function LibraryWorkspace() {
             />
           </Field>
           <Field label="Status">
-            <select
+            <NativeSelect
               className={control}
               value={status}
               onChange={(event) => setStatus(event.target.value)}
@@ -349,15 +351,15 @@ function LibraryWorkspace() {
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
         </div>
-        <p aria-live="polite" className="text-sm text-slate-500">
+        <p aria-live="polite" className="text-sm text-muted-foreground">
           {matchCount} of {data.entries.length} definitions · {groups.length}{" "}
           responsibility areas
         </p>
       </section>
-      <p className="rounded-xl border border-indigo-100 bg-indigo-50/50 px-4 py-3 text-sm text-slate-600">
+      <p className="rounded-xl border border-primary/20 bg-accent/50 px-4 py-3 text-sm text-muted-foreground">
         Reference examples are suggestions. Submit an organisation definition
         for review before it becomes an approved reusable definition. Approved
         plans retain the version used at approval.
@@ -365,27 +367,27 @@ function LibraryWorkspace() {
       {groups.map((group) => (
         <section
           key={group.id}
-          className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+          className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
         >
-          <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-4 sm:px-6">
-            <BookOpen size={20} className="shrink-0 text-indigo-600" />
+          <div className="flex items-center gap-3 border-b border-border bg-muted/70 px-4 py-4 sm:px-6">
+            <BookOpen size={20} className="shrink-0 text-primary" />
             <div>
               <h2 className="font-semibold">{group.name}</h2>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {group.code ? `${group.code} · ` : ""}
                 {group.entries.length} KPIs
               </p>
             </div>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-border">
             {group.entries.map((entry) => (
               <details key={entry.definition.id} className="group">
-                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-4 focus-visible:outline-indigo-500 sm:px-6 [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-4 focus-visible:outline-ring sm:px-6 [&::-webkit-details-marker]:hidden">
                   <div className="min-w-0 flex-1 basis-48">
                     <h3 className="font-medium">
                       {entry.definition.name || "Untitled KPI draft"}
                     </h3>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {entry.definition.code}
                       {entry.definition.unit
                         ? ` · ${entry.definition.unit}`
@@ -399,18 +401,18 @@ function LibraryWorkspace() {
                     </p>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs ${entry.status === "APPROVED" ? "bg-emerald-50 text-emerald-700" : entry.status === "IN_REVIEW" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}
+                    className={`rounded-full px-2.5 py-1 text-xs ${entry.status === "APPROVED" ? "bg-success-subtle text-success" : entry.status === "IN_REVIEW" ? "bg-warning-subtle text-warning" : "bg-muted text-muted-foreground"}`}
                   >
                     {statusLabels[entry.status]}
                   </span>
                   <ChevronDown
                     size={16}
-                    className="shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+                    className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
                   />
                 </summary>
-                <div className="space-y-4 border-t border-slate-100 px-4 pb-5 pt-4 sm:px-6">
+                <div className="space-y-4 border-t border-border px-4 pb-5 pt-4 sm:px-6">
                   {entry.effectiveDate && (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Effective {calendarDateLabel(entry.effectiveDate)}
                       {entry.activeVersion
                         ? ` · Active approved version: ${entry.activeVersion}`
@@ -421,7 +423,7 @@ function LibraryWorkspace() {
                   )}
                   <DefinitionFacts definition={entry.definition} />
                   {entry.definition.adaptedFromId && (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Adapted from{" "}
                       {data.entries.find(
                         (item) =>
@@ -490,21 +492,21 @@ function LibraryWorkspace() {
                     )}
                   </div>
                   {(entry.versions.length > 0 || entry.history.length > 0) && (
-                    <details className="rounded-lg border border-slate-100 p-3">
-                      <summary className="cursor-pointer text-sm text-slate-600">
+                    <details className="rounded-lg border border-border p-3">
+                      <summary className="cursor-pointer text-sm text-muted-foreground">
                         Versions &amp; history
                       </summary>
                       <div className="mt-3 space-y-4">
                         {entry.versions.map((version) => (
                           <details
                             key={version.version}
-                            className="rounded-lg bg-slate-50 p-3"
+                            className="rounded-lg bg-muted p-3"
                           >
                             <summary className="cursor-pointer text-sm font-medium">
                               Version {version.version} · Effective{" "}
                               {calendarDateLabel(version.effectiveDate)}
                             </summary>
-                            <p className="my-3 text-xs text-slate-500">
+                            <p className="my-3 text-xs text-muted-foreground">
                               Approved by {version.approvedByName} ·{" "}
                               {version.approvedAt
                                 ? new Date(version.approvedAt).toLocaleString()
@@ -515,10 +517,10 @@ function LibraryWorkspace() {
                           </details>
                         ))}
                         {entry.history.length > 0 && (
-                          <ol className="space-y-2 text-xs text-slate-500">
+                          <ol className="space-y-2 text-xs text-muted-foreground">
                             {entry.history.map((event) => (
                               <li key={event.id}>
-                                <span className="font-medium text-slate-700">
+                                <span className="font-medium text-foreground">
                                   {event.action}
                                 </span>{" "}
                                 · {event.actorName} ·{" "}
@@ -544,7 +546,7 @@ function LibraryWorkspace() {
               ? "No matching definitions"
               : "No approved definitions yet"}
           </h2>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-muted-foreground">
             {data.entries.length
               ? "Try a different search or status."
               : data.canEdit
@@ -555,7 +557,7 @@ function LibraryWorkspace() {
       )}
       <Link
         href="/leadership-excellence/performance-planning/department-plans"
-        className="inline-flex items-center gap-2 rounded-lg px-1 py-2 text-sm font-medium text-indigo-700 hover:underline"
+        className="inline-flex items-center gap-2 rounded-lg px-1 py-2 text-sm font-medium text-primary hover:underline"
       >
         Open performance planning <ArrowRight size={16} />
       </Link>

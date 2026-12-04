@@ -28,16 +28,16 @@ export function PlanningApprovedSource({ cycle }: { cycle: string }) {
     <div className="space-y-5">
       <h3 className="text-lg font-semibold">{item.title}</h3>
       {"meaning" in item && item.meaning && <p className="whitespace-pre-wrap text-sm">{item.meaning}</p>}
-      <dl className="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2">
+      <dl className="grid gap-4 rounded-lg bg-muted p-4 text-sm sm:grid-cols-2">
         {[["Accountable owner", owner], ["Approved target", `${item.target ?? "Not set"} ${item.unit || ""}`],
           ["Start", item.startDate || "Not set"], ["Deadline", item.endDate || "Not set"],
           ["Approved", snapshot.approvedAt], ["Effective from", snapshot.effectiveDate]].map(([label, value]) =>
-          <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
+          <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
       </dl>
       <p className="text-sm"><strong>Measure:</strong> {item.measure || "Not recorded"}</p>
       {item.definition && <p className="whitespace-pre-wrap text-sm"><strong>Measurement definition:</strong> {item.definition}</p>}
-      <p className="text-sm text-slate-500">This is the approved source version used in the report. Later draft edits do not change this snapshot.</p>
-      <Link className="inline-block text-sm text-indigo-700 underline" href={`/leadership-excellence/performance-planning/results?${params}`}>Open source measurements and reviews</Link>
+      <p className="text-sm text-muted-foreground">This is the approved source version used in the report. Later draft edits do not change this snapshot.</p>
+      <Link className="inline-block text-sm text-primary underline" href={`/leadership-excellence/performance-planning/results?${params}`}>Open source measurements and reviews</Link>
     </div>
   </Modal>;
 }

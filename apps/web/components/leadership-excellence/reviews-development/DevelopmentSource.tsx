@@ -88,7 +88,7 @@ export function DevelopmentSource({
       <Link
         href={routes[kind]}
         prefetch={false}
-        className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 hover:underline"
+        className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
       >
         <ArrowLeft size={16} />
         Open{" "}

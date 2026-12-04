@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import type { ActionMilestone } from "@/services/leadership-excellence/performance-planning/types";
 import { Button, Field, control } from "./PlanningUi";
@@ -44,9 +45,9 @@ export function ActionMilestoneFields({
       current.map((row) => (row.key === key ? { ...row, ...updates } : row)),
     );
   return (
-    <fieldset className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
+    <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-4">
       <legend className="px-1 text-sm font-semibold">Action milestones</legend>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted-foreground">
         Set how much each step contributes. Its weight counts when a verifier
         accepts the evidence.
       </p>
@@ -56,7 +57,7 @@ export function ActionMilestoneFields({
           className="grid grid-cols-[minmax(0,1fr)_5rem] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_auto]"
         >
           <Field label={`Milestone ${index + 1}`}>
-            <input
+            <Input
               className={control}
               maxLength={350}
               placeholder="e.g. Complete pilot run"
@@ -67,7 +68,7 @@ export function ActionMilestoneFields({
             />
           </Field>
           <Field label="Weight (%)">
-            <input
+            <Input
               type="number"
               min={1}
               max={100}
@@ -118,7 +119,7 @@ export function ActionMilestoneFields({
         </Button>
         <span
           aria-live="polite"
-          className={`text-sm ${total === 100 ? "text-emerald-700" : "text-amber-700"}`}
+          className={`text-sm ${total === 100 ? "text-success" : "text-warning"}`}
         >
           Total {total}% / 100%
         </span>

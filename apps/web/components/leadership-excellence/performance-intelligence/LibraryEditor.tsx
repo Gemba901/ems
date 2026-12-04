@@ -1,5 +1,9 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { PlanningApiError } from "@/services/leadership-excellence/performance-planning.service";
 import {
@@ -123,9 +127,9 @@ function SavedDefinition({
     ["Revision reason", entry.revisionReason],
   ];
   return (
-    <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+    <section className="space-y-3 rounded-lg border border-border bg-muted p-4">
       <div>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted-foreground">
           Latest saved definition · {definition.code}
         </p>
         <h3 className="mt-1 font-semibold">
@@ -135,7 +139,7 @@ function SavedDefinition({
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="mt-1 whitespace-pre-wrap break-words">
               {value || "Not entered"}
             </dd>
@@ -157,7 +161,7 @@ function RecoveryNotice({
 }) {
   if (!recovery.needsRefresh && !recovery.refreshed) return null;
   return (
-    <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+    <div className="space-y-3 rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm text-warning">
       <p role="status">
         {recovery.needsRefresh
           ? "The library changed while this form was open. Refresh its saved data before continuing. Your entered values will be kept."
@@ -267,7 +271,7 @@ export function LibraryEditor({
     hint?: string,
   ) => (
     <Field label={label} hint={hint}>
-      <input
+      <Input
         className={control}
         value={form[key] || ""}
         onChange={(event) => change(key, event.target.value)}
@@ -347,13 +351,8 @@ export function LibraryEditor({
           className="min-w-0 space-y-5"
         >
           {recovery.review.requiresConfirmation && (
-            <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1 accent-indigo-600"
-                checked={reviewConfirmed}
-                onChange={(event) => setReviewConfirmed(event.target.checked)}
-              />
+            <label className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm">
+              <Checkbox className="mt-1" checked={reviewConfirmed} onCheckedChange={(checked) => setReviewConfirmed(checked)} />
               <span>
                 {adapt
                   ? "I have reviewed the updated source definition and want to save the entered values as a new draft."
@@ -363,7 +362,7 @@ export function LibraryEditor({
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Responsibility area (KRA)">
-              <select
+              <NativeSelect
                 className={control}
                 value={form.kraId}
                 onChange={(event) => change("kraId", event.target.value)}
@@ -380,19 +379,19 @@ export function LibraryEditor({
                     {kra.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             {!form.kraId ? (
               text("kraName", "New KRA name")
             ) : (
-              <div className="self-end pb-3 text-sm text-slate-500">
+              <div className="self-end pb-3 text-sm text-muted-foreground">
                 A KRA groups measures for one responsibility area.
               </div>
             )}
           </div>
           {text("name", "KPI name")}
           <Field label="What does this KPI measure?">
-            <textarea
+            <Textarea
               className={control}
               rows={3}
               value={form.meaning}
@@ -406,7 +405,7 @@ export function LibraryEditor({
               "For example %, hours, KES/unit or completed checks.",
             )}
             <Field label="Good performance means">
-              <select
+              <NativeSelect
                 className={control}
                 value={form.direction}
                 onChange={(event) => change("direction", event.target.value)}
@@ -416,10 +415,10 @@ export function LibraryEditor({
                 <option value="RANGE">Within a range</option>
                 <option value="ZERO">Zero</option>
                 <option value="MILESTONE">Milestone achieved</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Calculation">
-              <select
+              <NativeSelect
                 className={control}
                 value={form.formula}
                 onChange={(event) => {
@@ -435,10 +434,10 @@ export function LibraryEditor({
                 <option value="DIRECT">Direct reading</option>
                 <option value="RATIO">A ÷ B</option>
                 <option value="PERCENT">A ÷ B × 100</option>
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Combine reporting periods">
-              <select
+              <NativeSelect
                 className={control}
                 value={form.aggregation}
                 onChange={(event) => change("aggregation", event.target.value)}
@@ -454,7 +453,7 @@ export function LibraryEditor({
                     <option value="MILESTONE">Milestone completion</option>
                   </>
                 )}
-              </select>
+              </NativeSelect>
             </Field>
             {text(
               "inputA",
@@ -475,7 +474,7 @@ export function LibraryEditor({
               label="Suggested reporting frequency (optional)"
               hint="A suggestion only. Each plan uses its own approved calendar."
             >
-              <select
+              <NativeSelect
                 className={control}
                 value={form.suggestedFrequency || ""}
                 onChange={(event) =>
@@ -499,10 +498,10 @@ export function LibraryEditor({
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Approver">
-              <select
+              <NativeSelect
                 className={control}
                 value={form.approverId}
                 onChange={(event) => change("approverId", event.target.value)}
@@ -521,11 +520,11 @@ export function LibraryEditor({
                     {person.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           </div>
           {adapt && (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               Adapted from {entry?.definition.code}. The original definition
               stays unchanged.
             </p>
@@ -658,13 +657,8 @@ export function LibraryDecision({
           className="min-w-0 space-y-4"
         >
           {recovery.review.changed && action !== "APPROVE" && (
-            <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1 accent-indigo-600"
-                checked={reviewConfirmed}
-                onChange={(event) => setReviewConfirmed(event.target.checked)}
-              />
+            <label className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm">
+              <Checkbox className="mt-1" checked={reviewConfirmed} onCheckedChange={(checked) => setReviewConfirmed(checked)} />
               <span>
                 I have reviewed the latest saved definition before continuing
                 with this action.
@@ -674,7 +668,7 @@ export function LibraryDecision({
           {(action === "SUBMIT" || action === "REVISE") && (
             <>
               <Field label="Single approver">
-                <select
+                <NativeSelect
                   className={control}
                   value={approverId}
                   onChange={(event) => setApprover(event.target.value)}
@@ -693,7 +687,7 @@ export function LibraryDecision({
                       {person.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             </>
           )}
@@ -706,7 +700,7 @@ export function LibraryDecision({
                   : undefined
               }
             >
-              <input
+              <Input
                 className={control}
                 type="date"
                 min={firstAllowedDate}
@@ -726,7 +720,7 @@ export function LibraryDecision({
                   : "What needs to change?"
               }
             >
-              <textarea
+              <Textarea
                 className={control}
                 rows={3}
                 value={reason}
@@ -735,19 +729,14 @@ export function LibraryDecision({
             </Field>
           )}
           {action === "REVISE" && (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               The previous approved version stays active while the revision is
               prepared. Existing approved plans keep their saved definitions.
             </p>
           )}
           {action === "APPROVE" && (
             <label className="flex items-start gap-3 text-sm">
-              <input
-                className="mt-1 accent-indigo-600"
-                type="checkbox"
-                checked={confirmed}
-                onChange={(event) => setConfirmed(event.target.checked)}
-              />
+              <Checkbox className="mt-1" checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked)} />
               <span>
                 I have checked the definition, calculation, unit and source.
                 Approval locks this version, effective {effectiveDate}.

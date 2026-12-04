@@ -1,5 +1,8 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
@@ -180,7 +183,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 sm:col-span-2">
                 <span className="font-medium">Individual plan</span>
-                <select
+                <NativeSelect
                   className={field}
                   value={v.planDocumentId}
                   onChange={(e) =>
@@ -197,11 +200,11 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                       {person(p.subjectId)} · {p.title}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className="font-medium">Type</span>
-                <select
+                <NativeSelect
                   className={field}
                   value={v.kind}
                   onChange={(e) => set("kind")(e.target.value)}
@@ -211,11 +214,11 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                       {l}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="space-y-1">
                 <span className="font-medium">Date</span>
-                <input
+                <Input
                   type="date"
                   className={field}
                   max={ctx.data.today}
@@ -225,7 +228,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
               </label>
               <label className="space-y-1 sm:col-span-2">
                 <span className="font-medium">Relates to</span>
-                <select
+                <NativeSelect
                   className={field}
                   value={v.relatesTo}
                   onChange={(e) => set("relatesTo")(e.target.value)}
@@ -240,12 +243,12 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
             <label className="block space-y-1">
               <span className="font-medium">Topic</span>
-              <input
+              <Input
                 className={field}
                 maxLength={180}
                 value={v.topic}
@@ -256,7 +259,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
               <span className="font-medium">
                 {manager ? "Discussion notes" : "Your input"}
               </span>
-              <textarea
+              <Textarea
                 className={field}
                 rows={3}
                 maxLength={2500}
@@ -267,7 +270,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             {manager && (
               <label className="block space-y-1">
                 <span className="font-medium">Agreed support (optional)</span>
-                <textarea
+                <Textarea
                   className={field}
                   rows={2}
                   maxLength={2000}
@@ -335,7 +338,7 @@ function CoachingCard({ record: r }: { record: CoachingRecord }) {
               <>
                 <label className="block space-y-1">
                   <span className="font-medium">Notes</span>
-                  <textarea
+                  <Textarea
                     className={field}
                     rows={3}
                     value={v.notes}
@@ -346,7 +349,7 @@ function CoachingCard({ record: r }: { record: CoachingRecord }) {
                 </label>
                 <label className="block space-y-1">
                   <span className="font-medium">Agreed support</span>
-                  <textarea
+                  <Textarea
                     className={field}
                     rows={2}
                     value={v.support}
@@ -360,7 +363,7 @@ function CoachingCard({ record: r }: { record: CoachingRecord }) {
             {r.can.respond && (
               <label className="block space-y-1">
                 <span className="font-medium">Your response</span>
-                <textarea
+                <Textarea
                   className={field}
                   rows={3}
                   value={v.response}

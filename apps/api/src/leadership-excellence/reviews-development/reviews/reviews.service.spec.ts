@@ -126,6 +126,10 @@ describe('ReviewsService approval rules', () => {
     [{ reflectionSubmittedAt: null }, 'Obtain the employee reflection'],
     [{ nextReviewDate: day('2026-10-05') }, 'next review date must be after'],
     [{ reviewerId: 'emp-1' }, 'Self-review'],
+    [
+      { type: 'DEPARTMENT', subjectId: 'mgr-1', reviewerId: 'mgr-1' },
+      'Self-review',
+    ],
   ])('refuses %j', async (over, message) => {
     const { service, review } = setup();
     await expect(
@@ -380,6 +384,46 @@ describe('ReviewsService changes', () => {
         meetingDate: '2026-10-05',
       }),
     ).rejects.toThrow('cannot be their own performance reviewer');
+  });
+
+  it('never lets the subject approve their own review, of any type', async () => {
+    const { service, prisma, sources, review } = setup();
+    const r = review({
+      type: 'DEPARTMENT',
+      subjectId: 'mgr-1',
+      reviewerId: 'mgr-1',
+      periodEnd: day('2020-01-31'),
+      periodStart: day('2020-01-01'),
+      meetingDate: day('2020-02-01'),
+    });
+    prisma.lexReview.findFirst.mockResolvedValue(r);
+    sources.actor.mockResolvedValue(actor('mgr-1'));
+    const view = await service.get(user(), 'rev-1');
+    expect(view.can.approve).toBe(false);
+    await expect(service.approve(user(), 'rev-1')).rejects.toThrow(
+      'Self-review approval is not permitted',
+    );
+  });
+
+  it('refuses a department review when the lead has no manager to approve it', async () => {
+    const { service, sources } = setup();
+    const dept = plan({
+      documentId: 'doc-dept',
+      kind: 'DEPARTMENT',
+      scopeId: 'dept-1',
+      goals: [{ id: 'g', code: '', title: '', ownerId: 'hod-1', kind: 'GOAL' }],
+      assignments: [],
+    });
+    sources.plans.mockResolvedValue([dept]);
+    sources.actor.mockResolvedValue(actor('hod-1'));
+    await expect(
+      service.create(user(), {
+        planDocumentId: 'doc-dept',
+        periodStart: '2026-09-01',
+        periodEnd: '2026-09-30',
+        meetingDate: '2026-10-05',
+      }),
+    ).rejects.toThrow('no reporting manager');
   });
 
   it('refuses a duplicate review for the same plan and period', async () => {

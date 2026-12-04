@@ -56,12 +56,28 @@ describe('planOwners', () => {
         { id: 'b', code: '', title: '', ownerId: 'hod-1', kind: 'GOAL' },
       ],
     });
-    const ppl = people({ id: 'gone', active: false }, { id: 'hod-1' });
+    const ppl = people(
+      { id: 'gone', active: false },
+      { id: 'hod-1', managerId: 'ceo' },
+      { id: 'ceo' },
+    );
     expect(planOwners(p, ppl)).toMatchObject({
       type: 'DEPARTMENT',
       subjectId: 'hod-1',
-      reviewerId: 'hod-1',
+      reviewerId: 'ceo',
       departmentId: 'dept-1',
+    });
+  });
+
+  it('has no department reviewer when the lead has no manager (never the lead)', () => {
+    const p = plan({
+      kind: 'DEPARTMENT',
+      scopeId: 'dept-1',
+      goals: [{ id: 'b', code: '', title: '', ownerId: 'hod-1', kind: 'GOAL' }],
+    });
+    expect(planOwners(p, people({ id: 'hod-1' }))).toMatchObject({
+      subjectId: 'hod-1',
+      reviewerId: null,
     });
   });
 });

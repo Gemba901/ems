@@ -20,7 +20,8 @@ export function planOwners(plan: ReviewablePlan, people: People) {
     };
   }
   // Department plan: the first goal owner who is still active (else a KPI owner)
-  // reflects on and reviews the department's results.
+  // reflects on the department's results; their reporting manager reviews and
+  // approves, so nobody approves their own review.
   const subjectId =
     plan.goals.find((g) => people.get(g.ownerId)?.active)?.ownerId ??
     plan.assignments[0]?.ownerId ??
@@ -28,7 +29,7 @@ export function planOwners(plan: ReviewablePlan, people: People) {
   return {
     type: 'DEPARTMENT' as const,
     subjectId,
-    reviewerId: subjectId,
+    reviewerId: subjectId ? (people.get(subjectId)?.managerId ?? null) : null,
     departmentId: plan.departmentId ?? plan.scopeId,
   };
 }

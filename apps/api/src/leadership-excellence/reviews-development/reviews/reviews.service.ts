@@ -351,7 +351,7 @@ export class ReviewsService {
         submit: open && isSubject && r.status === 'DRAFT',
         review: open && isReviewer,
         returnForClarification: isReviewer && r.status === 'SUBMITTED',
-        approve: open && isReviewer,
+        approve: open && isReviewer && !isSubject,
         revise: isReviewer && r.status === 'APPROVED',
         acknowledge: isSubject && r.status === 'APPROVED' && !!approved && !ack,
         link: open && (isSubject || isReviewer),
@@ -425,13 +425,13 @@ export class ReviewsService {
     const plan = plans.find((p) => p.documentId === dto.planDocumentId);
     if (plan) {
       const o = planOwners(plan, people);
-      if (
-        plan.kind === 'INDIVIDUAL' &&
-        o.subjectId &&
-        o.subjectId === o.reviewerId
-      )
+      if (o.subjectId && o.subjectId === o.reviewerId)
         throw new BadRequestException(
           'An employee cannot be their own performance reviewer. Correct the EMS reporting relationship.',
+        );
+      if (o.type === 'DEPARTMENT' && o.subjectId && !o.reviewerId)
+        throw new BadRequestException(
+          'The department lead has no reporting manager to review and approve this review. Set one in EMS first.',
         );
     }
     const e = this.eligible(actor, people, plans).find(
@@ -661,7 +661,7 @@ export class ReviewsService {
     r: LexReview,
     asOf = today(),
   ): Promise<string | null> {
-    if (r.type === 'PERSONAL' && r.subjectId === r.reviewerId)
+    if (r.subjectId === r.reviewerId)
       return 'Self-review approval is not permitted.';
     if (ymd(r.periodEnd) > asOf)
       return 'The review period is still open. Save a draft now and finalise after it ends.';

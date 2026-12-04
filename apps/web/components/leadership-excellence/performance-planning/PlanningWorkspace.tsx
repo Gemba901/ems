@@ -719,13 +719,13 @@ function SwotBoard({
               </div>
               <div className="mt-4 space-y-3">
                 {findings.map((f) => (
-                  <UiButton variant="ghost"
+                  <UiButton variant="outline"
                     type="button"
                     key={f.id}
                     onClick={() =>
                       edit({ document, kind: "finding", initial: { ...f } })
                     }
-                    className="w-full rounded-lg border border-card/80 bg-card p-4 text-left shadow-sm transition hover:shadow-md h-auto whitespace-normal"
+                    className="w-full rounded-lg border-card/80 p-4 text-left shadow-sm hover:shadow-md h-auto whitespace-normal"
                   >
                     <div className="mb-2 flex flex-wrap justify-between gap-2 text-[11px] text-muted-foreground">
                       <span>

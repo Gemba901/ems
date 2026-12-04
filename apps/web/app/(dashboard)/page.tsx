@@ -67,7 +67,7 @@ const MODULE_REGISTRY: Record<string, ModuleConfig> = {
   },
   EMS: {
     key: "EMS",
-    label: "Employee Master Data",
+    label: "Employee Management System",
     tagline: "Record Completeness",
     description: "Track how complete your employee records are, identify gaps, and ensure all staff data is accurate and up to date.",
     icon: ClipboardList,

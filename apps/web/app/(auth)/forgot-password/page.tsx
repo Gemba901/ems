@@ -86,10 +86,10 @@ export default function ForgotPasswordPage() {
             </motion.div>
           )}
 
-          <Button variant="ghost"
+          <Button variant="default"
             type="submit"
             disabled={loading || !tempPassword.trim()}
-            className="w-full bg-info hover:bg-info text-info-foreground py-3 rounded-lg text-sm font-medium transition-all shadow-sm disabled:opacity-50 flex items-center justify-center group h-auto whitespace-normal"
+            className="w-full py-3 rounded-lg text-sm font-medium shadow-sm disabled:opacity-50 flex items-center justify-center group h-auto whitespace-normal"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
               <>Continue <ArrowRight className="h-4 w-4 ml-2 group-hover:translate-x-1 transition-transform" /></>

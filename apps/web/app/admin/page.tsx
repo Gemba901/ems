@@ -18,7 +18,7 @@ import {
 
 const STATUS_CONFIG = {
     ACTIVE:    { label: "Active",    dot: "bg-success", badge: "bg-success/10 text-success border-success/20" },
-    SUSPENDED: { label: "Suspended", dot: "bg-warning",   badge: "bg-warning/10 text-warning border-warning/20" },
+    SUSPENDED: { label: "Suspended", dot: "bg-warning-mark",   badge: "bg-warning/10 text-warning border-warning/20" },
     INACTIVE:  { label: "Inactive",  dot: "bg-muted-foreground",   badge: "bg-muted-foreground/10 text-muted-foreground border-border/20" },
 };
 

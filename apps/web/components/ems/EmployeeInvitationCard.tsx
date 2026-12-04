@@ -57,8 +57,8 @@ export default function EmployeeInvitationCard({ employeeId, employeeName, token
         {pending && <Button variant="ghost" type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending}
           className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50 h-auto whitespace-normal">
           {cancel.isPending && <Loader2 className="h-3 w-3 animate-spin" />} Cancel link</Button>}
-        <Button variant="ghost" type="button" onClick={() => setDialog(true)}
-          className="rounded-lg bg-info px-3 py-1.5 text-xs font-semibold text-info-foreground hover:bg-info h-auto whitespace-normal">{invitation ? "Resend" : "Send invitation"}</Button>
+        <Button variant="default" type="button" onClick={() => setDialog(true)}
+          className="rounded-lg px-3 py-1.5 text-xs font-semibold h-auto whitespace-normal">{invitation ? "Resend" : "Send invitation"}</Button>
       </div>}
     </div>
     {cancel.error && <p role="alert" className="mt-2 text-xs text-danger">{(cancel.error as Error).message}</p>}

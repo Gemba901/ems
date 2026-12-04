@@ -125,8 +125,8 @@ export default function ExcludeRemainingDialog({ batchId, accessToken, onClose, 
             className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50 h-auto whitespace-normal">
             Keep records
           </Button>
-          <Button variant="ghost" type="button" disabled={!canConfirm || stale} onClick={() => data && confirm.mutate(data.token)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-danger px-3 py-2 text-xs font-semibold text-danger-foreground hover:bg-danger disabled:opacity-40 h-auto whitespace-normal">
+          <Button variant="destructive-solid" type="button" disabled={!canConfirm || stale} onClick={() => data && confirm.mutate(data.token)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40 h-auto whitespace-normal">
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
             {data ? `Exclude ${plural(data.toExclude, "record")}` : "Exclude"}
           </Button>

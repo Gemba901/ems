@@ -234,7 +234,7 @@ const RootCauseSection = forwardRef<SgaSectionHandle, SgaSectionProps>(function 
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                     activeFishboneTab === cat.value
                       ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-muted"
+                      : "bg-muted text-muted-foreground hover:bg-muted/70"
                   }`}
                 >
                   {cat.label}

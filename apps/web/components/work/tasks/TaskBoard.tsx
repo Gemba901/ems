@@ -28,10 +28,10 @@ function TaskCard({
   const overdue = isOverdue(task, today);
   return (
     <Button
-      variant="ghost"
+      variant="outline"
       type="button"
       onClick={() => onOpen(task.id)}
-      className="block h-auto w-full whitespace-normal rounded-lg border border-border bg-card p-3 text-left shadow-sm transition-colors hover:border-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
+      className="block h-auto w-full whitespace-normal rounded-lg p-3 text-left shadow-sm hover:border-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
     >
       <span className="block text-sm font-medium text-foreground">
         {task.title}

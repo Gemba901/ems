@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 const panel =
   "rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6";
 const primaryLink =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success";
 
 type RegisterData = {
   session: DemoSession;
@@ -385,7 +385,7 @@ export function StrategicRegister({
                   <Link
                     href={`${routes.goal}?objectiveId=${encodeURIComponent(objective.id)}`}
                     aria-label={`Add Goal: ${current.title || "Untitled objective"}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-success px-3 py-2 font-semibold text-success-foreground hover:bg-success focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-success px-3 py-2 font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
                   >
                     <Plus size={14} aria-hidden="true" />
                     Add Goal

@@ -441,9 +441,9 @@ export default function CalendarPage() {
         <div className="flex gap-5">
           <div className="hidden w-64 shrink-0 flex-col gap-4 lg:flex">
             <div className="relative">
-              <Button variant="ghost"
+              <Button variant="default"
                 aria-expanded={showCreateMenu} onClick={() => setShowCreateMenu(s => !s)}
-                className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+                className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-sm "
               >
                 <Plus className="h-4 w-4" /> Create
               </Button>

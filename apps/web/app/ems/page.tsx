@@ -289,8 +289,8 @@ export default function EmsDashboardPage() {
                       const colorMap: Record<string, string> = {
                         ACTIVE: "bg-success", PROBATION: "bg-info",
                         RESIGNED: "bg-muted-foreground", TERMINATED: "bg-danger",
-                        RETIRED: "bg-primary", SUSPENDED: "bg-warning",
-                        ABSCONDED: "bg-warning", CONTRACT_ENDED: "bg-muted-foreground",
+                        RETIRED: "bg-primary", SUSPENDED: "bg-warning-mark",
+                        ABSCONDED: "bg-warning-mark", CONTRACT_ENDED: "bg-muted-foreground",
                       };
                       return {
                         pct,

@@ -59,10 +59,10 @@ function MarkdownImage({ src, alt, protectedImages }: { src: string; alt: string
   return (
     <>
       <Button
-        variant="ghost"
+        variant="outline"
         type="button"
         onClick={() => setOpen(true)}
-        className="group h-auto whitespace-normal relative mx-auto my-6 block w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition hover:border-primary hover:shadow-md"
+        className="group h-auto whitespace-normal relative mx-auto my-6 block w-full max-w-xl overflow-hidden rounded-2xl text-left shadow-sm hover:border-primary hover:shadow-md"
         aria-label={`Open screenshot full size: ${alt}`}
       >
         <span className="relative flex h-56 items-center justify-center overflow-hidden bg-muted p-3 sm:h-72 lg:h-80">

@@ -319,13 +319,13 @@ export default function ColumnMappingDialog({ fileName, sheets, initialMapping, 
                         )}
                     </div>
                     <div className="flex gap-2">
-                        <Button variant="ghost" onClick={onCancel} className="rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted">
+                        <Button variant="outline" onClick={onCancel} className="rounded-lg px-3.5 py-2 text-sm font-semibold text-muted-foreground">
                             Cancel
                         </Button>
                         <Button
                             onClick={() => onConfirm(mapping)}
                             disabled={problems.length > 0}
-                            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             Check import <ArrowRight className="h-4 w-4" />
                         </Button>

@@ -193,10 +193,10 @@ function TaskDetailContent() {
   return (
     <div className="mx-auto flex w-full max-w-[1200px] min-w-0 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <Button
-        variant="ghost"
+        variant="outline"
         type="button"
         onClick={() => router.back()}
-        className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground shadow-sm transition hover:bg-muted"
+        className="inline-flex w-fit items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-foreground shadow-sm "
       >
         <ArrowLeft className="h-4 w-4" />
         Back
@@ -346,7 +346,7 @@ function TaskDetailContent() {
                     href={task.completionAttachmentUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-2 rounded-full border border-info bg-info-subtle px-3 py-2 text-xs font-semibold text-info transition hover:bg-info-subtle"
+                    className="mt-3 inline-flex items-center gap-2 rounded-full border border-info bg-info-subtle px-3 py-2 text-xs font-semibold text-info transition hover:bg-info-subtle/70"
                   >
                     <Paperclip className="h-3.5 w-3.5" />
                     {task.completionAttachmentName || "View completion file"}
@@ -415,10 +415,10 @@ function TaskDetailContent() {
             <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
             {!isCommentOpen ? (
               <Button
-                variant="ghost"
+                variant="default"
                 type="button"
                 onClick={() => setIsCommentOpen(true)}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-info px-4 text-xs font-semibold text-primary-foreground transition hover:bg-info sm:w-auto sm:rounded-full"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold sm:w-auto sm:rounded-full"
               >
                 <MessageSquare className="h-4 w-4" />
                 Add Comment
@@ -445,7 +445,7 @@ function TaskDetailContent() {
                 <Button
                   type="submit"
                   disabled={savingComment || !comment.trim()}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-4 text-xs font-semibold text-primary-foreground transition hover:bg-info disabled:cursor-not-allowed disabled:opacity-60 sm:rounded-full"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-4 text-xs font-semibold text-primary-foreground transition hover:bg-info/90 disabled:cursor-not-allowed disabled:opacity-60 sm:rounded-full"
                 >
                   <Send className="h-3.5 w-3.5" />
                   {savingComment ? "Adding..." : "Add Comment"}

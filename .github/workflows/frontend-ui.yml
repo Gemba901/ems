@@ -24,6 +24,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web test:ui-drift
+      - name: Type check web
+        run: pnpm --filter web exec tsc --noEmit
+      - name: Kit tests
+        run: pnpm --filter web test:ui-kit
       - name: Check UI drift
         run: |
           git cat-file -e "$BASE_SHA^{commit}"

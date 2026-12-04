@@ -40,7 +40,7 @@ const inputClass =
 const secondaryButton =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
 
 type FormOptions = {
   pillars: Pillar[];

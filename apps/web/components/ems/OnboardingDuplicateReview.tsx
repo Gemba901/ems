@@ -77,8 +77,8 @@ export default function OnboardingDuplicateReview({ review, batchId, recordId, r
         <Checkbox checked={checked} disabled={dirty || disabled || pending} onCheckedChange={(checked) => setChecked(checked)} className="mt-1 shrink-0" />
         <span>I checked every match. This record is a different person.</span>
       </label>
-      <Button variant="ghost" type="button" disabled={!checked || dirty || disabled || pending} onClick={confirm}
-        className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary disabled:opacity-50 h-auto whitespace-normal">{pending ? 'Confirming…' : 'Confirm different person'}</Button>
+      <Button variant="default" type="button" disabled={!checked || dirty || disabled || pending} onClick={confirm}
+        className="rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">{pending ? 'Confirming…' : 'Confirm different person'}</Button>
     </>}
     </details>
     {review.reviewed && !hard && <Button variant="ghost" type="button" onClick={undo} disabled={dirty || disabled || pending}

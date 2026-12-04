@@ -272,7 +272,7 @@ export function LeaderboardRow({
           )}
           {entry.implemented > 0 && (
             <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-warning-subtle text-warning shrink-0">
-              <Star className="h-2.5 w-2.5 fill-warning stroke-warning" />
+              <Star className="h-2.5 w-2.5 fill-warning-mark stroke-warning-mark" />
               {entry.implemented}
             </span>
           )}
@@ -285,7 +285,7 @@ export function LeaderboardRow({
         <div className="h-1.5 bg-muted rounded-full overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-700 ${
-              isYou ? "bg-primary" : isTop3 ? "bg-warning" : "bg-muted-foreground"
+              isYou ? "bg-primary" : isTop3 ? "bg-warning-mark" : "bg-muted-foreground"
             }`}
             style={{ width: `${barPct}%` }}
           />
@@ -336,7 +336,7 @@ export function TopContributors({
         <div className="flex items-center gap-3 sm:ml-auto flex-wrap">
           {POINTS_LEGEND.map(({ label, pts, star }) => (
             <span key={label} className="flex items-center gap-1 text-[11px] text-muted-foreground whitespace-nowrap">
-              {star && <Star className="h-2.5 w-2.5 fill-warning stroke-warning" />}
+              {star && <Star className="h-2.5 w-2.5 fill-warning-mark stroke-warning-mark" />}
               {label} = {pts} {pts === 1 ? "pt" : "pts"}
             </span>
           ))}

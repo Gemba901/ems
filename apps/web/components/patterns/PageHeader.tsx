@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 export interface PageHeaderProps {
@@ -20,11 +21,12 @@ export function PageHeader({
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap gap-control text-caption text-muted-foreground">
             {breadcrumbs.map((item, i) => (
-              <li key={i}>
+              <li key={i} className="flex items-center gap-control">
+                {i > 0 && <span aria-hidden="true">/</span>}
                 {item.href && i !== breadcrumbs.length - 1 ? (
-                  <a className="underline underline-offset-4" href={item.href}>
+                  <Link className="underline underline-offset-4" href={item.href}>
                     {item.label}
-                  </a>
+                  </Link>
                 ) : (
                   <span
                     aria-current={

@@ -105,13 +105,13 @@ function IssueItem({ issue, action, onBranch }: { issue: DepartmentIssue; action
   const shown = all || hidden <= 0 ? branches : branches.slice(0, SHOWN_BRANCHES);
   return <li className="text-sm">
     <div className="flex items-start gap-2">
-      <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${issue.kind === "EMPTY" ? "bg-muted-foreground" : "bg-warning"}`} />
+      <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${issue.kind === "EMPTY" ? "bg-muted-foreground" : "bg-warning-mark"}`} />
       {issue.lead && branches.length ? <span className="text-foreground">{issue.lead}{issue.kind === "NO_HOD" ? ":" : ""}{" "}
         {shown.map((b, i) => <span key={b.key}>{i > 0 && ", "}
           {onBranch ? <Button variant="ghost" type="button" onClick={() => onBranch(issue, b.key)} title={`Choose HOD for ${b.label}`}
             className="font-medium text-primary hover:underline h-auto whitespace-normal">{b.label}</Button> : b.label}</span>)}
-        {hidden > 0 && <> <Button variant="ghost" type="button" aria-expanded={all} onClick={() => setAll(v => !v)}
-          className="rounded-full bg-muted px-1.5 text-xs font-semibold text-foreground hover:bg-muted h-auto whitespace-normal">{all ? "show fewer" : `+${hidden}`}</Button></>}
+        {hidden > 0 && <> <Button variant="outline" type="button" aria-expanded={all} onClick={() => setAll(v => !v)}
+          className="rounded-full px-1.5 text-xs font-semibold text-foreground h-auto whitespace-normal">{all ? "show fewer" : `+${hidden}`}</Button></>}
       </span> : <span className="text-foreground">{issue.text}</span>}
       <Button variant="ghost" type="button" aria-expanded={open} aria-controls={id} aria-label={`What does “${issue.text}” mean?`} onClick={() => setOpen(v => !v)}
         className="shrink-0 rounded text-muted-foreground hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring h-auto whitespace-normal"><Info className="h-4 w-4" /></Button>

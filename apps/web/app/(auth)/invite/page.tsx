@@ -68,7 +68,7 @@ function InviteForm() {
             <p className="text-sm text-muted-foreground leading-relaxed mb-8">{done.alreadyHadPassword
               ? "Your account already had a password, so it wasn't changed. Sign in with it, or use Forgot password."
               : "You can now sign in with your phone number, email or employee code and this password."}</p>
-            <Button variant="ghost" onClick={() => router.push("/login")} className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium h-auto whitespace-normal">Continue to sign in</Button>
+            <Button variant="default" onClick={() => router.push("/login")} className="w-full py-3.5 rounded-lg text-sm font-medium h-auto whitespace-normal">Continue to sign in</Button>
           </div>
         ) : lookupError ? (
           <p role="alert" className="flex items-center gap-2 text-sm text-danger"><AlertCircle className="h-4 w-4" /> {lookupError}</p>
@@ -115,8 +115,8 @@ function InviteForm() {
               <p className="text-xs text-muted-foreground">Use 12+ characters with at least three of: capitals, small letters, numbers, symbols.</p>
               {confirmPassword && password !== confirmPassword && <p className="text-xs text-warning">The passwords don't match yet.</p>}
               {error && <p role="alert" className="flex items-center text-danger text-xs font-medium"><AlertCircle className="h-3.5 w-3.5 mr-1.5" />{error}</p>}
-              <Button variant="ghost" type="submit" disabled={!canSubmit || loading}
-                className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium disabled:opacity-50 flex items-center justify-center h-auto whitespace-normal">
+              <Button variant="default" type="submit" disabled={!canSubmit || loading}
+                className="w-full py-3.5 rounded-lg text-sm font-medium disabled:opacity-50 flex items-center justify-center h-auto whitespace-normal">
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Create password <ArrowRight className="h-4 w-4 ml-2" /></>}
               </Button>
             </form>

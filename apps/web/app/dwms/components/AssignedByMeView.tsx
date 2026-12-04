@@ -379,7 +379,7 @@ export default function AssignedByMeView({ rightContent }: { rightContent: React
           {
             key: "not_acknowledged",
             label: "Not Acknowledged",
-            dotColor: "bg-warning",
+            dotColor: "bg-warning-mark",
             count: notAcknowledgedTasks.length,
           },
           {
@@ -421,9 +421,9 @@ export default function AssignedByMeView({ rightContent }: { rightContent: React
         </div>
 
         <Button
-          variant="ghost"
+          variant="default"
           onClick={() => router.push("/dwms/actions/new?mode=TASK")}
-          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-transparent bg-primary hover:bg-primary/90 text-xs font-bold text-primary-foreground px-4 transition cursor-pointer select-none shadow-sm w-full shrink-0 sm:w-auto self-start lg:self-auto"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border text-xs font-bold px-4 cursor-pointer select-none shadow-sm w-full shrink-0 sm:w-auto self-start lg:self-auto"
         >
           <PlusCircle className="h-4 w-4" />
           <span>Assign a Task</span>

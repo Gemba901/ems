@@ -89,10 +89,10 @@ export const InfoGrid = ({ employee, canEdit, onSave }: InfoGridProps) => {
             >
               Cancel
             </Button>
-            <Button variant="ghost"
+            <Button variant="default"
               onClick={handleSave}
               disabled={saving}
-              className="px-4 py-2 text-sm bg-info text-info-foreground rounded-lg hover:bg-info disabled:opacity-50 h-auto whitespace-normal"
+              className="px-4 py-2 text-sm rounded-lg disabled:opacity-50 h-auto whitespace-normal"
             >
               {saving ? "Saving..." : "Save Changes"}
             </Button>

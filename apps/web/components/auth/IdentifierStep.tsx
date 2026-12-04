@@ -180,10 +180,10 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
 
             {mode === "phone" && (
               <div className="relative shrink-0">
-                <Button variant="ghost"
+                <Button variant="secondary"
                   type="button"
                   onClick={() => setShowCodes(v => !v)}
-                  className="flex items-center gap-1 px-2.5 py-3 bg-muted rounded-l-lg border-r border-border text-sm font-medium text-foreground hover:bg-muted transition-colors h-full whitespace-nowrap"
+                  className="flex items-center gap-1 px-2.5 py-3 rounded-l-lg border-r border-border text-sm font-medium text-foreground h-full whitespace-nowrap"
                 >
                   <span className="text-base leading-none">{selected.flag}</span>
                   <span className="text-muted-foreground text-xs">+{selected.code}</span>
@@ -259,10 +259,10 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
           </motion.div>
         )}
 
-        <Button variant="ghost"
+        <Button variant="default"
           type="submit"
           disabled={loading || !identifier.trim()}
-          className="w-full bg-info hover:bg-info text-info-foreground py-3 rounded-lg text-sm font-medium transition-all shadow-sm disabled:opacity-70 flex items-center justify-center h-auto whitespace-normal"
+          className="w-full py-3 rounded-lg text-sm font-medium shadow-sm disabled:opacity-70 flex items-center justify-center h-auto whitespace-normal"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
         </Button>

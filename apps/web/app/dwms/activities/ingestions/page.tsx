@@ -116,18 +116,18 @@ function ActivityIngestionsContent() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button
-            variant="ghost"
+            variant="outline"
             type="button"
             disabled={loading}
             onClick={() => setRefreshKey((value) => value + 1)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-muted disabled:opacity-50 sm:rounded-full sm:px-4"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-foreground shadow-sm disabled:opacity-50 sm:rounded-full sm:px-4"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Link
             href="/dwms/actions/new?mode=ACTIVITY"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info sm:rounded-full sm:px-4"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info/90 sm:rounded-full sm:px-4"
           >
             <FileSpreadsheet className="h-4 w-4" />
             <span>Import sheet</span>

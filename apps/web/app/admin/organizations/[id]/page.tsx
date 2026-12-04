@@ -91,7 +91,7 @@ function Modal({ title, onClose, pending, children }: {
 
 const STATUS_CONFIG: Record<OrgStatus, { label: string; badge: string; dot: string }> = {
     ACTIVE:    { label: "Active",    dot: "bg-success", badge: "bg-success/10 text-success border border-success/20" },
-    SUSPENDED: { label: "Suspended", dot: "bg-warning",   badge: "bg-warning/10 text-warning border border-warning/20" },
+    SUSPENDED: { label: "Suspended", dot: "bg-warning-mark",   badge: "bg-warning/10 text-warning border border-warning/20" },
     INACTIVE:  { label: "Inactive",  dot: "bg-muted-foreground",   badge: "bg-muted text-muted-foreground border border-border" },
 };
 
@@ -591,8 +591,8 @@ export default function OrgDetailPage() {
                                                 disabled={updatingModules}
                                                 className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 ${
                                                     active
-                                                        ? "bg-danger-subtle text-danger hover:bg-danger-subtle border border-danger/20"
-                                                        : "bg-primary text-primary-foreground hover:bg-primary"
+                                                        ? "bg-danger-subtle text-danger hover:bg-danger-subtle/70 border border-danger/20"
+                                                        : "bg-primary text-primary-foreground hover:bg-primary/90"
                                                 }`}
                                             >
                                                 {active ? "Disable" : "Enable"}
@@ -696,7 +696,7 @@ export default function OrgDetailPage() {
                                                 <Button
                                                     onClick={handleImportCommit}
                                                     disabled={importing}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary disabled:opacity-50"
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
                                                 >
                                                     {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                                                     Confirm Sync
@@ -870,7 +870,7 @@ export default function OrgDetailPage() {
                         <Button
                             onClick={handleRoleSave}
                             disabled={savingRole}
-                            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary rounded-lg transition-colors disabled:opacity-50"
+                            className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
                         >
                             {savingRole ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                             Save Role

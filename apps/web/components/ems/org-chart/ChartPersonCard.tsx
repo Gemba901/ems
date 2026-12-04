@@ -146,9 +146,9 @@ export function ChartPersonCard({
         )}
       </Button>
       {kids > 0 && (
-        <Button variant="ghost"
+        <Button variant="outline"
           type="button"
-          className={`h-auto absolute -bottom-3.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-primary bg-card px-2 py-0.5 font-bold text-primary shadow-sm ${mode === "block" ? "text-2xl" : "text-xs"}`}
+          className={`h-auto absolute -bottom-3.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-primary px-2 py-0.5 font-bold text-primary shadow-sm ${mode === "block" ? "text-2xl" : "text-xs"}`}
           aria-expanded={expanded}
           aria-label={`${expanded ? "Collapse" : "Expand"} reports of ${person.name}`}
           onClick={onToggle}

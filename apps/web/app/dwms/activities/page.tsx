@@ -158,7 +158,7 @@ function ActivitiesContent() {
               triggerClassName="h-10 rounded-full border-border px-4 text-sm font-medium shadow-sm"
             />
           </div>
-          <a href="/dwms/actions/new?mode=ACTIVITY" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info md:whitespace-nowrap md:rounded-full">
+          <a href="/dwms/actions/new?mode=ACTIVITY" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-info px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info/90 md:whitespace-nowrap md:rounded-full">
             <PlusCircle className="h-4 w-4" />
             <span>Add Activity</span>
           </a>
@@ -196,10 +196,10 @@ function ActivitiesContent() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <Button
-                    variant="ghost"
+                    variant="default"
                     type="button"
                     onClick={() => router.push(`/dwms/activities/${activity.id}`)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-info px-3 text-sm font-semibold text-primary-foreground"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold "
                   >
                     View details
                   </Button>

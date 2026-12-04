@@ -168,17 +168,17 @@ function ActivityDetailContent() {
     <div className="mx-auto w-full max-w-[1600px] min-w-0 space-y-5 px-4 pb-10 pt-6 sm:space-y-6 sm:px-6 sm:pt-8 lg:px-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button
-          variant="ghost"
+          variant="outline"
           type="button"
           onClick={() => router.push("/dwms/activities")}
-          className="inline-flex h-10 w-fit items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition hover:bg-muted"
+          className="inline-flex h-10 w-fit items-center gap-2 rounded-full px-4 text-sm font-semibold text-foreground shadow-sm "
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Activity Master
         </Button>
         <Link
           href="/dwms/actions/new?mode=ACTIVITY"
-          className="inline-flex h-10 w-fit items-center justify-center rounded-full bg-info px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info"
+          className="inline-flex h-10 w-fit items-center justify-center rounded-full bg-info px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-info/90"
         >
           Add Activity
         </Link>
@@ -222,20 +222,20 @@ function ActivityDetailContent() {
                   {editing ? (
                     <>
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         type="button"
                         disabled={saving}
                         onClick={cancelEditing}
-                        className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
+                        className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold text-foreground disabled:opacity-50"
                       >
                         <X className="h-4 w-4" /> Cancel
                       </Button>
                       <Button
-                        variant="ghost"
+                        variant="default"
                         type="button"
                         disabled={saving}
                         onClick={() => void saveActivity()}
-                        className="inline-flex h-10 items-center gap-2 rounded-full bg-info px-4 text-sm font-semibold text-primary-foreground transition hover:bg-info disabled:opacity-60"
+                        className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold disabled:opacity-60"
                       >
                         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                         {saving ? "Saving..." : "Save changes"}
@@ -243,10 +243,10 @@ function ActivityDetailContent() {
                     </>
                   ) : (
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       type="button"
                       onClick={beginEditing}
-                      className="inline-flex h-10 items-center gap-2 rounded-full border border-info bg-info-subtle px-4 text-sm font-semibold text-info transition hover:bg-info-subtle"
+                      className="inline-flex h-10 items-center gap-2 rounded-full border-info px-4 text-sm font-semibold text-info"
                     >
                       <Pencil className="h-4 w-4" /> Edit Activity
                     </Button>

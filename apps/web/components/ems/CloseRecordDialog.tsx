@@ -31,7 +31,7 @@ export default function CloseRecordDialog({ open, name, saving, canSave, onSaveA
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" ref={keep} type="button" disabled={saving} onClick={onKeepEditing} className={`h-auto whitespace-normal ${button} border border-border text-foreground hover:bg-muted`}>Keep editing</Button>
           <Button variant="ghost" type="button" disabled={saving} onClick={onDiscard} className={`h-auto whitespace-normal ${button} border border-danger/30 text-danger hover:bg-danger-subtle`}>Discard</Button>
-          <Button variant="ghost" type="button" disabled={saving || !canSave} onClick={onSaveAndClose} className={`h-auto whitespace-normal ${button} bg-info text-info-foreground hover:bg-info`}>{saving ? "Saving…" : "Save & close"}</Button>
+          <Button variant="default" type="button" disabled={saving || !canSave} onClick={onSaveAndClose} className={`h-auto whitespace-normal ${button}`}>{saving ? "Saving…" : "Save & close"}</Button>
         </div>
       </DialogContent>
     </Dialog>

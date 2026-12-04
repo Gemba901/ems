@@ -336,8 +336,8 @@ export function ClockCard({ compact = false }: { compact?: boolean }) {
           )}
           <Button
             type="button"
-            variant="ghost"
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary-foreground/20 bg-primary-foreground/10 px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            variant="secondary"
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-foreground disabled:cursor-not-allowed disabled:opacity-60"
             disabled={status.isLoading || busy}
             aria-busy={status.isLoading || busy}
             aria-label={unavailable ? "Attendance unavailable. Try again" : phase.kind === "locating" ? "Getting your location" : undefined}

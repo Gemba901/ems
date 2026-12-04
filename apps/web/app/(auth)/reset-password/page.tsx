@@ -34,7 +34,7 @@ function ResetPasswordForm() {
 
   const getStrengthLabel = () => {
     if (strengthScore <= 1) return { label: "Weak", color: "bg-danger" };
-    if (strengthScore === 2) return { label: "Moderate", color: "bg-warning" };
+    if (strengthScore === 2) return { label: "Moderate", color: "bg-warning-mark" };
     return { label: "Strong", color: "bg-success" };
   };
 
@@ -73,9 +73,9 @@ function ResetPasswordForm() {
             <p className="text-sm text-muted-foreground leading-relaxed mb-8">
               Your password has been updated. Any other active sessions have been signed out.
             </p>
-            <Button variant="ghost"
+            <Button variant="default"
               onClick={() => router.push("/login")}
-              className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium transition-all shadow-sm flex items-center justify-center h-auto whitespace-normal"
+              className="w-full py-3.5 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center h-auto whitespace-normal"
             >
               Continue to login
             </Button>
@@ -192,10 +192,10 @@ function ResetPasswordForm() {
                 </motion.div>
               )}
 
-              <Button variant="ghost"
+              <Button variant="default"
                 type="submit"
                 disabled={!canSubmit || loading}
-                className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium transition-all shadow-sm disabled:opacity-50 disabled:hover:bg-info flex items-center justify-center group h-auto whitespace-normal"
+                className="w-full py-3.5 rounded-lg text-sm font-medium shadow-sm disabled:opacity-50 flex items-center justify-center group h-auto whitespace-normal"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

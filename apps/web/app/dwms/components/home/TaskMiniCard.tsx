@@ -386,7 +386,7 @@ export default function TaskMiniCard({
           {isAcknowledged ? (
             <>
               <Button
-                variant="ghost"
+                variant="outline"
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -407,7 +407,7 @@ export default function TaskMiniCard({
                     ? prerequisiteLabel
                     : (statusLockReason ?? undefined)
                 }
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1 text-xs font-medium text-foreground transition hover:border-info hover:bg-info-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-1 text-xs font-medium text-foreground hover:border-info hover:bg-info-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
               >
                 <span>{formatTaskStatus(task.status)}</span>
                 {!isPrerequisiteBlocked &&
@@ -444,14 +444,14 @@ export default function TaskMiniCard({
             </>
           ) : (
             <Button
-              variant="ghost"
+              variant="outline"
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
                 handleAckSelect();
               }}
               disabled={saving}
-              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-3 text-xs font-medium text-info hover:bg-info-subtle disabled:opacity-60 sm:min-h-8 sm:rounded-lg"
+              className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-medium text-info hover:bg-info-subtle disabled:opacity-60 sm:min-h-8 sm:rounded-lg"
             >
               {saving ? "Acknowledging…" : "Acknowledge"}
             </Button>

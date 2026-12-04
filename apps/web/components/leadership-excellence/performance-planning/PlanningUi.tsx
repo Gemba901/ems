@@ -22,7 +22,7 @@ const buttonStyles = {
   secondary: "bg-primary/10 text-primary hover:bg-primary/10",
   ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
   destructive:
-    "bg-danger-subtle text-danger hover:bg-danger-subtle focus-visible:border-danger focus-visible:ring-danger/20",
+    "bg-danger-subtle text-danger hover:bg-danger-subtle/70 focus-visible:border-danger focus-visible:ring-danger/20",
   link: "text-primary hover:text-primary",
   // Kit variant with no local override; the shared Button styling applies.
   "destructive-solid": "",

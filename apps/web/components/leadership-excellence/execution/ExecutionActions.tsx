@@ -130,7 +130,7 @@ export function ExecutionActions() {
                     <p className="text-sm font-medium">
                       {update?.progress || 0}%{entry.action.milestones?.length ? " verified" : update?.status === "PENDING_CHECK" ? " reported" : " complete"}
                     </p>
-                    {pendingChecks > 0 && <p className="text-xs text-amber-700">{pendingChecks} awaiting verification</p>}
+                    {pendingChecks > 0 && <p className="text-xs text-warning">{pendingChecks} awaiting verification</p>}
                   </div>
                 </div>
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted">

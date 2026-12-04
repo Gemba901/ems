@@ -333,7 +333,7 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
   return (
     <section className="space-y-5" data-testid="execution-kpi-detail">
       {source?.historical && source.result && (
-        <section className={`${card} border-indigo-200 bg-indigo-50/30`} aria-label="Historical result source">
+        <section className={`${card} border-primary/20 bg-accent/30`} aria-label="Historical result source">
           <h3 className="font-semibold">Historical result source · Approved v{entry.version}</h3>
           <p className="mt-1 text-sm">{source.period.start} to {source.period.end}</p>
           <p className="mt-2 text-sm">Verified actual: <strong>{displayNumber(source.result.official?.actual ?? (source.result.status === "VERIFIED" ? source.result.actual : null))} {entry.definition.unit}</strong></p>
@@ -341,12 +341,12 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
           {source.result.status !== "VERIFIED" && <p className="mt-2 text-sm">Current entry: {displayNumber(source.result.actual)} · {source.result.status}. {source.result.official ? "The previous verified value remains official." : "This entry is not official until it is verified."}</p>}
           <p className="mt-2 whitespace-pre-wrap text-sm">Evidence: {source.result.evidence || "Not provided"}</p>
           <p className="mt-1 whitespace-pre-wrap text-sm">{source.result.note}</p>
-          <p className="mt-2 text-xs text-slate-500">This archived observation is read-only. It does not inherit a newer reporting period or target.</p>
-          <button type="button" className="mt-3 text-sm text-indigo-700 underline" onClick={() => setHistory({ title: `History · ${source.period.label}`, history: source.result!.history })}>Open correction history</button>
+          <p className="mt-2 text-xs text-muted-foreground">This archived observation is read-only. It does not inherit a newer reporting period or target.</p>
+          <UiButton type="button" variant="link" className="mt-3 h-auto p-0" onClick={() => setHistory({ title: `History · ${source.period.label}`, history: source.result!.history })}>Open correction history</UiButton>
         </section>
       )}
       {requestedPeriod && !validSource && (
-        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <p role="alert" className="rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm text-warning">
           The requested result or reporting period is not available for this approved assignment version.
         </p>
       )}

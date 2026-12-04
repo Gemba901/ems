@@ -1,5 +1,6 @@
 "use client";
 
+import { Button as UiButton } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -159,8 +160,8 @@ export function PlanningProgrammeResults({
           <p className="text-sm">{source && requestedResultAvailable
             ? `Source measurements · ${source.item.code} · Approved v${source.snapshot.version}. Recorded and verified entries below retain their original dates and values.`
             : "The requested approved source or result is not available for this period and permission scope."}</p>
-          {search.get("history") === "1" && <p className="mt-2 text-sm text-slate-500">The measurement log shows the recorded entries for this exact version and period, including verification and related review decisions.</p>}
-          <button type="button" className="mt-2 text-sm text-indigo-700 underline" onClick={() => setPlanningUrl({ document: null, item: null, version: null, start: null, end: null, result: null, history: null })}>Back to all results</button>
+          {search.get("history") === "1" && <p className="mt-2 text-sm text-muted-foreground">The measurement log shows the recorded entries for this exact version and period, including verification and related review decisions.</p>}
+          <UiButton type="button" variant="link" className="mt-2 h-auto p-0" onClick={() => setPlanningUrl({ document: null, item: null, version: null, start: null, end: null, result: null, history: null })}>Back to all results</UiButton>
         </section>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">

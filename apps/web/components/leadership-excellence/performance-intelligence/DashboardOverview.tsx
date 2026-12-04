@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -20,7 +21,7 @@ import { card } from "../performance-planning/PlanningUi";
 import { Badge, intelligenceNumber } from "./IntelligenceContent";
 
 const linkStyle =
-  "inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm font-medium text-indigo-700 [overflow-wrap:anywhere] hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-indigo-500";
+  "inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm font-medium text-primary [overflow-wrap:anywhere] hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-ring";
 
 function attentionRank(measure: IntelligenceMeasure): number {
   return (
@@ -95,28 +96,28 @@ export function DashboardOverview({
       value: measures.length,
       hint: `${data.kpis.length} KPIs · ${data.measuredResults.length} goal measures`,
       icon: Layers3,
-      colour: "bg-indigo-50 text-indigo-600",
+      colour: "bg-accent text-primary",
     },
     {
       label: "Off target",
       value: data.summary.belowTarget,
       hint: `${data.summary.atOrAboveTarget} on / favourable · ${data.summary.incomparable} not comparable`,
       icon: ChartNoAxesCombined,
-      colour: "bg-rose-50 text-rose-600",
+      colour: "bg-destructive/10 text-destructive",
     },
     {
       label: "Missing results",
       value: data.summary.missingPeriods,
       hint: `${data.summary.submittedPeriods} periods awaiting verification`,
       icon: CircleAlert,
-      colour: "bg-amber-50 text-amber-600",
+      colour: "bg-warning-subtle text-warning",
     },
     {
       label: "Overdue actions",
       value: data.summary.overdueActions,
       hint: `${data.summary.actions} actions · ${data.summary.openSupport} open support requests`,
       icon: Clock3,
-      colour: "bg-violet-50 text-violet-600",
+      colour: "bg-info-subtle text-info",
     },
   ];
 
@@ -130,13 +131,13 @@ export function DashboardOverview({
                 <Icon size={20} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-600">{label}</p>
-                <p className="text-2xl font-semibold tabular-nums text-slate-900">
+                <p className="text-sm font-medium text-muted-foreground">{label}</p>
+                <p className="text-2xl font-semibold tabular-nums text-foreground">
                   {intelligenceNumber(value)}
                 </p>
               </div>
             </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">{hint}</p>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">{hint}</p>
           </section>
         ))}
       </div>
@@ -144,33 +145,33 @@ export function DashboardOverview({
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <section className={`${card} !p-5`}>
           <h2 className="text-lg font-semibold">Performance at a glance</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-500">
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
             Measure counts by pillar. Each measure keeps its own target.
           </p>
           {historicalCount > 0 && (
-            <p className="mt-1 text-xs leading-5 text-slate-500">
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
               Counts include {historicalCount} earlier approved{" "}
               {historicalCount === 1 ? "version" : "versions"} in this view.
             </p>
           )}
           {!pillars.length ? (
-            <p className="py-10 text-sm text-slate-500">
+            <p className="py-10 text-sm text-muted-foreground">
               No approved measures match this view. Select another planning
               period or adjust your filters.
             </p>
           ) : (
             <>
-              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="h-2 w-2 rounded-full bg-success" />
                   On / favourable
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-rose-400" />
+                  <span className="h-2 w-2 rounded-full bg-destructive" />
                   Off target
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-slate-300" />
+                  <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
                   Not comparable
                 </span>
               </div>
@@ -178,38 +179,38 @@ export function DashboardOverview({
                 {pillars.map((pillar) => (
                   <li key={pillar.code}>
                     <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-sm font-medium text-slate-700">
+                      <span className="text-sm font-medium text-foreground">
                         {pillar.name}
                       </span>
-                      <span className="text-xs tabular-nums text-slate-500">
+                      <span className="text-xs tabular-nums text-muted-foreground">
                         {pillar.total} measures
                       </span>
                     </div>
                     <div
                       role="img"
                       aria-label={`${pillar.name}: ${pillar.favourable} on or favourable to target, ${pillar.unfavourable} off target, ${pillar.unknown} not comparable`}
-                      className="flex h-2 overflow-hidden rounded-full bg-slate-100"
+                      className="flex h-2 overflow-hidden rounded-full bg-muted"
                     >
                       <span
-                        className="bg-emerald-500"
+                        className="bg-success"
                         style={{
                           width: `${(pillar.favourable / pillar.total) * 100}%`,
                         }}
                       />
                       <span
-                        className="bg-rose-400"
+                        className="bg-destructive"
                         style={{
                           width: `${(pillar.unfavourable / pillar.total) * 100}%`,
                         }}
                       />
                       <span
-                        className="bg-slate-300"
+                        className="bg-muted-foreground/30"
                         style={{
                           width: `${(pillar.unknown / pillar.total) * 100}%`,
                         }}
                       />
                     </div>
-                    <p className="mt-1.5 text-xs tabular-nums text-slate-500">
+                    <p className="mt-1.5 text-xs tabular-nums text-muted-foreground">
                       {pillar.favourable} on / favourable ·{" "}
                       {pillar.unfavourable} off target · {pillar.unknown} not
                       comparable
@@ -219,8 +220,8 @@ export function DashboardOverview({
               </ul>
             </>
           )}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <p className="text-xs text-slate-500">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="text-xs text-muted-foreground">
               {data.summary.verifiedPeriods} verified periods
               {data.summary.correctionPending > 0 &&
                 ` · ${data.summary.correctionPending} corrections pending`}
@@ -239,7 +240,7 @@ export function DashboardOverview({
           <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
             <div>
               <h2 className="text-lg font-semibold">Needs your attention</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Target gaps and results that need follow-up.
               </p>
             </div>
@@ -248,25 +249,26 @@ export function DashboardOverview({
             </Badge>
           </div>
           {!attention.length ? (
-            <p className="border-t border-slate-100 px-5 py-10 text-sm leading-6 text-slate-500">
+            <p className="border-t border-border px-5 py-10 text-sm leading-6 text-muted-foreground">
               {measures.length
                 ? "No flagged measures in this view. Measures without verified comparisons are still shown as not comparable."
                 : "There are no approved measures to check in this view yet."}
             </p>
           ) : (
-            <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            <ul className="divide-y divide-border border-t border-border">
               {attention.slice(0, 5).map((measure) => (
                 <li key={measure.key}>
-                  <button
+                  <Button
                     type="button"
-                    className="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2"
+                    variant="ghost"
+                    className="h-auto w-full items-start justify-start gap-3 rounded-none px-5 py-3.5 text-left font-normal whitespace-normal"
                     onClick={() => onSelect(measure.key)}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-semibold text-slate-800">
+                      <p className="break-words text-sm font-semibold text-foreground">
                         {measure.name}
                       </p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
                         {measure.departmentName ||
                           measure.personName ||
                           "Company"}{" "}
@@ -295,16 +297,16 @@ export function DashboardOverview({
                     </div>
                     <ChevronRight
                       size={16}
-                      className="mt-1 shrink-0 text-slate-400"
+                      className="mt-1 shrink-0 text-muted-foreground"
                       aria-hidden="true"
                     />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
-            <p className="text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
+            <p className="text-xs text-muted-foreground">
               {attention.length > 5
                 ? `Showing 5 of ${attention.length} flagged measures`
                 : "Open a measure to see its verified results."}
@@ -327,7 +329,7 @@ export function DashboardOverview({
               <h2 className="text-lg font-semibold">
                 Reviews &amp; development
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Approved reviews and follow-up for this view.
               </p>
             </div>
@@ -357,7 +359,7 @@ export function DashboardOverview({
               ],
             ].map(([label, value]) => (
               <div key={label}>
-                <dt className="text-xs text-slate-500">{label}</dt>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
                 <dd className="mt-1 text-xl font-semibold tabular-nums">
                   {value}
                 </dd>
@@ -370,19 +372,19 @@ export function DashboardOverview({
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <section className={`${card} !p-5`}>
           <div className="flex items-center gap-2">
-            <Clock3 size={18} className="text-indigo-600" aria-hidden="true" />
+            <Clock3 size={18} className="text-primary" aria-hidden="true" />
             <h2 className="text-lg font-semibold">Delivery follow-up</h2>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             {overdue.length} overdue actions · {support.length} support requests
             needing a response or follow-up
           </p>
           {!overdue.length && !support.length ? (
-            <p className="py-6 text-sm text-slate-500">
+            <p className="py-6 text-sm text-muted-foreground">
               No overdue actions or support follow-ups in this view.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-slate-100">
+            <ul className="mt-3 divide-y divide-border">
               {overdue.slice(0, 3).map((action) => (
                 <li key={action.key} className="py-3">
                   <Link
@@ -392,7 +394,7 @@ export function DashboardOverview({
                   >
                     {action.title}
                   </Link>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     {action.ownerName || "Owner not set"} · Due{" "}
                     {calendarDateLabel(action.dueDate)}
                   </p>
@@ -402,7 +404,7 @@ export function DashboardOverview({
                 <li key={request.id} className="flex items-start gap-2 py-3">
                   <MessageSquare
                     size={15}
-                    className="mt-0.5 shrink-0 text-slate-400"
+                    className="mt-0.5 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
@@ -413,7 +415,7 @@ export function DashboardOverview({
                     >
                       {request.title}
                     </Link>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       {request.assignedToName || "Not assigned"} ·{" "}
                       {request.acknowledgedAt
                         ? "Overdue follow-up"
@@ -436,7 +438,7 @@ export function DashboardOverview({
 
         <section className={`${card} !p-5`}>
           <div className="flex items-center gap-2">
-            <Bell size={18} className="text-indigo-600" aria-hidden="true" />
+            <Bell size={18} className="text-primary" aria-hidden="true" />
             <h2 className="text-lg font-semibold">Monitoring alerts</h2>
             {data.monitoring && (
               <Badge tone={alerts.length ? "warning" : "neutral"}>
@@ -444,17 +446,17 @@ export function DashboardOverview({
               </Badge>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             Open alerts for the measures and actions in this view.
           </p>
           {!alerts.length ? (
-            <p className="py-6 text-sm text-slate-500">
+            <p className="py-6 text-sm text-muted-foreground">
               {data.monitoring
                 ? "No active monitoring alerts in this view."
                 : "Monitoring information is not available yet."}
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-slate-100">
+            <ul className="mt-3 divide-y divide-border">
               {alerts.slice(0, 3).map((alert) => (
                 <li key={alert.id} className="py-3">
                   <Link
@@ -464,7 +466,7 @@ export function DashboardOverview({
                   >
                     {alert.title}
                   </Link>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     {alert.kind === "MISSING_RESULT"
                       ? "Missing result"
                       : alert.kind === "VERIFIED_GAP"

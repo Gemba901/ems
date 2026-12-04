@@ -1,3 +1,5 @@
+import { Button as UiButton } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useState, type FormEvent } from "react";
 import type {
   ExecutionAction,
@@ -107,7 +109,7 @@ export function ExecutionMilestones({
     return (
       <form onSubmit={submitForm} className="mt-3 space-y-3">
         <Field label={label}>
-          <textarea
+          <Textarea
             className={control}
             autoFocus
             rows={2}
@@ -145,13 +147,13 @@ export function ExecutionMilestones({
         aria-label="Verified action progress"
         max={100}
         value={progress}
-        className="block h-1.5 w-full accent-indigo-600"
+        className="block h-1.5 w-full accent-primary"
       />
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-muted-foreground">
         Each verified milestone adds its weight to the action’s progress.
       </p>
       {update?.legacyReportedProgress != null && (
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-muted-foreground">
           Before milestone tracking, the owner reported {update.legacyReportedProgress}%.
         </p>
       )}
@@ -164,11 +166,11 @@ export function ExecutionMilestones({
         />
       )}
       {notice && (
-        <p role="status" className="text-sm text-emerald-700">
+        <p role="status" className="text-sm text-success">
           {notice}
         </p>
       )}
-      <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+      <ol className="divide-y divide-border rounded-lg border border-border">
         {milestones.map((milestone) => {
           const check = checks.find(
             (item) => item.milestoneId === milestone.id,
@@ -190,25 +192,25 @@ export function ExecutionMilestones({
                   <p className="break-words text-sm font-semibold">
                     {milestone.title}
                   </p>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-muted-foreground">
                     Weight {milestone.weight}%
                   </p>
                 </div>
                 {check ? (
                   <ExecutionStatus status={check.status} />
                 ) : (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted-foreground">
                     Awaiting evidence
                   </span>
                 )}
               </div>
               {check?.evidence && (
-                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
+                <p className="whitespace-pre-wrap break-words text-sm text-foreground">
                   <strong>Evidence</strong> · {check.evidence}
                 </p>
               )}
               {check?.reviewNote && (
-                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
+                <p className="whitespace-pre-wrap break-words text-sm text-foreground">
                   <strong>Reviewer feedback</strong> · {check.reviewNote}
                 </p>
               )}
@@ -221,15 +223,16 @@ export function ExecutionMilestones({
                 editor.kind === "return" &&
                 form("What should the owner change?", "Return to owner")}
               {editing && !canSubmit && !canReview && (
-                <div className="mt-2 text-sm text-slate-600">
+                <div className="mt-2 text-sm text-muted-foreground">
                   This milestone has been updated.{" "}
-                  <button
+                  <UiButton
                     type="button"
-                    className="text-indigo-700 underline"
+                    variant="link"
+                    className="h-auto p-0"
                     onClick={() => setEditor(null)}
                   >
                     Close editor
-                  </button>
+                  </UiButton>
                 </div>
               )}
               {!editing && (canSubmit || canReview) && (
@@ -286,7 +289,7 @@ export function ExecutionMilestones({
         })}
       </ol>
       {update?.status === "BLOCKED" && update.delayReason && (
-        <p className="whitespace-pre-wrap break-words text-sm text-amber-800">
+        <p className="whitespace-pre-wrap break-words text-sm text-warning">
           <strong>Blocked</strong> · {update.delayReason}
         </p>
       )}

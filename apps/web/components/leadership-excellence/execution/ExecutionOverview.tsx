@@ -74,7 +74,7 @@ export function ExecutionOverview() {
       {selected && !goal && (
         <p role="alert" className={card}>
           This approved goal version is not available in your selected period or permission scope.
-          <button type="button" onClick={() => setSelected(null)} className="ml-2 text-indigo-700 underline">Close source link</button>
+          <UiButton type="button" variant="link" onClick={() => setSelected(null)} className="ml-2 h-auto p-0">Close source link</UiButton>
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

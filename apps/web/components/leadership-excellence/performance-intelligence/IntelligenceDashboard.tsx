@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -361,16 +363,16 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
   }
 
   return (
-    <div className="min-w-0 space-y-5 text-slate-900">
+    <div className="min-w-0 space-y-5 text-foreground">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Area 07 · Performance intelligence
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
             {report ? "Analysis & reports" : "Performance dashboard"}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {report
               ? "Explore one measure at a time, compare reporting periods and inspect the evidence behind your results."
               : "See where performance stands and what needs your attention next."}
@@ -427,7 +429,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
       >
         <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
           <Field label="Planning period">
-            <select
+            <NativeSelect
               className={control}
               value={cycle}
               disabled={formBusy}
@@ -454,10 +456,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                   {planningPeriodLabel(period)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="View">
-            <select
+            <NativeSelect
               className={control}
               value={applied.scope || query.data?.filters.scope || ""}
               disabled={formBusy}
@@ -493,20 +495,20 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
               {query.data?.access.canViewOrganization && (
                 <option value="ORGANIZATION">Organization</option>
               )}
-            </select>
+            </NativeSelect>
           </Field>
           {report && (
             <Link
               href={`${BASE}/dashboards?${intelligenceQuery({ ...filters, cycle })}`}
               prefetch={false}
-              className="pb-2 text-sm font-medium text-indigo-700 hover:underline"
+              className="pb-2 text-sm font-medium text-primary hover:underline"
             >
               Back to dashboard
             </Link>
           )}
         </div>
-        <details className="mt-4 border-t border-slate-100 pt-4">
-          <summary className="w-fit cursor-pointer text-sm font-medium text-slate-600 marker:text-slate-400">
+        <details className="mt-4 border-t border-border pt-4">
+          <summary className="w-fit cursor-pointer text-sm font-medium text-muted-foreground marker:text-muted-foreground">
             <Filter size={14} className="mx-1 inline" />
             More filters
             {activeFilterCount > 0 ? ` (${activeFilterCount} applied)` : ""}
@@ -514,7 +516,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
           <form onSubmit={applyFilters} className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Field label="From date">
-                <input
+                <Input
                   type="date"
                   className={control}
                   value={draft.startDate}
@@ -526,7 +528,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                 />
               </Field>
               <Field label="To date">
-                <input
+                <Input
                   type="date"
                   className={control}
                   value={draft.endDate}
@@ -538,7 +540,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                 />
               </Field>
               <Field label="Department">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.departmentId}
                   onChange={(event) =>
@@ -551,10 +553,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                       {department.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Person">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.personId}
                   onChange={(event) =>
@@ -573,10 +575,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                         {person.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Excellence pillar">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.pillar}
                   onChange={(event) =>
@@ -589,10 +591,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                       {pillar.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="QCDSMT result area">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.alignment}
                   onChange={(event) =>
@@ -605,10 +607,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                       {alignmentNames[alignment] || alignment}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Company objective">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.objectiveKey}
                   onChange={(event) =>
@@ -622,10 +624,10 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                       {objective.version}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Goal">
-                <select
+                <NativeSelect
                   className={control}
                   value={draft.goalKey}
                   onChange={(event) =>
@@ -638,11 +640,11 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                       {goal.code} · {goal.title} · v{goal.version}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <div className="sm:col-span-2">
                 <Field label="Search">
-                  <input
+                  <Input
                     type="search"
                     className={control}
                     value={draft.search}
@@ -682,7 +684,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
       {query.isPending || query.isPlaceholderData || !token ? (
         <div
           role="status"
-          className="flex min-h-60 items-center justify-center gap-3 text-slate-500"
+          className="flex min-h-60 items-center justify-center gap-3 text-muted-foreground"
         >
           <Loader2 size={20} className="animate-spin" />
           Loading performance intelligence…
@@ -691,7 +693,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
         <section className={card}>
           <p
             role="alert"
-            className="mb-4 whitespace-pre-line text-sm text-red-700"
+            className="mb-4 whitespace-pre-line text-sm text-destructive"
           >
             {query.error?.message ||
               "Performance intelligence could not be loaded."}
@@ -710,7 +712,7 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
           {query.isError && (
             <p
               role="alert"
-              className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+              className="rounded-lg border border-warning/30 bg-warning-subtle p-4 text-sm text-warning"
             >
               This view could not be refreshed. The displayed data is from{" "}
               {intelligenceTime(data.generatedAt)}. Refresh before printing or
@@ -725,11 +727,11 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
                   Performance analysis
                 </h2>
               )}
-              <p className="text-xs leading-6 text-slate-600">
+              <p className="text-xs leading-6 text-muted-foreground">
                 <span className="font-medium">{data.access.scopeLabel}</span> ·{" "}
                 {filterSummary(data)}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Generated {intelligenceTime(data.generatedAt)} · Verified
                 results only in actuals; missing values appear as —.
               </p>
@@ -751,12 +753,12 @@ function IntelligenceWorkspace({ report }: { report: boolean }) {
             )}
             <details
               data-report-notes
-              className="rounded-lg border border-slate-200 bg-slate-50 p-4"
+              className="rounded-lg border border-border bg-muted p-4"
             >
-              <summary className="cursor-pointer text-sm font-medium text-slate-600">
+              <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
                 Data coverage &amp; sources
               </summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-6 text-slate-500">
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-6 text-muted-foreground">
                 {data.notes.map((note, index) => (
                   <li key={`${index}-${note}`}>{note}</li>
                 ))}

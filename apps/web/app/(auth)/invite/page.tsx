@@ -57,7 +57,7 @@ function InviteForm() {
   };
 
   const card = "w-full sm:w-105 mx-auto p-8 bg-card rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border";
-  const input = "w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus:ring-2 focus:ring-ring/20 focus:border-ring outline-none font-mono";
+  const input = "w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus-visible:ring-1 focus-visible:ring-ring/30 focus-visible:border-ring outline-none font-mono";
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-8 sm:p-6 font-sans bg-auth-backdrop">
       <div className={card}>

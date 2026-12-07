@@ -10,7 +10,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { Role } from 'src/common/enum/role.enum';
 import { EmsService } from '../ems.service';
 import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
-import { isReportingBody, reportingBodyLabel } from '../reporting-bodies';
+import { isReportingBody, REPORTING_BODIES, reportingBodyLabel } from '../reporting-bodies';
 import { retryOnboardingTransaction } from '../onboarding-transaction';
 import { contractStatus } from './contract-status';
 import { displayJobTitle, holdsPosition, positionKey } from './position-key';
@@ -193,6 +193,101 @@ export class EmsEmploymentService {
       where: { organizationId_departmentId_positionKey: { organizationId, departmentId, positionKey: key } },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     });
+  }
+
+  /** GET people: the Module 4 list. HR sees everyone; a HOD their own department. */
+  async people(viewer: EmploymentViewer) {
+    const { organizationId } = viewer;
+    const scope = jobDescriptionScope(viewer);
+    const [people, contracts, jds] = await Promise.all([
+      this.db.employee.findMany({
+        where: { organizationId, ...(scope.departmentId ? { departmentId: scope.departmentId } : {}) },
+        select: PERSON_SELECT,
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      }),
+      this.db.emsEmploymentContract.findMany({
+        where: { organizationId },
+        select: { employeeId: true, startDate: true, endDate: true },
+      }),
+      this.db.emsJobDescription.findMany({
+        where: { organizationId, ...scope },
+        select: {
+          departmentId: true,
+          positionKey: true,
+          versions: {
+            orderBy: { version: 'desc' },
+            take: 1,
+            select: { version: true, issues: { select: { employeeId: true, acknowledgedAt: true } } },
+          },
+        },
+      }),
+    ]);
+    const contractOf = new Map(contracts.map((c) => [c.employeeId, c]));
+    const jdOf = new Map(jds.map((jd) => [`${jd.departmentId}\u0000${jd.positionKey}`, jd.versions[0] ?? null]));
+    const today = todayUtc();
+
+    return people.map((p) => {
+      const contract = contractOf.get(p.id);
+      const key = positionKey(p.jobTitle);
+      // No department or title: no position, so no JD to speak of.
+      let jobDescription: 'NO_POSITION' | 'NO_JD' | 'NOT_ISSUED' | 'PENDING' | 'ACKNOWLEDGED' = 'NO_POSITION';
+      let jobDescriptionVersion: number | null = null;
+      if (p.departmentId && key) {
+        const latest = jdOf.get(`${p.departmentId}\u0000${key}`);
+        if (!latest) jobDescription = 'NO_JD';
+        else {
+          jobDescriptionVersion = latest.version;
+          const issue = latest.issues.find((i) => i.employeeId === p.id);
+          jobDescription = !issue ? 'NOT_ISSUED' : issue.acknowledgedAt ? 'ACKNOWLEDGED' : 'PENDING';
+        }
+      }
+      return {
+        employeeId: p.id,
+        name: fullName(p),
+        employeeCode: p.employeeCode,
+        employmentStatus: p.employmentStatus,
+        employmentType: p.employmentType,
+        department: p.department,
+        jobTitle: p.jobTitle,
+        level: p.level,
+        grade: p.grade,
+        manager: currentReporting(p).label,
+        contractEndDate: isoDay(contract?.endDate),
+        ...(contract ? contractStatus(contract.endDate, today) : { renewalStatus: null, daysRemaining: null }),
+        jobDescription,
+        jobDescriptionVersion,
+      };
+    });
+  }
+
+  /** GET employees/:id/reporting-options: who this person can report to, and (HR) which departments they can move to. */
+  async reportingOptions(viewer: EmploymentViewer, employeeId: string) {
+    const { organizationId } = viewer;
+    const person = await this.person(this.db, organizationId, employeeId);
+    const can = employmentPermissions(viewer, person);
+    requirePermission(can.changeManager || can.changeDepartment, 'You cannot change who this person reports to.');
+    const [employees, departments] = await Promise.all([
+      can.changeManager
+        ? this.db.employee.findMany({
+            where: { organizationId, id: { not: employeeId }, employmentStatus: { in: ACTIVE_EMPLOYMENT_STATUSES } },
+            select: { id: true, firstName: true, middleName: true, lastName: true, jobTitle: true, department: { select: { name: true } } },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+          })
+        : [],
+      can.changeDepartment
+        ? this.db.department.findMany({ where: { organizationId }, select: { id: true, name: true }, orderBy: { name: 'asc' } })
+        : [],
+    ]);
+    return {
+      managers: employees.map((e) => ({
+        value: `employee:${e.id}`,
+        label: fullName(e),
+        jobTitle: e.jobTitle,
+        department: e.department?.name ?? null,
+      })),
+      reportingBodies: can.changeManager ? REPORTING_BODIES.map((b) => ({ value: b.value, label: b.label })) : [],
+      departments,
+    };
   }
 
   // ── 4.1 Contract ────────────────────────────────────────────────────────

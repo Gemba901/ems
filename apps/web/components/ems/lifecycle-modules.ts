@@ -88,7 +88,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
       section("4.2", "Organisation & reporting", "HR / HOD"),
       section("4.3", "Role, level, grade & job description", "HR / HOD"),
     ],
-    status: "coming",
+    href: "/ems/lifecycle/employment-organisation-job", status: "available",
   },
   {
     slug: "identity-statutory-licences", number: 5, title: "Identity, statutory, passport & licences", shortTitle: "Identity & licences",

@@ -54,6 +54,22 @@ export class EmsEmploymentController {
     return this.employment.mine(await this.viewer(request));
   }
 
+  /** GET /ems/employment/people: the Module 4 list (HR everyone, HOD own department). */
+  @Get('people')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.HOD)
+  @Header('Cache-Control', 'private, no-store')
+  async people(@Req() request: TenantRequest) {
+    return this.employment.people(await this.viewer(request));
+  }
+
+  /** GET /ems/employment/employees/:id/reporting-options: managers, reporting bodies and (HR) departments. */
+  @Get('employees/:id/reporting-options')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.HOD)
+  @Header('Cache-Control', 'private, no-store')
+  async reportingOptions(@Param('id') id: string, @Req() request: TenantRequest) {
+    return this.employment.reportingOptions(await this.viewer(request), id);
+  }
+
   /** GET /ems/employment/employees/:id: HR any person; a HOD their department; anyone themselves. */
   @Get('employees/:id')
   @Header('Cache-Control', 'private, no-store')

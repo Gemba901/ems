@@ -759,7 +759,7 @@ export class EmsService {
   }
 
   /** Serialize reporting writes within an organization, including cross-import pending links. */
-  private async lockReporting(db: Prisma.TransactionClient, organizationId: string) {
+  async lockReporting(db: Prisma.TransactionClient, organizationId: string) {
     await db.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR NO KEY UPDATE`;
   }
 
@@ -792,7 +792,7 @@ export class EmsService {
   }
 
   /** Runs in the same transaction that registers the selected manager or repairs their chain. */
-  private async resolvePendingAssignments(db: Prisma.TransactionClient, organizationId: string) {
+  async resolvePendingAssignments(db: Prisma.TransactionClient, organizationId: string) {
     await resolvePendingPeopleLinks(db, organizationId);
     const context = await this.reportingContext(db, organizationId);
     const hierarchy = resolveReporting(context.records, context.employees);
@@ -811,7 +811,7 @@ export class EmsService {
     }
   }
 
-  private async reportingAssignmentData(db: Prisma.TransactionClient, organizationId: string, employeeId: string, target: string) {
+  async reportingAssignmentData(db: Prisma.TransactionClient, organizationId: string, employeeId: string, target: string) {
     const context = await this.reportingContext(db, organizationId);
     if (!context.employees.some(e => e.id === employeeId)) throw new NotFoundException('Employee not found');
     if (!isReportingBody(target) && (!target.startsWith('employee:') || !context.employees.some(e => `employee:${e.id}` === target))) {

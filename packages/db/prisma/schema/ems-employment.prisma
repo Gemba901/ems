@@ -1,0 +1,9 @@
+// EMS Module 4 — Employment, organisation & job control.
+// New tables only; no new Employee columns. One migration for this branch.
+//
+// Planned models:
+//   EmsEmploymentContract        start date, end date (null = no end date), per employee
+//   EmsReportingChange           from/to manager and department, effective date, who changed it
+//   EmsJobDescription            one per position (organization + department + normalised job title)
+//   EmsJobDescriptionVersion     file or text, published date
+//   EmsJobDescriptionIssue       version issued to an employee, issued date, acknowledged date

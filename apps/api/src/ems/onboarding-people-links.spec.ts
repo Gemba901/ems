@@ -1,4 +1,4 @@
-import { LinkPerson, LinkRecord, HodAssignment, resolveBatchPeopleLinks, resolveRecordRelievers, peopleLinkFindings } from './onboarding-people-links';
+import { LinkPerson, LinkRecord, HodAssignment, resolveBatchPeopleLinks, resolveRecordRelievers, peopleLinkFindings, peopleIndex } from './onboarding-people-links';
 
 const row = (id: string, extra: Partial<LinkRecord> = {}): LinkRecord => ({id, batchId:'batch', status:'READY', firstName:id,
   lastName:'Person', jobDesignation:'Operator', currentDepartment:'Production', plantBranchCode:'Nairobi', ...extra});
@@ -197,4 +197,17 @@ describe('HOD evidence and organization shortlist',()=>{
   const rows=Array.from({length:300},(_,i)=>row(String(i),{hodName:'Boss Person',hodDesignation:'Operator'}));
   const result=links(rows,[person('boss')]);expect(Object.keys(result.hodEvidence)).toHaveLength(1);expect(result.hodEvidence[result.byRecord['0'].hod.evidenceKey!].total).toBe(300);expect(result.byRecord['0'].hod).not.toHaveProperty('evidence');
  });
+});
+
+
+describe('saved people-link identity validation', () => {
+  it.each([{ name: '   ' }, { designation: '   ' }, { designation: '\t\n' }])(
+    'rejects a selected employee or draft with a whitespace-only identity: %j', extra => {
+      for (const target of ['employee:boss', 'record:boss']) {
+        const option = person('boss', { target, ...extra });
+        const index = peopleIndex([option]);
+        expect(index.resolve(target, 'Department HOD').state).toBe('NEEDS_ATTENTION');
+        expect(index.resolve(target, 'First reliever').state).toBe('NEEDS_ATTENTION');
+      }
+    });
 });

@@ -11,7 +11,13 @@ import {
   ACTIVE_EMPLOYMENT_STATUSES,
   isActiveEmployment,
 } from '../employment-status';
-import { normaliseKey, personFullName } from '../onboarding-text';
+import { personFullName } from '../onboarding-text';
+import {
+  peopleIndex,
+  type LinkPerson,
+  type LinkRecord,
+} from '../onboarding-people-links';
+import { directoryBranchKey, directoryHodScopes } from './ems-branch-identity';
 import { isReportingBody } from '../reporting-bodies';
 import type {
   EmsDepartmentHod,
@@ -78,13 +84,25 @@ export function emsDetailTier(
   );
   if (own.has(targetId)) return 'MANAGER';
   const seen = new Set<string>();
-  let at: string | null = targetId,
-    reportsToViewer = false;
+  let at: string | null = targetId;
   while (at) {
     const person = byId.get(at);
     if (!person || !isActiveEmployment(person.employmentStatus) || seen.has(at))
       return 'BASIC';
     seen.add(at);
+    if (own.has(at)) {
+      // The relationship ends at this viewer. A retired/missing/conflicting senior
+      // above them does not invalidate the active employee-to-manager path.
+      // Still reject a cycle that includes that path (e.g. manager reports to worker).
+      const above = new Set<string>();
+      let senior = person.reportingManagerId;
+      while (senior && !above.has(senior)) {
+        if (seen.has(senior)) return 'BASIC';
+        above.add(senior);
+        senior = byId.get(senior)?.reportingManagerId ?? null;
+      }
+      return 'MANAGER';
+    }
     if (
       person.reportingManagerId &&
       (person.reportsToBoard ||
@@ -92,10 +110,9 @@ export function emsDetailTier(
         person.pendingReportingRecordId)
     )
       return 'BASIC';
-    if (own.has(at)) reportsToViewer = true;
     at = person.reportingManagerId;
   }
-  return reportsToViewer ? 'MANAGER' : 'BASIC';
+  return 'BASIC';
 }
 
 @Injectable()
@@ -196,7 +213,7 @@ export class EmsDirectoryService {
             ? p.departmentId
             : null,
         branch: text(p.plantBranch),
-        branchKey: normaliseKey(p.plantBranch),
+        branchKey: directoryBranchKey(p.plantBranch),
         section: text(p.section),
         employmentStatus: p.employmentStatus,
         active: isActiveEmployment(p.employmentStatus),
@@ -216,10 +233,16 @@ export class EmsDirectoryService {
   }
 
   getOrganisation(organizationId: string): Promise<EmsOrganisationSnapshot> {
-    return this.snapshot(organizationId, async (tx) => ({
-      ...(await this.readDirectory(tx, organizationId)),
-      hodAssignments: await this.readDepartmentHods(tx, organizationId),
-    }));
+    return this.snapshot(organizationId, async (tx) => {
+      const data = await this.readDirectory(tx, organizationId);
+      return {
+        ...data,
+        hodAssignments: directoryHodScopes(
+          await this.readDepartmentHods(tx, organizationId),
+          data.people,
+        ),
+      };
+    });
   }
 
   async readDepartmentHods(
@@ -246,8 +269,23 @@ export class EmsDirectoryService {
         },
         pendingRecord: {
           select: {
+            id: true,
+            batchId: true,
             organizationId: true,
             status: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            jobDesignation: true,
+            employeeId: true,
+            employee: {
+              select: {
+                ...identitySelect,
+                organizationId: true,
+                employmentStatus: true,
+                avatarUrl: true,
+              },
+            },
             batch: { select: { organizationId: true, status: true } },
           },
         },
@@ -271,12 +309,70 @@ export class EmsDirectoryService {
       )
         return summary;
       if (row.isUnassigned) return { ...summary, state: 'UNASSIGNED' };
-      const p = row.employee;
+      const pending = row.pendingRecord;
+      const validPending =
+        pending &&
+        pending.id === row.pendingRecordId &&
+        pending.organizationId === organizationId &&
+        pending.batch.organizationId === organizationId;
+      // A saved record selection can finish registration before its HOD reference is
+      // rewritten. Reuse the chooser's record-to-employee alias, never draft identity.
+      const p = row.employeeId
+        ? row.employee
+        : validPending && pending.status === 'REGISTERED'
+          ? pending.employee
+          : null;
+      const selectedEmployeeId =
+        row.employeeId ?? (validPending ? pending.employeeId : null);
+      const options: LinkPerson[] = [];
+      const records: LinkRecord[] = [];
       if (
         p &&
+        p.id === selectedEmployeeId &&
         p.organizationId === organizationId &&
         isActiveEmployment(p.employmentStatus)
-      )
+      ) {
+        options.push({
+          target: `employee:${p.id}`,
+          name: personFullName(p),
+          designation: p.jobTitle ?? '',
+          employeeCode: p.employeeCode ?? '',
+          department: '',
+          branch: '',
+        });
+      }
+      if (validPending) {
+        if (pending.status === 'REGISTERED') {
+          records.push({
+            id: pending.id,
+            batchId: pending.batchId,
+            status: pending.status,
+            employeeId: pending.employeeId,
+          });
+        } else {
+          options.push({
+            target: `record:${pending.id}`,
+            name: personFullName(pending),
+            designation: pending.jobDesignation ?? '',
+            employeeCode: '',
+            department: '',
+            branch: '',
+            unavailable:
+              pending.status === 'EXCLUDED' ||
+              pending.batch.status === 'CANCELLED',
+          });
+        }
+      }
+      const target = row.employeeId
+        ? `employee:${row.employeeId}`
+        : row.pendingRecordId
+          ? `record:${row.pendingRecordId}`
+          : '__missing__';
+      const resolved = peopleIndex(options, records).resolve(
+        target,
+        'Department HOD',
+      );
+      if (resolved.state === 'ASSIGNED' && p) {
         return {
           ...summary,
           state: 'ASSIGNED',
@@ -288,15 +384,8 @@ export class EmsDirectoryService {
             avatarUrl: p.avatarUrl,
           },
         };
-      const pending = row.pendingRecord;
-      if (
-        pending &&
-        pending.organizationId === organizationId &&
-        pending.batch.organizationId === organizationId &&
-        !['EXCLUDED', 'REGISTERED'].includes(pending.status) &&
-        pending.batch.status !== 'CANCELLED'
-      )
-        return { ...summary, state: 'PENDING' };
+      }
+      if (resolved.state === 'PENDING') return { ...summary, state: 'PENDING' };
       return summary;
     });
   }

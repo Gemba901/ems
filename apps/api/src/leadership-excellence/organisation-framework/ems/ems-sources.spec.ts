@@ -37,7 +37,7 @@ const snapshot = (): EmsOrganisationSnapshot => ({
   people: [
     person('lead'),
     person('worker', {
-      branch: 'Head-office (Line 1)',
+      branch: 'Head-office',
       reporting: { managerId: 'lead', body: null, state: 'MANAGER' },
       jobTitle: 'Operator',
     }),

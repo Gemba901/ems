@@ -12,7 +12,7 @@ const person = (id: string, extra: Record<string, unknown> = {}) => ({
   employeeCode: ` ${id} `,
   jobTitle: 'Operator',
   departmentId: 'dept-a',
-  plantBranch: ' Head Office (Main) ',
+  plantBranch: ' Head Office ',
   section: null,
   employmentStatus: 'ACTIVE',
   avatarUrl: null,
@@ -267,6 +267,101 @@ describe('Recorded department HODs', () => {
       department: { organizationId: 'a' },
     });
   });
+  const pending = (extra: Record<string, unknown> = {}) => ({
+    id: 'draft',
+    batchId: 'batch',
+    organizationId: 'a',
+    status: 'READY',
+    firstName: 'Pending',
+    lastName: 'Lead',
+    middleName: null,
+    jobDesignation: 'Manager',
+    employeeId: null,
+    employee: null,
+    batch: { organizationId: 'a', status: 'READY' },
+    ...extra,
+  });
+  it.each([null, '', '   ', 'N/A'])(
+    'applies the chooser validation to a pending HOD with title %j',
+    async (jobDesignation) => {
+      const { tx, service } = fixture();
+      tx.emsDepartmentHod.findMany.mockResolvedValue([
+        row({
+          pendingRecordId: 'draft',
+          pendingRecord: pending({ jobDesignation }),
+        }),
+      ]);
+      expect(await service.readDepartmentHods(tx as never, 'a')).toMatchObject([
+        { state: 'NEEDS_ATTENTION', person: null },
+      ]);
+    },
+  );
+  it('resolves a saved pending HOD after registration, using current employee details and hiding draft identifiers', async () => {
+    const { tx, service } = fixture();
+    tx.emsDepartmentHod.findMany.mockResolvedValue([
+      row({
+        pendingRecordId: 'draft',
+        pendingRecord: pending({
+          status: 'REGISTERED',
+          employeeId: 'lead',
+          employee: { ...person('lead'), organizationId: 'a' },
+        }),
+      }),
+    ]);
+    const result = await service.readDepartmentHods(tx as never, 'a');
+    expect(result).toMatchObject([
+      { state: 'ASSIGNED', person: { id: 'lead', jobTitle: 'Operator' } },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/draft|Pending/);
+  });
+  it.each([
+    { organizationId: 'foreign-company' },
+    { employmentStatus: 'RETIRED' },
+    { jobTitle: 'N/A' },
+    { id: 'mismatched-employee' },
+  ])(
+    'does not grant HOD authority through an invalid registered-record alias: %j',
+    async (extra) => {
+      const { tx, service } = fixture();
+      tx.emsDepartmentHod.findMany.mockResolvedValue([
+        row({
+          pendingRecordId: 'draft',
+          pendingRecord: pending({
+            status: 'REGISTERED',
+            employeeId: 'lead',
+            employee: { ...person('lead'), organizationId: 'a', ...extra },
+          }),
+        }),
+      ]);
+      expect(await service.readDepartmentHods(tx as never, 'a')).toMatchObject([
+        { state: 'NEEDS_ATTENTION', person: null },
+      ]);
+    },
+  );
+  it.each([
+    { organizationId: 'foreign-company' },
+    { batch: { organizationId: 'foreign-company', status: 'READY' } },
+    { id: 'different-record' },
+  ])(
+    'rejects an unavailable or foreign pending-record alias: %j',
+    async (extra) => {
+      const { tx, service } = fixture();
+      tx.emsDepartmentHod.findMany.mockResolvedValue([
+        row({
+          pendingRecordId: 'draft',
+          pendingRecord: pending({
+            status: 'REGISTERED',
+            employeeId: 'lead',
+            employee: { ...person('lead'), organizationId: 'a' },
+            ...extra,
+          }),
+        }),
+      ]);
+      expect(await service.readDepartmentHods(tx as never, 'a')).toMatchObject([
+        { state: 'NEEDS_ATTENTION', person: null },
+      ]);
+    },
+  );
   it.each([
     ['UNASSIGNED', row({ isUnassigned: true })],
     [
@@ -274,6 +369,11 @@ describe('Recorded department HODs', () => {
       row({
         pendingRecordId: 'draft',
         pendingRecord: {
+          id: 'draft',
+          batchId: 'batch',
+          firstName: 'Pending',
+          lastName: 'Lead',
+          jobDesignation: 'Manager',
           organizationId: 'a',
           status: 'READY',
           batch: { organizationId: 'a', status: 'READY' },
@@ -362,18 +462,48 @@ describe('Employee detail access', () => {
     expect(emsDetailTier('HOD', ['manager'], 'other', links)).toBe('BASIC');
     expect(emsDetailTier('EMPLOYEE', ['worker'], 'top', links)).toBe('BASIC');
   });
-  it('does not grant reporting access through inactive people, loops, conflicts or missing managers', () => {
-    for (const extra of [
-      { employmentStatus: 'RESIGNED' },
-      { reportingManagerId: 'worker' },
-      { reportingManagerId: 'foreign' },
-      { reportsToBoard: true },
-    ]) {
+  it.each([{ employmentStatus: 'RESIGNED' }, { reportingManagerId: 'worker' }])(
+    'rejects an inactive or cyclic direct manager: %j',
+    (extra) => {
       const broken = links.map((p) =>
         p.id === 'manager' ? { ...p, ...extra } : p,
       );
       expect(emsDetailTier('HOD', ['manager'], 'worker', broken)).toBe('BASIC');
-    }
+    },
+  );
+  it.each([
+    { employmentStatus: 'RETIRED' },
+    { reportingManagerId: 'foreign' },
+    { reportingManagerId: 'top' },
+    { reportsToBoard: true, reportingManagerId: 'foreign' },
+  ])(
+    'preserves the valid direct-manager relationship despite a broken senior: %j',
+    (extra) => {
+      const changed = links.map((p) =>
+        p.id === 'top' ? { ...p, ...extra } : p,
+      );
+      expect(emsDetailTier('HOD', ['manager'], 'worker', changed)).toBe(
+        'MANAGER',
+      );
+    },
+  );
+  it.each([
+    { reportingManagerId: 'foreign' },
+    { reportsToBoard: true },
+    { reportingBody: 'OWNER' },
+    { pendingReportingRecordId: 'draft' },
+    { employmentStatus: 'RETIRED' },
+  ])('rejects an invalid edge between employee and viewer: %j', (extra) => {
+    const changed = links.map((p) =>
+      p.id === 'manager' ? { ...p, ...extra } : p,
+    );
+    expect(emsDetailTier('HOD', ['top'], 'worker', changed)).toBe('BASIC');
+  });
+  it('does not manufacture reporting authority from a cycle crossing the viewer', () => {
+    const changed = links.map((p) =>
+      p.id === 'top' ? { ...p, reportingManagerId: 'worker' } : p,
+    );
+    expect(emsDetailTier('HOD', ['manager'], 'worker', changed)).toBe('BASIC');
   });
   it.each(['BASIC', 'MANAGER', 'FULL'])(
     'returns only %s fields and resolves each related record inside the company',

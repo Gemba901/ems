@@ -34,7 +34,7 @@ suite('Shared EMS service on PostgreSQL', () => {
         "jobCategory" TEXT, "primaryWorkRole" TEXT, "machineProcess" TEXT, "hrRecordOwnerId" TEXT,
         "canBeLeader" BOOLEAN DEFAULT false, "canBeMember" BOOLEAN DEFAULT true, "canBeAssignedTasks" BOOLEAN DEFAULT true)`,
       'CREATE TABLE "EmsOnboardingBatch" (id TEXT PRIMARY KEY, "organizationId" TEXT, status TEXT)',
-      'CREATE TABLE "EmsOnboardingRecord" (id TEXT PRIMARY KEY, "organizationId" TEXT, "batchId" TEXT, status TEXT)',
+      'CREATE TABLE "EmsOnboardingRecord" (id TEXT PRIMARY KEY, "organizationId" TEXT, "batchId" TEXT, status TEXT, "firstName" TEXT, "middleName" TEXT, "lastName" TEXT, "jobDesignation" TEXT, "employeeId" TEXT)',
       'CREATE TABLE "EmsDepartmentHod" (id TEXT PRIMARY KEY, "departmentId" TEXT, "branchKey" TEXT, "branchLabel" TEXT, "employeeId" TEXT, "pendingRecordId" TEXT, "isUnassigned" BOOLEAN DEFAULT false)',
     ];
     for (const statement of sql) await db.$executeRawUnsafe(statement);
@@ -46,8 +46,9 @@ suite('Shared EMS service on PostgreSQL', () => {
       ('worker', 'a', 'worker-login', 'Worker', 'A', 'A1', 'foreign-dept', 'Head Office', 'ACTIVE', 'foreign', 'foreign'),
       ('lead', 'a', null, 'Leader', 'A', 'A2', 'd', 'Head Office', 'PROBATION', null, null),
       ('foreign', 'b', null, 'Private', 'B', 'B1', 'foreign-dept', 'Elsewhere', 'ACTIVE', null, null)`;
+    await db.$executeRaw`UPDATE "Employee" SET "jobTitle" = 'Production Manager' WHERE id = 'lead'`;
     await db.$executeRaw`INSERT INTO "EmsOnboardingBatch" VALUES ('batch', 'a', 'READY')`;
-    await db.$executeRaw`INSERT INTO "EmsOnboardingRecord" VALUES ('draft', 'a', 'batch', 'READY')`;
+    await db.$executeRaw`INSERT INTO "EmsOnboardingRecord" (id, "organizationId", "batchId", status, "firstName", "lastName", "jobDesignation") VALUES ('draft', 'a', 'batch', 'READY', 'Pending', 'Lead', 'Manager')`;
     await db.$executeRaw`INSERT INTO "EmsDepartmentHod" VALUES ('hod', 'd', 'headoffice', 'Head Office', 'lead', null, false), ('pending', 'empty', 'headoffice', 'Head Office', null, 'draft', false)`;
     service = new EmsDirectoryService(db as never);
   });
@@ -75,6 +76,91 @@ suite('Shared EMS service on PostgreSQL', () => {
       'PENDING',
     ]);
     expect(JSON.stringify(result)).not.toMatch(/Private|foreign|draft/);
+  });
+  it('rechecks a saved HOD against current name/title validation and recovers when corrected', async () => {
+    for (const title of ['', 'N/A']) {
+      await db.$executeRaw`UPDATE "Employee" SET "jobTitle" = ${title} WHERE id = 'lead'`;
+      expect(
+        (await service.getOrganisation('a')).hodAssignments.find(
+          (h) => h.departmentId === 'd',
+        ),
+      ).toMatchObject({
+        state: 'NEEDS_ATTENTION',
+        person: null,
+      });
+    }
+    await db.$executeRaw`UPDATE "Employee" SET "jobTitle" = 'Production Manager' WHERE id = 'lead'`;
+    expect(
+      (await service.getOrganisation('a')).hodAssignments.find(
+        (h) => h.departmentId === 'd',
+      ),
+    ).toMatchObject({
+      state: 'ASSIGNED',
+      person: { id: 'lead' },
+    });
+  });
+  it('keeps manager work access when a senior retires, but not when the direct manager retires', async () => {
+    await db.$executeRaw`INSERT INTO "UserOrganization" VALUES ('manager-login', 'a', 2)`;
+    await db.$executeRaw`INSERT INTO "Employee" (id, "organizationId", "userId", "firstName", "employmentStatus", "reportingManagerId", shift, "workStation") VALUES
+      ('senior-test', 'a', null, 'Senior', 'ACTIVE', null, null, null),
+      ('manager-test', 'a', 'manager-login', 'Manager', 'ACTIVE', 'senior-test', null, null),
+      ('report-test', 'a', null, 'Report', 'ACTIVE', 'manager-test', 'Day', 'Line 1')`;
+    try {
+      const before = await service.getPerson(
+        'a',
+        'manager-login',
+        'report-test',
+      );
+      expect(before).toMatchObject({
+        tier: 'MANAGER',
+        manager: { employeeId: 'manager-test' },
+        work: { shift: 'Day', workStation: 'Line 1' },
+      });
+      await db.$executeRaw`UPDATE "Employee" SET "employmentStatus" = 'RETIRED' WHERE id = 'senior-test'`;
+      expect(
+        await service.getPerson('a', 'manager-login', 'report-test'),
+      ).toEqual(before);
+      await db.$executeRaw`UPDATE "Employee" SET "employmentStatus" = 'RETIRED' WHERE id = 'manager-test'`;
+      const after = await service.getPerson(
+        'a',
+        'manager-login',
+        'report-test',
+      );
+      expect(after.tier).toBe('BASIC');
+      expect(after).not.toHaveProperty('work');
+    } finally {
+      await db.$executeRaw`DELETE FROM "Employee" WHERE id IN ('senior-test', 'manager-test', 'report-test')`;
+      await db.$executeRaw`DELETE FROM "UserOrganization" WHERE "userId" = 'manager-login'`;
+    }
+  });
+  it('validates pending HODs and follows their registered employee without exposing import identities', async () => {
+    const hod = async () =>
+      (await service.getOrganisation('a')).hodAssignments.find(
+        (h) => h.departmentId === 'empty',
+      );
+    try {
+      expect(await hod()).toMatchObject({ state: 'PENDING', person: null });
+      for (const title of ['', '  ', 'N/A']) {
+        await db.$executeRaw`UPDATE "EmsOnboardingRecord" SET "jobDesignation" = ${title} WHERE id = 'draft'`;
+        expect(await hod()).toMatchObject({
+          state: 'NEEDS_ATTENTION',
+          person: null,
+        });
+      }
+      await db.$executeRaw`UPDATE "EmsOnboardingRecord" SET status = 'REGISTERED', "employeeId" = 'lead' WHERE id = 'draft'`;
+      const assigned = await hod();
+      expect(assigned).toMatchObject({
+        state: 'ASSIGNED',
+        person: { id: 'lead', jobTitle: 'Production Manager' },
+      });
+      expect(JSON.stringify(assigned)).not.toMatch(/draft|Pending/);
+      await db.$executeRaw`UPDATE "EmsOnboardingRecord" SET "employeeId" = 'foreign' WHERE id = 'draft'`;
+      const denied = await hod();
+      expect(denied).toMatchObject({ state: 'NEEDS_ATTENTION', person: null });
+      expect(JSON.stringify(denied)).not.toMatch(/foreign|Private/);
+    } finally {
+      await db.$executeRaw`UPDATE "EmsOnboardingRecord" SET status = 'READY', "employeeId" = null, "jobDesignation" = 'Manager' WHERE id = 'draft'`;
+    }
   });
   it('honours the membership in the requested company and sanitises related detail names', async () => {
     const full = await service.getPerson('a', 'hr', 'worker');

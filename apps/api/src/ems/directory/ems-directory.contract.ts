@@ -14,7 +14,7 @@ export interface EmsDirectoryPerson {
   jobTitle: string | null;
   departmentId: string | null;
   branch: string | null;
-  /** Existing EMS normalised key; a label/key is not a permanent location record ID. */
+  /** Directory key preserves branch qualifiers; differs from legacy HOD storage keys. Not a permanent location ID. */
   branchKey: string;
   section: string | null;
   employmentStatus: string;

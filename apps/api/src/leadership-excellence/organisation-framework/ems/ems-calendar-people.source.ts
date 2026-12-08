@@ -1,3 +1,4 @@
+import { directoryBranchLabels } from 'src/ems/directory/ems-branch-identity';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from 'db';
 import { EmsDirectoryService } from 'src/ems/directory/ems-directory.service';
@@ -12,6 +13,7 @@ export class EmsCalendarPeopleSource implements CalendarPeopleSource {
     organizationId: string,
   ): Promise<CalendarDirectory> {
     const data = await this.directory.readDirectory(tx, organizationId);
+    const labels = directoryBranchLabels(data.people);
     return {
       source: 'EMS',
       loadedAt: data.loadedAt,
@@ -22,7 +24,7 @@ export class EmsCalendarPeopleSource implements CalendarPeopleSource {
         code: p.employeeCode,
         jobTitle: p.jobTitle,
         departmentId: p.departmentId,
-        branch: p.branch,
+        branch: labels.get(p.branchKey) ?? null,
         active: p.active,
       })),
     };

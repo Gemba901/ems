@@ -16,7 +16,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 
 export type OrgStatus = "ACTIVE" | "SUSPENDED" | "INACTIVE";
-export type ModuleType = "SIMS" | "EMS" | "CALENDAR" | "LEAVE" | "DWMS" | "STEEL" | "KAIZEN" | "SGA" | "WORK";
+export type ModuleType = "SIMS" | "EMS" | "CALENDAR" | "LEAVE" | "DWMS" | "STEEL" | "KAIZEN" | "SGA" | "WORK" | "FIVE_S" | "LEADERSHIP_EXCELLENCE";
 
 export interface CreateOrganizationPayload {
     name: string;
@@ -41,11 +41,13 @@ export const AVAILABLE_MODULES: { key: ModuleType; label: string; description: s
     { key: "EMS",      label: "EMS",      description: "Employee Master Data" },
     { key: "CALENDAR", label: "Calendar", description: "Visit Scheduling" },
     { key: "LEAVE",    label: "Leave",    description: "Leave Request Management" },
-    { key: "DWMS",     label: "RTW",      description: "Routine and Task Management: Tasks & Alerts" },
+    { key: "DWMS",     label: "RTM",      description: "Routine and Task Management: Tasks & Alerts" },
     { key: "STEEL",    label: "Steel Manufacturing", description: "Production Planning (Process 1)" },
     { key: "KAIZEN",   label: "Daily Gemba Kaizen", description: "Daily Gemba Walks & Kaizen Tracking" },
     { key: "SGA",      label: "Small Group Activities", description: "Team-based CAPDo Improvement Cycles" },
     { key: "WORK",     label: "Team Workspace", description: "Attendance, Projects, Tasks & Sprints" },
+    { key: "FIVE_S",   label: "5S Workplace", description: "20 Keys Key 1: 5S audits, red tags, actions & standards" },
+    { key: "LEADERSHIP_EXCELLENCE", label: "Leadership Excellence", description: "BEES Pillar 01: direction, planning, execution, reviews & performance intelligence" },
 ];
 
 export interface Organization {
@@ -209,15 +211,6 @@ export const AdminService = {
             body: JSON.stringify(data),
         }, token);
         return handleResponse<any>(res);
-    },
-
-    async updateCompanyTheme(token: string, primaryColor: string): Promise<{ id: string; primaryColor: string }> {
-        const res = await apiClient(`${API_URL}/employee/company/theme`, {
-            method: "PATCH",
-            headers: authHeaders(token),
-            body: JSON.stringify({ primaryColor }),
-        }, token);
-        return handleResponse<{ id: string; primaryColor: string }>(res);
     },
 
     async setAdminOrg(token: string, orgId: string): Promise<{ message: string; organization: Organization }> {

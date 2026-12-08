@@ -9,6 +9,17 @@ function req(path, { host = 'acme.example.test', method = 'GET', origin, headers
 }
 const json = (value, headers = {}, status = 200) => Response.json(value, { status, headers });
 
+test('routes Area 03 through the trusted company proxy', async () => {
+  const parts=['leadership-excellence','performance-planning','commands'];
+  const response=await proxyRequest(req(parts.join('/'),{method:'POST',origin:'https://acme.example.test',headers:{authorization:'Bearer test-access','content-type':'application/json'},body:JSON.stringify({action:'CREATE_PLAN'})}),parts,config,async(url,options)=>{
+    assert.equal(url.pathname,'/leadership-excellence/performance-planning/commands');
+    assert.equal(options.headers.get('x-gemba-tenant-hostname'),'acme.example.test');
+    assert.equal(options.headers.get('authorization'),'Bearer test-access');
+    return json({revision:1});
+  });
+  assert.equal(response.status,200);
+});
+
 for (const host of ['example.test.evil.org', 'a.b.example.test', 'api.example.test', 'ab.example.test', 'acme.example.test.', 'https://acme.example.test', 'acme.example.test:99999', 'acme.example.test:80', 'acme.example.test,evil.test']) {
   test(`rejects hostname ${host}`, () => assert.throws(() => workspace(host, config)));
 }
@@ -167,6 +178,13 @@ test('forwards Team Workspace routes with their query', async () => {
   const response = await proxyRequest(req('work/attendance/me?from=2026-10-01'), ['work', 'attendance', 'me'], config, async (url) => {
     assert.equal(url.href, 'https://internal.example.test/work/attendance/me?from=2026-10-01');
     return json({ items: [] });
+  });
+  assert.equal(response.status, 200);
+});
+test('forwards 5S routes with their query', async () => {
+  const response = await proxyRequest(req('five-s/actions?view=mine'), ['five-s', 'actions'], config, async (url) => {
+    assert.equal(url.href, 'https://internal.example.test/five-s/actions?view=mine');
+    return json([]);
   });
   assert.equal(response.status, 200);
 });

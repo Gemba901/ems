@@ -5,7 +5,7 @@ import { validateSync } from 'class-validator';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Role } from 'src/common/enum/role.enum';
 import { ROLES_KEY } from 'src/auth/decorators/roles.decorator';
-import { accessSuggestions, changeAccess, decideAccessSuggestions, employeeAccess, suggestAccess } from './ems-access';
+import { accessPeople, accessSuggestions, changeAccess, decideAccessSuggestions, employeeAccess, suggestAccess } from './ems-access';
 import { EmsAccessController } from './ems-access.controller';
 import { ChangeAccessDto, DecideAccessSuggestionsDto } from './dto/access.dto';
 import { suggestedAccessRole } from './onboarding-access';
@@ -110,6 +110,21 @@ describe('Change access', () => {
   });
 });
 
+describe('Access dialog: the people as they are now', () => {
+  it('returns each named person in this company with their current access and revision, in the order asked', async () => {
+    const { prisma } = setup([
+      { id: 'a', userId: 'u-a', role: 'EMPLOYEE', accessRevision: 4, suggestedAccess: 'HOD', suggestedAccessState: 'PENDING' },
+      { id: 'b', userId: null, role: null }, { id: 'x', userId: 'u-x', role: 'HR', organizationId: 'other' },
+    ]);
+    const result = await accessPeople(prisma, 'org', ['b', 'a', 'x']);
+    expect(result.people).toEqual([
+      { employeeId: 'b', name: 'b Test', role: null, revision: 0, suggestedAccess: null },
+      { employeeId: 'a', name: 'a Test', role: 'EMPLOYEE', revision: 4, suggestedAccess: 'HOD' },
+    ]);
+    await expect(accessPeople(prisma, 'org', [])).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
 describe('Suggested access from imports', () => {
   it('lists pending suggestions and approves them, giving the suggested role', async () => {
     const { prisma, state, role } = setup([
@@ -158,11 +173,18 @@ describe('Suggested access from imports', () => {
     expect(Reflect.getMetadata(ROLES_KEY, EmsAccessController.prototype.change)).toEqual([Role.SUPER_ADMIN, Role.ADMIN]);
     expect(Reflect.getMetadata(ROLES_KEY, EmsAccessController.prototype.decide)).toEqual([Role.SUPER_ADMIN, Role.ADMIN]);
     const bad = (cls: any, body: object) => validateSync(plainToInstance(cls, body)).length;
-    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'HOD', reason: 'Heads Stores' })).toBe(0);
-    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'SUPER_ADMIN', reason: 'Heads Stores' })).toBeGreaterThan(0);
-    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'HOD', reason: 'x' })).toBeGreaterThan(0);
-    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a'], decision: 'APPROVE' })).toBe(0);
-    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a'], decision: 'MAYBE' })).toBeGreaterThan(0);
+    const seen = { expectedRevisions: { a: 0 } };
+    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'HOD', reason: 'Heads Stores', ...seen })).toBe(0);
+    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'SUPER_ADMIN', reason: 'Heads Stores', ...seen })).toBeGreaterThan(0);
+    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'HOD', reason: 'x', ...seen })).toBeGreaterThan(0);
+    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a'], decision: 'APPROVE', ...seen })).toBe(0);
+    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a'], decision: 'MAYBE', ...seen })).toBeGreaterThan(0);
+    // Every person must carry the version that was reviewed: none, or one missing, is refused.
+    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a'], decision: 'APPROVE' })).toBeGreaterThan(0);
+    expect(bad(DecideAccessSuggestionsDto, { employeeIds: ['a', 'b'], decision: 'APPROVE', ...seen })).toBeGreaterThan(0);
+    expect(bad(ChangeAccessDto, { employeeIds: ['a'], role: 'HOD', reason: 'Heads Stores', expectedRevisions: { a: '0' } })).toBeGreaterThan(0);
+    const many = Array.from({ length: 201 }, (_, i) => `p${i}`);
+    expect(bad(DecideAccessSuggestionsDto, { employeeIds: many, decision: 'APPROVE', expectedRevisions: Object.fromEntries(many.map(id => [id, 0])) })).toBeGreaterThan(0);
   });
 });
 

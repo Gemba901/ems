@@ -60,7 +60,7 @@ export default function OnboardingDuplicateReview({ review, batchId, recordId, r
   return <section data-editor-field="duplicateReview" tabIndex={-1} aria-label="Duplicate-person review"
     className="min-w-0 space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-600">
     <h3 className="text-sm font-semibold text-amber-950">{hard ? 'Identity conflict' : review.reviewed ? 'Different person confirmed' : 'Possible duplicate person'}</h3>
-    <p className="text-xs text-amber-950">{hard ? 'Employee code or personal mobile conflicts with another record.' : review.reviewed ? 'Your different-person confirmation is saved.' : 'Check the matches before confirming this is a different person.'}</p>
+    <p className="text-xs text-amber-950">{hard ? 'Employee code or personal mobile conflicts with another record.' : review.reviewed ? `Confirmed as a different person from ${review.possibleMatches.length === 1 ? 'the match' : `all ${review.possibleMatches.length} matches`} below, on this record or theirs. Undo removes ${review.possibleMatches.length === 1 ? 'it' : 'them all'}.` : 'Check the matches before confirming this is a different person.'}</p>
     <details key={review.token}>
       <summary className="cursor-pointer text-xs font-semibold text-amber-950">Review {review.hardConflicts.length + review.possibleMatches.length} {review.hardConflicts.length + review.possibleMatches.length === 1 ? 'match' : 'matches'}</summary>
       <p className="mt-2 text-xs text-amber-950">{hard

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmsAccessService, type AccessChange } from "@/services/ems-access.service";
 import ChangeAccessDialog, { accessLabel } from "./ChangeAccessDialog";
+import { refreshAccessViews } from "./access-refresh";
 
 const ROLE_TONE: Record<string, string> = {
   SUPER_ADMIN: "bg-purple-100 text-purple-900", ADMIN: "bg-purple-100 text-purple-900", MANAGEMENT: "bg-blue-100 text-blue-800",
@@ -27,11 +28,8 @@ export default function EmployeeAccessCard({ employeeId, name, token }: { employ
   const key = ["ems-access", employeeId];
   const access = useQuery({ queryKey: key, queryFn: () => EmsAccessService.employee(employeeId, token) });
   const [changing, setChanging] = useState(false), [showAll, setShowAll] = useState(false), [notice, setNotice] = useState<string | null>(null);
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: key });
-    void client.invalidateQueries({ queryKey: ["employee", employeeId] });
-    void client.invalidateQueries({ queryKey: ["ems-access-suggestions"] });
-  };
+  // Reload every screen that shows access, the Employees list included, not just this card.
+  const refresh = () => { void refreshAccessViews(client); };
   const decide = useMutation({
     mutationFn: (decision: "APPROVE" | "DECLINE") => EmsAccessService.decide({ employeeIds: [employeeId], decision,
       expectedRevisions: { [employeeId]: access.data!.revision } }, token),

@@ -13,6 +13,7 @@ import { accessLabel } from "@/components/ems/ChangeAccessDialog";
 import { canRegisterOnboarding } from "@/components/ems/onboarding-access";
 import InvitationDialog from "@/components/ems/InvitationDialog";
 import ChangeAccessDialog from "@/components/ems/ChangeAccessDialog";
+import { refreshAccessViews } from "@/components/ems/access-refresh";
 import { canChangeAccess } from "@/components/ems/onboarding-access";
 import { EmsAccessService } from "@/services/ems-access.service";
 import { invitationBadge } from "@/components/ems/ems-invitations";
@@ -149,13 +150,17 @@ export default function EmsEmployeesPage() {
   const accessCount = allMatching ? Math.max(total, selected.size) : selected.size;
   async function openAccess() {
     setAccessNotice(null);
-    if (!allMatching) { setAccessPeople([...selected.entries()].map(([id, name]) => ({ id, name, role: employees.find(e => e.id === id)?.access }))); return; }
+    // The dialog reads everyone's current access when it opens and saves against that (see ChangeAccessDialog).
+    if (!allMatching) {
+      if (selected.size > MAX_ACCESS_PEOPLE) { setAccessNotice(`That's ${selected.size} people. Change access for ${MAX_ACCESS_PEOPLE} or fewer at a time.`); return; }
+      setAccessPeople([...selected.entries()].map(([id, name]) => ({ id, name }))); return;
+    }
     setAccessLoading(true);
     try {
       const people = new Map([...selected.entries()].map(([id, name]) => [id, { id, name } as { id: string; name: string; role?: string | null }]));
       for (let page = 1; page <= Math.ceil(Math.min(total, MAX_ACCESS_PEOPLE) / 100); page++) {
         const result = await EmsService.getEmployees(accessToken!, { ...listFilters, page, limit: 100 });
-        for (const e of result.data) people.set(e.id, { id: e.id, name: fullName(e), role: e.access });
+        for (const e of result.data) people.set(e.id, { id: e.id, name: fullName(e) });
       }
       if (people.size > MAX_ACCESS_PEOPLE) { setAccessNotice(`That's ${people.size} people. Narrow the filters to ${MAX_ACCESS_PEOPLE} or fewer.`); return; }
       setAccessPeople([...people.values()]);
@@ -354,9 +359,7 @@ export default function EmsEmployeesPage() {
         onClose={() => setAccessPeople(null)}
         onDone={result => {
           setAccessNotice(`${isAdmin ? 'Access changed' : 'Access change suggested'} for ${result.changed} ${result.changed === 1 ? 'person' : 'people'}${result.skipped.length ? `; ${result.skipped.length} skipped` : ''}.`);
-          void client.invalidateQueries({ queryKey: ['ems-employees'] });
-          void client.invalidateQueries({ queryKey: ['ems-access'] });
-          void client.invalidateQueries({ queryKey: ['ems-access-suggestions'] });
+          void refreshAccessViews(client);
         }} />}
     </div>
   </ProtectedRoute>;

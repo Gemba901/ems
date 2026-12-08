@@ -75,8 +75,33 @@ describe('"different people" saved per pair', () => {
     const decisions = before.pairDecisions(a);
     expect(decisions).toEqual([expect.objectContaining({ firstKey: 'record:a', secondKey: 'record:b', token: expect.stringMatching(/^[a-f0-9]{64}$/) })]);
     const after = createDuplicateIndex('org', [a, b], decisions);
-    expect(after.review(b)).toMatchObject({ requiresReview: false, blocked: false, possibleMatches: [] });
-    expect(after.review(b).clearedMatches.map(m => m.key)).toEqual(['record:a']);
+    // The other side shows the confirmed match too (with Undo), rather than "No matches".
+    expect(after.review(b)).toMatchObject({ requiresReview: false, blocked: false, reviewed: true, clearedMatches: [] });
+    expect(after.review(b).possibleMatches.map(m => m.key)).toEqual(['record:a']);
+  });
+
+  it('keeps both confirmations and Undo after A ≠ B (on A) and then A ≠ C (from C)', () => {
+    const c = person('c', { lastName: 'Ochiengg' });
+    const first = createDuplicateIndex('org', [a, b]);
+    const receiptOnA = receipt(first.review(a).token);
+    const afterB = first.pairDecisions(a);
+    // C arrives later; HR confirms C is a different person from A, on C's record.
+    const withC = createDuplicateIndex('org', [a, b, c], afterB);
+    const fromC = withC.pairDecisions(c).filter(d => d.firstKey === 'record:a' || d.secondKey === 'record:a');
+    const decided = [...afterB, ...fromC.map(d => ({ ...d, confirmedAt: '2026-12-01T09:00:00.000Z' }))];
+    const onA = createDuplicateIndex('org', [a, b, c], decided).review(a, receiptOnA);
+    expect(onA).toMatchObject({ reviewed: true, requiresReview: false, blocked: false, confirmedAt: '2026-12-01T09:00:00.000Z' });
+    expect(onA.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(onA.possibleMatches.map(m => m.key)).toEqual(['record:b', 'record:c']);
+  });
+
+  it('a record with one confirmed and one open match still asks for review', () => {
+    const c = person('c', { lastName: 'Ochiengg' });
+    const decisions = createDuplicateIndex('org', [a, b]).pairDecisions(a);
+    const result = createDuplicateIndex('org', [a, b, c], decisions).review(a);
+    expect(result).toMatchObject({ reviewed: false, requiresReview: true });
+    expect(result.possibleMatches.map(m => m.key)).toEqual(['record:c']);
+    expect(result.clearedMatches.map(m => m.key)).toEqual(['record:b']);
   });
 
   it('the confirming record keeps its confirmed matches and a token that undo can use', () => {

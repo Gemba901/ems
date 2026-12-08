@@ -56,6 +56,8 @@ export interface DuplicatePairDecision {
   firstKey: string;
   secondKey: string;
   token: string;
+  /** When HR saved it (read back from the database; not needed when saving). */
+  confirmedAt?: Date | string | null;
 }
 export interface DuplicateReview {
   token: string | null;
@@ -223,7 +225,7 @@ function pairToken(organizationId: string, a: IndexedPerson, b: IndexedPerson) {
 }
 
 export function createDuplicateIndex(organizationId: string, people: DuplicatePerson[], decisions: readonly DuplicatePairDecision[] = []) {
-  const decided = new Map(decisions.map(d => [pairKey(d.firstKey, d.secondKey), d.token]));
+  const decided = new Map(decisions.map(d => [pairKey(d.firstKey, d.secondKey), d]));
   const byKey = new Map<string, IndexedPerson>();
   for (const person of people) {
     if (person.organizationId !== organizationId || person.excluded || person.cancelled) continue;
@@ -256,7 +258,7 @@ export function createDuplicateIndex(organizationId: string, people: DuplicatePe
     for (const token of new Set(current.names)) for (const lookup of lookupTokens(token)) include(tokens, lookup);
     candidates.delete(current.key);
     const hardConflicts: DuplicateMatch[] = [], possibleMatches: DuplicateMatch[] = [];
-    const notes: DuplicateMatch[] = [], clearedMatches: DuplicateMatch[] = [];
+    const notes: DuplicateMatch[] = [], clearedMatches: DuplicateMatch[] = [], clearedAt: (Date | string | null)[] = [];
     const matchedPeople: IndexedPerson[] = [], openPairs: IndexedPerson[] = [], allPeople: IndexedPerson[] = [];
     for (const key of [...candidates].sort()) {
       const candidate = byKey.get(key)!;
@@ -273,15 +275,16 @@ export function createDuplicateIndex(organizationId: string, people: DuplicatePe
       if (reasons.length === 1 && reasons[0] === 'SIMILAR_NAME' && !detailsAgree(subject, candidate.person)) { notes.push(details); continue; }
       const pair = pairToken(organizationId, current, candidate);
       allPeople.push(candidate);
-      if (decided.get(pairKey(pair.firstKey, pair.secondKey)) === pair.token) { clearedMatches.push(details); continue; }
+      const decision = decided.get(pairKey(pair.firstKey, pair.secondKey));
+      if (decision?.token === pair.token) { clearedMatches.push(details); clearedAt.push(decision.confirmedAt ?? null); continue; }
       possibleMatches.push(details); matchedPeople.push(candidate); openPairs.push(candidate);
     }
-    return { current, hardConflicts, possibleMatches, notes, clearedMatches, matchedPeople, openPairs, allPeople };
+    return { current, hardConflicts, possibleMatches, notes, clearedMatches, clearedAt, matchedPeople, openPairs, allPeople };
   };
 
   return {
     review(subject: DuplicatePerson, receipt?: unknown): DuplicateReview {
-      const { current, hardConflicts, possibleMatches: open, notes, clearedMatches, matchedPeople, allPeople } = inspect(subject);
+      const { current, hardConflicts, possibleMatches: open, notes, clearedMatches, clearedAt, matchedPeople, allPeople } = inspect(subject);
       const tokenOf = (people: IndexedPerson[]) => people.length ? createHash('sha256')
         .update(JSON.stringify(['ems-duplicate-review-v1', organizationId, fingerprint(current), people.map(fingerprint)]))
         .digest('hex') : null;
@@ -289,15 +292,20 @@ export function createDuplicateIndex(organizationId: string, people: DuplicatePe
       const valid = (token: string | null) => !!(token && stored?.version === 1 && stored.token === token &&
         typeof stored.confirmedByUserId === 'string' && stored.confirmedByUserId.trim() &&
         typeof stored.confirmedAt === 'string' && Number.isFinite(Date.parse(stored.confirmedAt)));
-      // The record HR confirmed keeps showing its confirmed matches (and Undo). The other side of a
-      // confirmed pair simply has nothing left to review.
+      // A record whose matches are all confirmed as different people shows them, with Undo: whether HR confirmed
+      // them on this record (its receipt) or pair by pair from the other people's records (saved decisions). So a
+      // record confirmed against A, then against B from B's record, still shows both and can be undone.
       const allToken = tokenOf(allPeople);
-      const reviewed = !hardConflicts.length && open.length + clearedMatches.length > 0 && valid(allToken);
+      const receiptValid = valid(allToken);
+      const allPairsDecided = !open.length && clearedMatches.length > 0;
+      const reviewed = !hardConflicts.length && open.length + clearedMatches.length > 0 && (receiptValid || allPairsDecided);
+      const latestDecision = clearedAt.map(at => at ? new Date(at).toISOString() : null).filter((at): at is string => !!at).sort().at(-1) ?? null;
       const possibleMatches = reviewed ? [...open, ...clearedMatches].sort((a, b) => a.key.localeCompare(b.key)) : open;
       const token = reviewed ? allToken : tokenOf(matchedPeople);
       const requiresReview = possibleMatches.length > 0 && !reviewed;
       return { token, hardConflicts, possibleMatches, notes, clearedMatches: reviewed ? [] : clearedMatches, reviewed, requiresReview,
-        blocked: hardConflicts.length > 0 || requiresReview, confirmedAt: reviewed ? stored!.confirmedAt! : null };
+        blocked: hardConflicts.length > 0 || requiresReview,
+        confirmedAt: !reviewed ? null : receiptValid ? stored!.confirmedAt! : latestDecision };
     },
     /** The pair decisions to save when HR confirms this record is a different person from its open matches. */
     pairDecisions(subject: DuplicatePerson): DuplicatePairDecision[] {

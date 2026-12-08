@@ -5,11 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from 'db';
+import { NotificationType, Prisma } from 'db';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { NotificationsService } from 'src/notifications/notifications.service';
 import { Role } from 'src/common/enum/role.enum';
 import { EmsService } from '../ems.service';
-import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
+import { ACTIVE_EMPLOYMENT_STATUSES, isActiveEmployment } from '../employment-status';
 import { isReportingBody, REPORTING_BODIES, reportingBodyLabel } from '../reporting-bodies';
 import { retryOnboardingTransaction } from '../onboarding-transaction';
 import { contractStatus } from './contract-status';
@@ -73,11 +74,15 @@ const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const todayUtc = () => day(new Date().toISOString().slice(0, 10));
 const isoDay = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
 
+/** Where an employee reads and acknowledges their JD (the page shows their own record). */
+const JD_ACTION_URL = '/ems/lifecycle/employment-organisation-job';
+
 @Injectable()
 export class EmsEmploymentService {
   constructor(
     private readonly db: PrismaService,
     private readonly ems: EmsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The signed-in person, with their own employee record (needed for self and HOD scope). */
@@ -373,6 +378,8 @@ export class EmsEmploymentService {
         });
       }, SERIALIZABLE),
     );
+    // Moved department: they now hold a different position, so they get its JD.
+    if (dto.departmentId !== undefined) await this.issueCurrentJobDescription(viewer, employeeId);
     return this.record(viewer, employeeId);
   }
 
@@ -403,6 +410,8 @@ export class EmsEmploymentService {
       data[field] = value || null;
     }
     if (Object.keys(data).length) await this.db.employee.update({ where: { id: employeeId, organizationId }, data });
+    // New job title: a different position, so they get its JD.
+    if (data.jobTitle !== undefined) await this.issueCurrentJobDescription(viewer, employeeId);
     return this.record(viewer, employeeId);
   }
 
@@ -510,7 +519,7 @@ export class EmsEmploymentService {
     const key = positionKey(dto.jobTitle);
     if (!key) throw new BadRequestException('Job title is required.');
 
-    return retryOnboardingTransaction(() =>
+    const published = await retryOnboardingTransaction(() =>
       this.db.$transaction(async (tx) => {
         const department = await tx.department.findFirst({
           where: { id: dto.departmentId, organizationId },
@@ -541,14 +550,18 @@ export class EmsEmploymentService {
         });
       }, SERIALIZABLE),
     );
+    // Publishing issues it: everyone active in the position is asked to read and acknowledge it.
+    const holders = await this.activeHolders(organizationId, { departmentId: dto.departmentId, positionKey: key });
+    const { issued } = await this.issueVersion(viewer, published.id, displayJobTitle(dto.jobTitle), holders);
+    return { ...published, issued };
   }
 
   /** Issue a version to named people in the position, or to everyone in it who doesn't have it yet. */
   async issueJobDescription(viewer: EmploymentViewer, versionId: string, dto: IssueJobDescriptionDto) {
-    const { organizationId, userId } = viewer;
+    const { organizationId } = viewer;
     const version = await this.db.emsJobDescriptionVersion.findFirst({
       where: { id: versionId, organizationId },
-      include: { jobDescription: true, issues: { select: { employeeId: true } } },
+      include: { jobDescription: true },
     });
     if (!version) throw new NotFoundException('Job description version not found');
     const position = version.jobDescription;
@@ -557,25 +570,84 @@ export class EmsEmploymentService {
       'Only HR, or the HOD of this department, can issue its job descriptions.',
     );
 
-    const holders = (
-      await this.db.employee.findMany({
-        where: { organizationId, departmentId: position.departmentId, employmentStatus: { in: ACTIVE_EMPLOYMENT_STATUSES } },
-        select: { id: true, departmentId: true, jobTitle: true },
-      })
-    ).filter((p) => holdsPosition(p, position));
-    const holderIds = new Set(holders.map((p) => p.id));
-
+    const holderIds = new Set(await this.activeHolders(organizationId, position));
     const requested = dto.employeeIds ? [...new Set(dto.employeeIds)] : [...holderIds];
     if (requested.some((id) => !holderIds.has(id)))
       throw new BadRequestException('A job description can only be issued to active people in that position.');
-    const already = new Set(version.issues.map((i) => i.employeeId));
-    const toIssue = requested.filter((id) => !already.has(id));
-    if (toIssue.length)
-      await this.db.emsJobDescriptionIssue.createMany({
-        data: toIssue.map((employeeId) => ({ organizationId, versionId, employeeId, issuedByUserId: userId })),
-        skipDuplicates: true,
-      });
-    return { issued: toIssue.length, alreadyIssued: requested.length - toIssue.length };
+    return this.issueVersion(viewer, versionId, position.jobTitle, requested);
+  }
+
+  /** Active people whose department and job title make them holders of this position. */
+  private async activeHolders(organizationId: string, position: { departmentId: string; positionKey: string }) {
+    const people = await this.db.employee.findMany({
+      where: { organizationId, departmentId: position.departmentId, employmentStatus: { in: ACTIVE_EMPLOYMENT_STATUSES } },
+      select: { id: true, departmentId: true, jobTitle: true },
+    });
+    return people.filter((p) => holdsPosition(p, position)).map((p) => p.id);
+  }
+
+  /**
+   * Issue a version to these people (skipping anyone who already has it) and tell each newly issued
+   * person, as ACTION_REQUIRED, that they need to read and acknowledge it.
+   */
+  private async issueVersion(viewer: EmploymentViewer, versionId: string, jobTitle: string, employeeIds: string[]) {
+    const { organizationId, userId } = viewer;
+    const already = new Set(
+      (
+        await this.db.emsJobDescriptionIssue.findMany({
+          where: { versionId, employeeId: { in: employeeIds } },
+          select: { employeeId: true },
+        })
+      ).map((i) => i.employeeId),
+    );
+    const toIssue = employeeIds.filter((id) => !already.has(id));
+    if (!toIssue.length) return { issued: 0, alreadyIssued: employeeIds.length };
+
+    await this.db.emsJobDescriptionIssue.createMany({
+      data: toIssue.map((employeeId) => ({ organizationId, versionId, employeeId, issuedByUserId: userId })),
+      skipDuplicates: true,
+    });
+    const issues = await this.db.emsJobDescriptionIssue.findMany({
+      where: { versionId, employeeId: { in: toIssue } },
+      select: { id: true, employeeId: true, version: { select: { version: true } } },
+    });
+    try {
+      await this.notifications.createMany(
+        issues.map((i) => ({
+          employeeId: i.employeeId,
+          type: NotificationType.ACTION_REQUIRED,
+          module: 'EMS',
+          title: 'Please read your job description',
+          message:
+            i.version.version > 1
+              ? `Your job description for ${jobTitle} has been updated (version ${i.version.version}). Please read it and acknowledge it.`
+              : `Your job description for ${jobTitle} is ready. Please read it and acknowledge it.`,
+          actionUrl: JD_ACTION_URL,
+          metadata: { kind: 'JOB_DESCRIPTION_ISSUED', issueId: i.id, versionId },
+        })),
+      );
+    } catch {
+      // The issue is recorded either way; a failed alert must not undo it (it still shows on their record).
+    }
+    return { issued: toIssue.length, alreadyIssued: employeeIds.length - toIssue.length };
+  }
+
+  /** After a move into a new position: issue that position's latest JD to the person, if there is one. */
+  private async issueCurrentJobDescription(viewer: EmploymentViewer, employeeId: string) {
+    const { organizationId } = viewer;
+    const person = await this.db.employee.findFirst({
+      where: { id: employeeId, organizationId },
+      select: { departmentId: true, jobTitle: true, employmentStatus: true },
+    });
+    if (!person?.departmentId || !isActiveEmployment(person.employmentStatus)) return;
+    const key = positionKey(person.jobTitle);
+    if (!key) return;
+    const latest = await this.db.emsJobDescriptionVersion.findFirst({
+      where: { organizationId, jobDescription: { departmentId: person.departmentId, positionKey: key } },
+      orderBy: { version: 'desc' },
+      select: { id: true, jobDescription: { select: { jobTitle: true } } },
+    });
+    if (latest) await this.issueVersion(viewer, latest.id, latest.jobDescription.jobTitle, [employeeId]);
   }
 
   /** "I've read and accept this": only the person it was issued to, once. */

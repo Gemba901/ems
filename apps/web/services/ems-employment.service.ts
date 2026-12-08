@@ -33,7 +33,7 @@ export const EmsEmploymentService = {
   updateRole: (id: string, input: RoleInput, token: string) => call<unknown>(`${person(id)}/role`, token, "PATCH", input),
   jobDescriptions: (token: string) => call<JobDescriptionPosition[]>("/job-descriptions", token),
   publishVersion: (input: PublishVersionInput, token: string) =>
-    call<{ id: string; version: number }>("/job-descriptions/versions", token, "POST", input),
+    call<{ id: string; version: number; issued: number }>("/job-descriptions/versions", token, "POST", input),
   issue: (versionId: string, token: string, employeeIds?: string[]) =>
     call<unknown>(`/job-descriptions/versions/${encodeURIComponent(versionId)}/issue`, token, "POST", employeeIds ? { employeeIds } : {}),
   acknowledge: (issueId: string, token: string) =>

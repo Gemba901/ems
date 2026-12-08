@@ -138,7 +138,7 @@ function PositionPanel({ position }: { position: JobDescriptionPosition }) {
                 </Button>
               )}
               {issue.error && <p role="alert" className="text-caption text-danger">{issue.error.message}</p>}
-              {issue.isSuccess && <p role="status" className="text-caption text-success">Issued. They&apos;ll see it on My profile to acknowledge.</p>}
+              {issue.isSuccess && <p role="status" className="text-caption text-success">Issued. They&apos;ve been notified to read and acknowledge it.</p>}
             </>
           ) : <p className="text-body text-muted-foreground">No job description yet. Publish the first version below.</p>}
         </section>
@@ -146,7 +146,7 @@ function PositionPanel({ position }: { position: JobDescriptionPosition }) {
         <section className="space-y-3">
           <h3 className="text-section-title">{latest ? "Publish a new version" : "Publish version 1"}</h3>
           <p className="text-caption text-muted-foreground">
-            Publishing doesn&apos;t send it to anyone. Issue it afterwards; people who accepted an earlier version will need to accept the new one.
+            Publishing sends it to everyone in this position and notifies them to read and acknowledge it. People who acknowledged an earlier version will need to acknowledge the new one.
           </p>
           <PublishForm position={position} />
         </section>
@@ -265,7 +265,11 @@ function PublishForm({ position }: { position: JobDescriptionPosition }) {
         </TabsContent>
       </Tabs>
       {publish.error && <p role="alert" className="text-caption text-danger">{publish.error.message}</p>}
-      {publish.isSuccess && <p role="status" className="text-caption text-success">Published. Issue it to the people in this position when ready.</p>}
+      {publish.isSuccess && (
+        <p role="status" className="text-caption text-success">
+          Published{publish.data.issued ? ` and sent to ${publish.data.issued === 1 ? "1 person" : `${publish.data.issued} people`} to acknowledge` : ". Nobody active holds this position yet"}.
+        </p>
+      )}
       <div>
         <Button type="submit" disabled={!ready || publish.isPending}>
           <Upload aria-hidden /> {publish.isPending ? "Publishing…" : `Publish version ${(position.latestVersion?.version ?? 0) + 1}`}

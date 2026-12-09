@@ -1,7 +1,12 @@
 "use client";
 
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { EmsLifecycleService } from "@/services/ems-lifecycle.service";
+import { lastChanged, topGaps } from "./record-module";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +31,7 @@ import {
   moduleAvailability,
   moduleLabel,
   onboardingNumbers,
+  RECORD_MODULE_SLUGS,
   type LifecycleModule,
 } from "./lifecycle-modules";
 
@@ -64,17 +70,23 @@ export function LifecycleHub({ initialTab = "modules" }: { initialTab?: Lifecycl
                 href={href}
                 className="flex flex-1 flex-col gap-3 rounded-xl p-card transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <CardTop stage={stage} available completion={completion.get(stage.slug)} />
+                <CardTop stage={stage} available completion={completion.get(stage.slug)} numbered={manager} />
                 {stage.slug === "onboarding" ? (manager ? <OnboardingFigures /> : <MyOnboardingFigures />)
-                  : stage.slug === "attendance-leave" ? <LeaveAttendanceFigures /> : null}
+                  : stage.slug === "attendance-leave" ? <LeaveAttendanceFigures />
+                  : RECORD_MODULE_SLUGS.includes(stage.slug) ? (manager ? <RecordModuleFigures slug={stage.slug} /> : <MyRecordModuleFigures slug={stage.slug} />)
+                  : null}
               </Link>
-              {flows && <div className="px-card pb-3"><LifecycleFlow slug={stage.slug} title={stage.shortTitle} /></div>}
+              {/* Below the link: what the module is for (folded, the figures come first), then its data flow. */}
+              <div className="space-y-2 px-card pb-3">
+                <ModuleAbout stage={stage} />
+                {flows && <LifecycleFlow slug={stage.slug} title={stage.shortTitle} />}
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-2 rounded-xl border border-dashed border-foreground/30 p-card">
               <div className="flex flex-1 flex-col gap-2 text-muted-foreground">
-                <CardTop stage={stage} available={false} completion={completion.get(stage.slug)} />
-                <p className="line-clamp-2 text-caption">{stage.purpose}</p>
+                <CardTop stage={stage} available={false} completion={completion.get(stage.slug)} numbered={manager} />
+                <ModuleAbout stage={stage} />
               </div>
               {flows && <LifecycleFlow slug={stage.slug} title={stage.shortTitle} />}
             </div>
@@ -140,13 +152,15 @@ function useModuleCompletion(analytics: boolean) {
   return new Map((rows ?? []).map(([slug, percent]) => [slug, { percent, label }]));
 }
 
-function CardTop({ stage, available, completion }: {
+function CardTop({ stage, available, completion, numbered }: {
   stage: LifecycleModule; available: boolean; completion?: { percent: number; label: string };
+  /** "Module 2" over the title: for HR, Admin and Super Admin only; staff just see the name. */
+  numbered: boolean;
 }) {
   return (
     <span className="flex flex-col gap-1">
       <span className="flex items-center justify-between gap-2">
-        <span className="text-caption font-semibold text-muted-foreground">{stage.number === 0 ? "Start here" : moduleLabel(stage)}</span>
+        <span className="text-caption font-semibold text-muted-foreground">{stage.number === 0 ? "Start here" : numbered ? moduleLabel(stage) : null}</span>
         <Badge variant={available ? "success" : "neutral"}>{available ? "In use" : "Coming"}</Badge>
       </span>
       <span className="flex items-center justify-between gap-3">
@@ -158,6 +172,54 @@ function CardTop({ stage, available, completion }: {
         )}
       </span>
     </span>
+  );
+}
+
+/** A live card's description, folded under its figures. */
+function ModuleAbout({ stage }: { stage: LifecycleModule }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <Button variant="ghost" size="xs" type="button" aria-expanded={open} aria-controls={id} aria-label={`${stage.shortTitle}: about this module`}
+        onClick={() => setOpen((value) => !value)} className="-ml-2 text-muted-foreground">
+        <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        About this module
+      </Button>
+      {open && <p id={id} className="mt-1 text-caption text-muted-foreground">{stage.purpose}</p>}
+    </div>
+  );
+}
+
+/** HR: how complete this module is across current staff, its biggest gap (ties together) and this week's changes. */
+function RecordModuleFigures({ slug }: { slug: string }) {
+  const token = useAuthStore((state) => state.accessToken);
+  const people = useQuery({ queryKey: ["ems-module-people", slug], queryFn: () => EmsLifecycleService.modulePeople(slug, token!), enabled: !!token });
+  const data = people.data;
+  const top = data ? topGaps(data.gaps) : null;
+  return (
+    <LifecycleNumbers items={[
+      { label: "Complete", value: data ? `${data.complete}/${data.people.length}` : DASH },
+      // A card has room for one name: the first, "+1" for each tie, and all of them on hover.
+      { label: top ? `Top gap · ${top.missing}` : "Top gap",
+        value: !data ? DASH : !top ? "None" : <span title={top.text}>{top.labels[0]}{top.labels.length > 1 ? ` +${top.labels.length - 1}` : ""}</span> },
+      { label: "Changed this week", value: data?.changedThisWeek ?? DASH },
+    ]} />
+  );
+}
+
+/** Staff (and HODs, for themselves): what's missing, when it last changed, and the name BEES uses for them. */
+function MyRecordModuleFigures({ slug }: { slug: string }) {
+  const token = useAuthStore((state) => state.accessToken);
+  const mine = useQuery({ queryKey: ["ems-record-module", "me", slug], queryFn: () => EmsLifecycleService.myModule(slug, token!), enabled: !!token });
+  const view = mine.data;
+  const changed = view ? lastChanged(view) : null;
+  return (
+    <LifecycleNumbers items={[
+      { label: "Details missing", value: view?.completion ? view.completion.gaps.length : DASH },
+      { label: "Last updated", value: view ? (changed ? shortDate(changed) : "Not yet") : DASH },
+      { label: "Shown as", value: view ? <span title={view.person.name}>{view.person.name}</span> : DASH },
+    ]} />
   );
 }
 

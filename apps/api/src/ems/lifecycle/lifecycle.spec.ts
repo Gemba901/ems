@@ -49,6 +49,16 @@ const complete = {
   nationalId: '28900111',
   skillLevel: 'ADVANCED',
   trainingNeeded: false,
+  // Module 2's own details, as the database returns them.
+  emsPersonalDetails: {
+    preferredName: null,
+    countryOfBirth: 'Kenya',
+    personalEmail: 'N/A',
+    workMobile: '254711000222',
+    currentAddress: 'Kasarani, Nairobi',
+    countryOfResidence: 'Kenya',
+    residenceStatus: 'CITIZEN',
+  },
 };
 
 describe('life-cycle completion', () => {

@@ -1,0 +1,46 @@
+// EMS employee life cycle: details each module adds to an employee's record, and the record's change log.
+// One table per module (1:1 with Employee), so modules extend the record without new Employee columns.
+
+/// Module 2 (Personal, contact & address): the details BEES didn't hold before. Names, date of birth, gender,
+/// nationality, login mobile, work email and home address stay on Employee; nothing is copied here.
+model EmsPersonalDetails {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  employeeId         String   @unique
+  employee           Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  preferredName      String?  @db.VarChar(80)
+  countryOfBirth     String?  @db.VarChar(80)
+  /// "N/A" when the person has none.
+  personalEmail      String?  @db.VarChar(320)
+  /// International digits without "+", or "N/A" when the person has none.
+  workMobile         String?  @db.VarChar(32)
+  currentAddress     String?  @db.VarChar(500)
+  countryOfResidence String?  @db.VarChar(80)
+  residenceStatus    String?  @db.VarChar(40)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Every change to a life-cycle detail: who, when, what it was and what it became. HR edits now; self-service,
+/// approvals and "fill from imported columns" write here too.
+model EmsRecordChange {
+  id              String   @id @default(uuid())
+  organizationId  String
+  employeeId      String
+  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  module          String   @db.VarChar(60)
+  field           String   @db.VarChar(60)
+  oldValue        String?  @db.VarChar(1000)
+  newValue        String?  @db.VarChar(1000)
+  /// HR_EDIT | SELF_SERVICE | APPROVAL | IMPORT | SYSTEM
+  source          String   @db.VarChar(20)
+  changedByUserId String?
+  /// The name at the time, so the log still reads well if the account goes.
+  changedByName   String?  @db.VarChar(200)
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId, employeeId, createdAt])
+  @@index([employeeId, module])
+}

@@ -95,6 +95,15 @@ const inputCls = "w-full border border-border rounded-xl px-3 py-2 text-sm focus
 const selectCls = `${inputCls} bg-card`;
 const readonlyCls = `${inputCls} bg-muted text-muted-foreground cursor-default`;
 
+const GENDER_WORDS: Record<string, string> = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
+
+/** Under a detail this form only shows: where to change it (the life-cycle module page keeps a change history). */
+function ModuleLink({ id, slug, label }: { id: string; slug: string; label: string }) {
+  return (
+    <>Change it in <Link className="text-primary underline-offset-4 hover:underline" href={`/ems/employees/${encodeURIComponent(id)}/modules/${slug}`}>{label}</Link> (every change is logged).</>
+  );
+}
+
 const ROLE_COLORS: Record<string, string> = {
   SUPER_ADMIN: "bg-primary/10 text-primary",
   ADMIN: "bg-danger-subtle text-danger",
@@ -207,10 +216,7 @@ export default function EmployeeDetailPage() {
     setForm({
       employeeCode: employee.employeeCode ?? "",
       middleName: employee.middleName ?? "",
-      gender: employee.gender ?? undefined,
-      dateOfBirth: employee.dateOfBirth ? employee.dateOfBirth.split("T")[0] : "",
       nationalId: employee.nationalId ?? "",
-      nationality: employee.nationality ?? "",
       employmentType: employee.employmentType ?? undefined,
       jobTitle: employee.jobTitle ?? "",
       dateJoined: employee.dateJoined ? employee.dateJoined.split("T")[0] : "",
@@ -231,7 +237,8 @@ export default function EmployeeDetailPage() {
       canBeMember: employee.canBeMember,
       canBeLeader: employee.canBeLeader,
       whatsappNumber: employee.whatsappNumber ?? "",
-      homeAddress: employee.homeAddress ?? "",
+      // Gender, date of birth, nationality and home address are edited on the life-cycle module page (Personal &
+      // contact), where every change is logged; this form only shows them.
       emergencyContactName: employee.emergencyContactName ?? "",
       emergencyContactPhone: employee.emergencyContactPhone ?? "",
       emergencyContactRelationship: employee.emergencyContactRelationship ?? "",
@@ -723,22 +730,17 @@ export default function EmployeeDetailPage() {
                 <FormField label="Last Name">
                   <Input className={readonlyCls} value={employee.lastName} readOnly />
                 </FormField>
-                <FormField label="Gender">
-                  <NativeSelect className={selectCls} value={form.gender ?? ""} onChange={(e) => set("gender", e.target.value || undefined)}>
-                    <option value="">— Select —</option>
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="OTHER">Other</option>
-                  </NativeSelect>
+                <FormField label="Gender" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                  <Input className={readonlyCls} value={GENDER_WORDS[employee.gender ?? ""] ?? ""} readOnly />
                 </FormField>
-                <FormField label="Date of Birth" error={birthDateError ?? undefined}>
-                  <Input ref={birthDateInput} type="date" max={today} className={inputCls} value={form.dateOfBirth ?? ""} onChange={(e) => set("dateOfBirth", e.target.value)} />
+                <FormField label="Date of Birth" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                  <Input className={readonlyCls} value={employee.dateOfBirth ? employee.dateOfBirth.split("T")[0] : ""} readOnly />
                 </FormField>
                 <FormField label="National ID">
                   <Input className={inputCls} value={form.nationalId ?? ""} onChange={(e) => set("nationalId", e.target.value)} placeholder="ID number" />
                 </FormField>
-                <FormField label="Nationality">
-                  <Input className={inputCls} value={form.nationality ?? ""} onChange={(e) => set("nationality", e.target.value)} placeholder="e.g. Kenyan" />
+                <FormField label="Nationality" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                  <Input className={readonlyCls} value={employee.nationality ?? ""} readOnly />
                 </FormField>
               </div>
             </div>
@@ -843,7 +845,9 @@ export default function EmployeeDetailPage() {
                 <FormField label="Mobile Number (system)"><Input className={readonlyCls} value={employee.phone ?? ""} readOnly /></FormField>
                 <FormField label="Company Email (system)"><Input className={readonlyCls} value={employee.email ?? ""} readOnly /></FormField>
                 <FormField label="WhatsApp Number"><Input className={inputCls} value={form.whatsappNumber ?? ""} onChange={(e) => set("whatsappNumber", e.target.value)} placeholder="e.g. 254712345678" /></FormField>
-                <FormField label="Home Address"><Input className={inputCls} value={form.homeAddress ?? ""} onChange={(e) => set("homeAddress", e.target.value)} placeholder="Full home address" /></FormField>
+                <FormField label="Home Address" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                  <Input className={readonlyCls} value={employee.homeAddress ?? ""} readOnly />
+                </FormField>
                 <FormField label="Emergency Contact Name"><Input className={inputCls} value={form.emergencyContactName ?? ""} onChange={(e) => set("emergencyContactName", e.target.value)} placeholder="Full name" /></FormField>
                 <FormField label="Emergency Contact Phone"><Input className={inputCls} value={form.emergencyContactPhone ?? ""} onChange={(e) => set("emergencyContactPhone", e.target.value)} placeholder="254…" /></FormField>
                 <FormField label="Emergency Contact Relationship"><Input className={inputCls} value={form.emergencyContactRelationship ?? ""} onChange={(e) => set("emergencyContactRelationship", e.target.value)} placeholder="e.g. Spouse, Parent" /></FormField>

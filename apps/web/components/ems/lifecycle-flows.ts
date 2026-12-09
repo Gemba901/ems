@@ -29,8 +29,10 @@ export const MODULE_FLOWS: Record<string, ModuleFlow> = {
       plan("Induction (Modules 7 and 8)"), plan("Probation end on the calendar")],
   },
   "personal-contact-address": {
-    from: [plan("Employee self-service"), live("HR (on profiles)")],
-    to: [live("Notification channel (WhatsApp, email)"), plan("Contacts on the org chart and directory, per company settings"),
+    from: [live("HR (this module's page, every change logged)"), live("Onboarding import (names, mobile, email, gender, nationality)"),
+      plan("Employee self-service, with a code for login details"), plan("Import of the new details")],
+    to: [live("Preferred name on the org chart and My team"), plan("Preferred name in the greeting and top bar"),
+      live("Notification channel (WhatsApp, email)"), plan("Contacts on the org chart and directory, per company settings"),
       rec("Nationality → work permit need (Module 5)"), plan("Birthdays on the calendar")],
   },
   "family-emergency-guarantor": {

@@ -35,6 +35,7 @@ import { normalisePhone, storedPhone, phoneLookupDigits } from './onboarding-pho
 import { resolveReporting, ReportingRow } from './onboarding-hierarchy';
 import { createDuplicateIndex } from './onboarding-duplicates';
 import { duplicateImportPerson, duplicateFindings, refreshedDuplicateRecord, ONBOARDING_TEXT_FIELDS } from './onboarding-duplicate-context';
+import { PERSONAL_DETAILS_SELECT } from './lifecycle/record-modules';
 import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion } from './lifecycle/lifecycle-completion';
 
 class OnboardingDuplicateConflict extends BadRequestException {
@@ -112,6 +113,9 @@ const EMS_EMPLOYEE_SELECT = {
 
   // Skill
   skillLevel: true, trainingNeeded: true,
+
+  // Life-cycle Module 2 details (preferred name, personal email, current address…)
+  emsPersonalDetails: { select: PERSONAL_DETAILS_SELECT },
 
   // Steering Committee (read-only, derived)
   committeeMembers: {

@@ -18,6 +18,7 @@ export {
 export type Person = {
   id: string;
   name: string;
+  legalName?: string | null;
   employeeCode?: string | null;
   jobTitle: string | null;
   department: { id: string; name: string } | null;
@@ -224,7 +225,7 @@ export function searchPeople(people: Person[], term: string) {
       const name = normal(p.name),
         title = normal(p.jobTitle || "");
       const all = normal(
-        [p.name, p.jobTitle, p.department?.name, branchName(p)].join(" "),
+        [p.name, p.legalName, p.jobTitle, p.department?.name, branchName(p)].join(" "),
       );
       const score = !tokens.every((t) => all.includes(t))
         ? 99

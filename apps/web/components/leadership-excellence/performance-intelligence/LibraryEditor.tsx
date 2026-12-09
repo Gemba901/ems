@@ -27,6 +27,7 @@ import {
   Field,
   Modal,
 } from "../performance-planning/PlanningUi";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 export type LibrarySave = (command: LibraryCommand) => Promise<void>;
 export type LibraryRefresh = () => Promise<LibraryView>;
@@ -198,6 +199,7 @@ export function LibraryEditor({
   refreshLibrary: LibraryRefresh;
   onClose: () => void;
 }) {
+  const confirm = useConfirm();
   const recovery = useLibraryRecovery(
     data,
     entry,
@@ -256,12 +258,14 @@ export function LibraryEditor({
     setDirty(true);
     setForm((current) => ({ ...current, [key]: value }));
   };
-  const close = () => {
+  const close = async () => {
     if (
       !busy &&
       !recovery.refreshing &&
       (!dirty ||
-        window.confirm("Discard the unsaved changes to this definition?"))
+        (await confirm(
+          discardChanges("Your changes to this definition haven't been saved."),
+        )))
     )
       onClose();
   };

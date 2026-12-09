@@ -39,6 +39,7 @@ import { Table } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Button as UiButton } from "@/components/ui/button";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 const PATH = "/leadership-excellence/execution/results-entry";
 const frequencyName = (value: string) =>
@@ -177,6 +178,7 @@ function KpiRegister() {
 }
 
 function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
+  const confirm = useConfirm();
   const { data, run, busy, refresh, setUnsaved } = useExecution();
   const { assignments, scope, cycle } = useExecutionScope();
   const router = useRouter();
@@ -312,12 +314,15 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
       );
     }
   }
-  function switchVersion(value: string) {
+  async function switchVersion(value: string) {
     if (
       dirty &&
-      !window.confirm(
-        "You have unsaved entries. Leave this version without saving them?",
-      )
+      !(await confirm(
+        discardChanges(
+          "You have unsaved entries. Leave this version without saving them?",
+          "Leave",
+        ),
+      ))
     )
       return;
     router.push(
@@ -352,8 +357,13 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
       )}
       <Button
         variant="ghost"
-        onClick={() => {
-          if (!dirty || window.confirm("Leave without saving your entries?"))
+        onClick={async () => {
+          if (
+            !dirty ||
+            (await confirm(
+              discardChanges("Leave without saving your entries?", "Leave"),
+            ))
+          )
             router.push(
               `${PATH}?scope=${scope}&cycle=${encodeURIComponent(cycle)}`,
             );

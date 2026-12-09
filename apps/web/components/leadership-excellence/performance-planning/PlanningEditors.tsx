@@ -74,6 +74,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button as UiButton } from "@/components/ui/button";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 type Fields = Record<string, unknown>;
 const assignmentScheduleKey = (values: Fields) => JSON.stringify([
@@ -285,6 +286,7 @@ function PlanningItemEditor({
   onClose,
   onSaved,
 }: ItemEditorProps) {
+  const confirm = useConfirm();
   const { data, run, busy, refresh } = usePlanning();
   const token = useAuthStore((s) => s.accessToken);
   const [formRevision, setFormRevision] = useState(data.revision);
@@ -448,8 +450,9 @@ function PlanningItemEditor({
     document.data.startDate,
     document.data.endDate,
   );
-  const close = () => {
-    if (!dirty || window.confirm("Discard your unsaved changes?")) onClose();
+  const close = async () => {
+    if (!dirty || (await confirm(discardChanges("Your changes haven't been saved."))))
+      onClose();
   };
   const input = (key: string, label: string, type = "text", hint?: string) => (
     <Field label={label} hint={hint}>
@@ -2256,9 +2259,13 @@ function PlanningItemEditor({
                   disabled={busy}
                   onClick={async () => {
                     if (
-                      !window.confirm(
-                        "Delete this unreviewed draft item? Linked records cannot be deleted.",
-                      )
+                      !(await confirm({
+                        title: "Delete this draft item?",
+                        description:
+                          "Delete this unreviewed draft item? Linked records cannot be deleted.",
+                        confirmLabel: "Delete",
+                        destructive: true,
+                      }))
                     )
                       return;
                     try {

@@ -69,6 +69,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 type Fields = Record<string, unknown>;
 type Choice = readonly [string, string];
@@ -251,8 +252,10 @@ function Footer({
   );
 }
 function useClose(dirty: boolean, onClose: () => void) {
-  return () => {
-    if (!dirty || window.confirm("Discard your unsaved changes?")) onClose();
+  const confirm = useConfirm();
+  return async () => {
+    if (!dirty || (await confirm(discardChanges("Your changes haven't been saved."))))
+      onClose();
   };
 }
 

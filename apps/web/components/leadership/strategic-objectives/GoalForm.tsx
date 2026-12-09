@@ -39,6 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 const panel =
   "rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6";
@@ -197,6 +198,7 @@ export function GoalForm({
 }
 
 function GoalDraftForm({ options }: { options: FormOptions }) {
+  const confirm = useConfirm();
   const { service, registerLeaveGuard, confirmLeave } =
     useStrategicObjectives();
   const router = useRouter();
@@ -231,9 +233,9 @@ function GoalDraftForm({ options }: { options: FormOptions }) {
       registerLeaveGuard(() => {
         if (saved.current) return true;
         if (submitting.current) return false;
-        return !dirty || window.confirm("Discard your unsaved goal changes?");
+        return !dirty || confirm(discardChanges("Your changes to this goal haven't been saved."));
       }),
-    [dirty, registerLeaveGuard],
+    [confirm, dirty, registerLeaveGuard],
   );
   useEffect(() => {
     if (!dirty) return;
@@ -264,7 +266,7 @@ function GoalDraftForm({ options }: { options: FormOptions }) {
     );
   }
   function cancel() {
-    if (confirmLeave()) router.push(backHref);
+    void Promise.resolve(confirmLeave()).then((ok) => ok && router.push(backHref));
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

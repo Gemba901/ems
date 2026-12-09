@@ -166,8 +166,8 @@ export function ExecutionFrame({ children }: { children: ReactNode }) {
                   type="button"
                   className={`h-auto whitespace-normal rounded-md px-3 py-2 text-sm font-medium ${scope === value ? "bg-card text-primary shadow-sm" : "text-muted-foreground"}`}
                   aria-pressed={scope === value}
-                  onClick={() => {
-                    if (confirmNavigation())
+                  onClick={async () => {
+                    if (await confirmNavigation())
                       router.push(
                         `${pathname}?scope=${value}&cycle=${encodeURIComponent(cycle)}`,
                       );
@@ -183,10 +183,11 @@ export function ExecutionFrame({ children }: { children: ReactNode }) {
             <NativeSelect
               className={`${control} mt-1`}
               value={cycle}
-              onChange={(e) => {
-                if (!confirmNavigation()) return;
+              onChange={async (e) => {
+                const next = e.target.value;
+                if (!(await confirmNavigation())) return;
                 router.push(
-                  `${pathname}?scope=${scope}&cycle=${encodeURIComponent(e.target.value)}`,
+                  `${pathname}?scope=${scope}&cycle=${encodeURIComponent(next)}`,
                 );
               }}
             >
@@ -207,12 +208,13 @@ export function ExecutionFrame({ children }: { children: ReactNode }) {
               <NativeSelect
                 className={`${control} mt-1`}
                 value={department}
-                onChange={(e) => {
-                  if (confirmNavigation())
+                onChange={async (e) => {
+                  const next = e.target.value;
+                  if (await confirmNavigation())
                     setChoice({
                       ...choice,
                       user: data.actor.userId,
-                      department: e.target.value,
+                      department: next,
                     });
                 }}
               >

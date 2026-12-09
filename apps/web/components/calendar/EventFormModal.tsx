@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/patterns/ConfirmProvider";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -43,6 +44,7 @@ export function EventFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const confirm = useConfirm();
   const now = new Date();
   const baseDate = defaultDate ?? toYMD(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const showProspectField = quickCreateProspect || !!editing?.prospectOrgName;
@@ -161,7 +163,12 @@ export function EventFormModal({
         const result = await CalendarService.createEvent(payload, token);
         if (result.onLeaveWarnings.length > 0) {
           const names = result.onLeaveWarnings.map(w => w.name).join(", ");
-          if (!confirm(`${names} ${result.onLeaveWarnings.length === 1 ? "is" : "are"} on approved leave during this time. Create the event anyway?`)) {
+          const proceed = await confirm({
+            title: "Create the event anyway?",
+            description: `${names} ${result.onLeaveWarnings.length === 1 ? "is" : "are"} on approved leave during this time.`,
+            confirmLabel: "Create anyway",
+          });
+          if (!proceed) {
             setSaving(false);
             return;
           }

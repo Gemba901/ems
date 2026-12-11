@@ -11,6 +11,7 @@ import {
 import { useAuthStore } from "@/store/auth.store";
 import { Role } from "@/types/role";
 import { ModuleSidebar, type SidebarNavItem } from "@/components/shell/ModuleSidebar";
+import { useReturnLink } from "@/hooks/useReturnLink";
 
 interface LeaveSidebarProps {
   open?: boolean;
@@ -63,6 +64,8 @@ export function LeaveSidebar(props: LeaveSidebarProps) {
   const user = useAuthStore((state) => state.user);
   const userRole = user?.roleLevel;
   const byRole = (item: RoleNavItem) => !!userRole && item.allowedRoles.includes(userRole);
+  // "Back to EMS" instead of "Back to Gemba" while visiting from EMS.
+  const returnLink = useReturnLink();
 
   return (
     <ModuleSidebar
@@ -72,6 +75,7 @@ export function LeaveSidebar(props: LeaveSidebarProps) {
       subtitle="HR Module"
       homeHref="/leave"
       ariaLabel="Leave navigation"
+      backLink={returnLink ?? undefined}
       actions={[{ label: "Apply for Leave", shortLabel: "Apply", href: "/leave/apply", icon: Plus }]}
       groups={[
         { name: "Leave", items: LEAVE_NAV.filter(byRole) },

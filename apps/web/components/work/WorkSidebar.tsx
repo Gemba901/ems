@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { BarChart3, Clock, FolderKanban, Home, Settings, Users } from "lucide-react";
 import { ModuleSidebar, type SidebarNavGroup } from "@/components/shell/ModuleSidebar";
 import { useWorkContext } from "@/hooks/work/useWork";
+import { useReturnLink } from "@/hooks/useReturnLink";
 
 interface WorkSidebarProps {
   open?: boolean;
@@ -15,6 +16,8 @@ interface WorkSidebarProps {
 // My Team appears only for people with direct reports; Settings only for those who can edit it.
 export function WorkSidebar(props: WorkSidebarProps) {
   const { data: context } = useWorkContext();
+  // "Back to EMS" instead of "Back to Gemba" while visiting from EMS.
+  const returnLink = useReturnLink();
 
   const groups = useMemo<SidebarNavGroup[]>(
     () => [
@@ -40,6 +43,7 @@ export function WorkSidebar(props: WorkSidebarProps) {
       title="Team Workspace"
       homeHref="/work"
       ariaLabel="Team Workspace navigation"
+      backLink={returnLink ?? undefined}
       groups={groups}
     />
   );

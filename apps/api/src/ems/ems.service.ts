@@ -35,6 +35,7 @@ import { normalisePhone, storedPhone, phoneLookupDigits } from './onboarding-pho
 import { resolveReporting, ReportingRow } from './onboarding-hierarchy';
 import { createDuplicateIndex } from './onboarding-duplicates';
 import { duplicateImportPerson, duplicateFindings, refreshedDuplicateRecord, ONBOARDING_TEXT_FIELDS } from './onboarding-duplicate-context';
+import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion } from './lifecycle/lifecycle-completion';
 
 class OnboardingDuplicateConflict extends BadRequestException {
   constructor(readonly findings: ReturnType<typeof duplicateFindings>) {
@@ -59,49 +60,15 @@ class OnboardingAdminRegistrationRequired extends Error {}
 // An organisation setting changed, rather than a person's imported data.
 class OnboardingChannelChangedError extends Error {}
 
-// ── Field groups that define completeness ────────────────────────────────────
-export const EMS_GROUPS = {
-  IDENTITY:            ['firstName', 'lastName', 'employeeCode', 'middleName', 'gender', 'nationalId', 'dateOfBirth', 'nationality'],
-  WORK_ALLOCATION:     ['departmentId', 'employmentStatus', 'employmentType', 'jobTitle', 'dateJoined', 'plantBranch', 'workStation', 'section', 'subSection', 'shift', 'reportingManagerId', 'hodName', 'hodDesignation', 'beesAccessLevel'],
-  ROLE_RESPONSIBILITY: ['jobDescription', 'level', 'grade', 'jobCategory', 'primaryWorkRole', 'machineProcess'],
-  CONTACT:             ['phone', 'email', 'whatsappNumber', 'homeAddress', 'emergencyContactName', 'emergencyContactPhone'],
-  SKILL:               ['skillLevel'],
-} as const;
+// ── Completeness: by employee life-cycle module (see lifecycle/lifecycle-catalogue.ts) ──
+export { EMS_GROUPS };
+export type GroupKey = string;
 
-export type GroupKey = keyof typeof EMS_GROUPS;
-
-const ALL_FIELDS = Object.values(EMS_GROUPS).flat();
-const TOTAL_FIELDS = ALL_FIELDS.length; // 17
-
-function isFilled(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
-  if (typeof value === 'string') return value.trim().length > 0;
-  return true;
-}
-
+/** Overall and per-module completion, plus how many of onboarding's required details are missing. */
 export function calcEmployeeCompletion(emp: Record<string, unknown>) {
-  const groups: Record<string, number> = {};
-  let totalFilled = 0;
-
-  for (const [groupKey, fields] of Object.entries(EMS_GROUPS)) {
-    const filled = fields.filter((f) => f === 'reportingManagerId' ? isFilled(emp[f]) || emp.reportsToBoard === true || isReportingBody(emp.reportingBody) : isFilled(emp[f])).length;
-    groups[groupKey] = Math.round((filled / fields.length) * 100);
-    totalFilled += filled;
-  }
-
-  const overall = Math.round((totalFilled / TOTAL_FIELDS) * 100);
-  const lowestGroup = Object.entries(groups).sort(([, a], [, b]) => a - b)[0];
-
-  return { overall, groups, lowestGroup: lowestGroup[0] as GroupKey };
+  const { overall, groups, lowestGroup, requiredMissing } = lifecycleCompletion(emp);
+  return { overall, groups, lowestGroup, requiredMissing: requiredMissing.length };
 }
-
-const GROUP_LABELS: Record<GroupKey, string> = {
-  IDENTITY:            'Employee Basic Identity',
-  WORK_ALLOCATION:     'Work Allocation',
-  ROLE_RESPONSIBILITY: 'Role & Responsibility',
-  CONTACT:             'Contact',
-  SKILL:               'Skill',
-};
 
 function completionStatus(pct: number): { status: string; message: string } {
   if (pct >= 97) return { status: 'Excellent', message: 'Maintain discipline' };
@@ -1808,6 +1775,7 @@ export class EmsService {
               status: 'REGISTERED',
               employeeId: employee.id,
               registeredAt: new Date(),
+              registeredById: run?.actorId ?? null,
               validationErrors: Prisma.DbNull,
             },
           });

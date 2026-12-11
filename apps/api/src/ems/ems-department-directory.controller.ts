@@ -1,5 +1,5 @@
 import type { DepartmentPeopleQuery } from './ems-department-directory';
-import { Body, Controller, Get, Param, Patch, Query, Req, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { TrustedTenantContextGuard } from 'src/tenancy/trusted-tenant-context.guard';
 import { TenantGuard } from 'src/tenancy/tenant.guard';
@@ -16,6 +16,7 @@ import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
 import { departmentDirectory, departmentPeople } from './ems-department-directory';
 import { departmentHodChoices, saveDepartmentBranchHod, type DepartmentHodQuery } from './ems-department-hod';
 import { UpdateDepartmentBranchHodDto } from './dto/department-hod.dto';
+import { createEmsDepartment, deleteEmsDepartment, departmentDeleteBlockers, renameEmsDepartment } from './ems-department-admin';
 
 @Controller('ems/organisation/departments')
 @TenantRequired()
@@ -30,6 +31,26 @@ export class EmsDepartmentDirectoryController {
   }
   @Get()
   list(@Req() request: TenantRequest) { return departmentDirectory(this.db, this.company(request)); }
+  /** Add a department ({ name }). */
+  @Post()
+  create(@Body() body: { name?: unknown }, @Req() request: TenantRequest) {
+    return createEmsDepartment(this.db, this.company(request), body?.name);
+  }
+  /** Rename a department ({ name }); open imports naming the old name follow it. */
+  @Patch(':id')
+  rename(@Param('id') id: string, @Body() body: { name?: unknown }, @Req() request: TenantRequest) {
+    return renameEmsDepartment(this.db, this.company(request), id, body?.name);
+  }
+  /** Whether a department can be deleted, and if not, why (shown before asking to confirm). */
+  @Get(':id/delete-check')
+  deleteCheck(@Param('id') id: string, @Req() request: TenantRequest) {
+    const organizationId = this.company(request);
+    return this.db.$transaction((tx) => departmentDeleteBlockers(tx, organizationId, id));
+  }
+  @Delete(':id')
+  remove(@Param('id') id: string, @Req() request: TenantRequest) {
+    return deleteEmsDepartment(this.db, this.company(request), id);
+  }
   @Get(':id/people')
   people(@Param('id') id: string, @Query() query: DepartmentPeopleQuery, @Req() request: TenantRequest) {
     return departmentPeople(this.db, this.company(request), id, query);

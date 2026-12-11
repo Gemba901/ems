@@ -1,3 +1,4 @@
+import { Role } from "src/common/enum/role.enum";
 import "reflect-metadata";
 import { analysePeople, type ChartPerson } from "./org-chart.model";
 import { EmsOrgChartService } from "./org-chart.service";
@@ -106,13 +107,17 @@ describe("EMS org chart", () => {
     });
     expect(result.people[0]).toMatchObject({
       name: "Jane Test",
-      employeeCode: "EMP-0042",
+      // Staff don't get employee codes or employment status.
+      employeeCode: null,
       active: true, status: null,
       managerId: null,
       department: null,
     });
     expect(JSON.stringify(result)).not.toContain("foreign-");
-    expect(result.issues).toContainEqual({
+    // Without a managing role, reporting issues aren't sent; HR gets the unavailable manager flagged.
+    expect(result.issues).toEqual([]);
+    const forHr = await new EmsOrgChartService(db as any).read("org-a", Role.HR);
+    expect(forHr.issues).toContainEqual({
       employeeId: "a",
       kind: "MANAGER_UNAVAILABLE",
     });

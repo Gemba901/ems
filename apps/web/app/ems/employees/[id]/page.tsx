@@ -18,6 +18,7 @@ import EmployeeEmploymentStatusCard from "@/components/ems/EmployeeEmploymentSta
 import EmployeeInvitationCard from "@/components/ems/EmployeeInvitationCard";
 import EmployeeListNav from "@/components/ems/EmployeeListNav";
 import EmployeeImportedInformation from "@/components/ems/EmployeeImportedInformation";
+import { EmployeeLifecycle } from "@/components/ems/LifecycleRecord";
 import EmployeePeopleLinksCard from "@/components/ems/EmployeePeopleLinksCard";
 import EmployeeReportingCard from "@/components/ems/EmployeeReportingCard";
 import EmployeeOnboardingIdentity from "@/components/ems/EmployeeOnboardingIdentity";
@@ -32,7 +33,7 @@ import { useAuthStore } from "@/store/auth.store";
 import {
   EmsService, EmployeeProfile, CompletionResult,
   EMPLOYMENT_STATUS_LABELS, EMPLOYMENT_TYPE_LABELS, SKILL_LEVEL_LABELS,
-  GROUP_LABELS, UpdateEmployeeEmsPayload, GroupKey,
+  UpdateEmployeeEmsPayload,
 } from "@/services/ems.service";
 import { EmployeeService } from "@/services/employee.service";
 import {
@@ -48,20 +49,6 @@ import { useOrgModules } from "@/hooks/useOrgModules";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function ringColor(pct: number) {
-  if (pct >= 97) return "var(--success)";
-  if (pct >= 90) return "var(--info)";
-  if (pct >= 75) return "var(--warning)";
-  return "var(--danger)";
-}
-
-function statusLabel(pct: number) {
-  if (pct >= 97) return "Excellent";
-  if (pct >= 90) return "Good";
-  if (pct >= 75) return "Fair";
-  return "Poor";
-}
 
 function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -81,31 +68,6 @@ function yearsMonths(iso: string | null | undefined) {
 }
 
 // ── UI Primitives ─────────────────────────────────────────────────────────────
-
-function RingGauge({ pct, size = 100, strokeWidth = 9 }: { pct: number; size?: number; strokeWidth?: number }) {
-  const r = (size - strokeWidth) / 2;
-  const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct / 100);
-  return (
-    <div className="relative inline-flex" style={{ width: size, height: size }}>
-      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }} className="absolute">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--muted)" strokeWidth={strokeWidth} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={ringColor(pct)}
-          strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="font-bold text-foreground leading-none" style={{ fontSize: Math.max(size * 0.18, 10) }}>
-          {pct}%
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function CompletionBadge({ status }: { status: string }) {
-  const variant = status === "Excellent" ? "success" : status === "Good" ? "info" : status === "Fair" ? "warning" : "danger";
-  return <Badge variant={variant}>{status}</Badge>;
-}
 
 function CardHeader({ icon: Icon, title, iconColor = "text-primary", iconBg = "bg-primary/10" }: {
   icon: ElementType; title: string; iconColor?: string; iconBg?: string;
@@ -742,57 +704,8 @@ export default function EmployeeDetailPage() {
         {activeTab === "master-data" && employee && completion && (
           <div className="space-y-5">
 
-            {/* Completeness overview */}
-            <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-              <CardHeader icon={ClipboardList} title="Data Completeness" />
-              <div className="p-5">
-                {/* Overall score */}
-                <div className="flex items-center gap-4 mb-5 pb-5 border-b border-border">
-                  <RingGauge pct={completion.overall} size={72} strokeWidth={7} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-3xl font-black text-foreground leading-none tabular-nums">{completion.overall}<span className="text-base font-semibold text-muted-foreground">%</span></span>
-                      <CompletionBadge status={statusLabel(completion.overall)} />
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1.5">
-                      {(() => {
-                        const keys = Object.keys(GROUP_LABELS) as GroupKey[];
-                        const done = keys.filter((k) => (completion.groups[k] ?? 0) >= 90).length;
-                        return `${done} of ${keys.length} sections complete`;
-                      })()}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Section bars */}
-                <div className="space-y-3.5">
-                  {(Object.keys(GROUP_LABELS) as GroupKey[]).map((key) => {
-                    const pct = completion.groups[key] ?? 0;
-                    const sectionIcons: Record<GroupKey, ElementType> = {
-                      IDENTITY: User, WORK_ALLOCATION: Briefcase, ROLE_RESPONSIBILITY: FileText, CONTACT: Phone, SKILL: TrendingUp,
-                    };
-                    const Icon = sectionIcons[key];
-                    const color = ringColor(pct);
-                    return (
-                      <div key={key} className="flex items-center gap-3">
-                        <div className="h-7 w-7 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-                          <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-medium text-foreground truncate">{GROUP_LABELS[key]}</span>
-                            <span className="text-xs font-bold tabular-nums ml-2 shrink-0" style={{ color }}>{pct}%</span>
-                          </div>
-                          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                            <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: color }} />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            {/* Life cycle: completeness by module, record set-up and where each onboarding detail came from */}
+            {id && <EmployeeLifecycle employeeId={id} />}
 
             {/* Section 1 — Identity */}
             <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">

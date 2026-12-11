@@ -30,7 +30,11 @@ export type Person = {
   directReports?: number;
 };
 export type ChartData = {
-  capabilities?: { employmentDetails: boolean; inactivePeople: boolean };
+  capabilities?: {
+    employmentDetails: boolean; inactivePeople: boolean;
+    /** Whose reporting issues this viewer sees: everyone's (HR, Admin, Executives), their department's (HODs) or none. */
+    reportingIssues?: "all" | "department" | "none";
+  };
   people: Person[];
   issues: { employeeId: string; kind: string }[];
   source: string;
@@ -70,6 +74,16 @@ export const initials = (name: string) => {
 export const byName = (a: Person, b: Person) =>
   a.name.localeCompare(b.name, undefined, { numeric: true }) ||
   a.id.localeCompare(b.id);
+/**
+ * The chart still uses every reporting problem to lay itself out safely (loops, people with no manager), but only
+ * shows them to people allowed to see them: the server says whose, and lists the ones this viewer may see.
+ */
+function visibleIssues(data: ChartData, issues: Map<string, string[]>) {
+  const scope = data.capabilities?.reportingIssues;
+  if (!scope || scope === "all") return issues;
+  const allowed = new Set(data.issues.map((issue) => issue.employeeId));
+  return new Map([...issues].filter(([id]) => allowed.has(id)));
+}
 export function indexChart(data: ChartData) {
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const issues = new Map<string, string[]>();
@@ -187,7 +201,7 @@ export function indexChart(data: ChartData) {
     children,
     roots,
     connected,
-    issues,
+    issues: visibleIssues(data, issues),
     ancestors,
     descendants,
     peers,

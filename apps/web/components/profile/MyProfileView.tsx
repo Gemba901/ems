@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { TenantImage } from "@/components/files/TenantImage";
@@ -24,7 +24,7 @@ import { LeaveService, LEAVE_TYPE_LABELS } from "@/services/leave.service";
 import { Loader2, Camera, Mail, Phone, Hash, CalendarDays } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-type Tab = "overview" | "profile" | "leave" | "committees";
+type Tab = "overview" | "profile" | "modules" | "analytics" | "leave" | "committees";
 
 const GENDER_LABELS = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -163,8 +163,8 @@ function ProfilePhoto({ employee }: { employee: EmployeeProfile }) {
 }
 
 function ProfileHeader({
-  employee, tabs,
-}: { employee: EmployeeProfile; tabs: { key: Tab; label: string }[] }) {
+  employee, tabs, breadcrumbs, tabsAnchor,
+}: { employee: EmployeeProfile; tabs: { key: Tab; label: string }[]; breadcrumbs?: ReactNode; tabsAnchor: RefObject<HTMLDivElement | null> }) {
   const statusDot =
     employee.employmentStatus === "ACTIVE" ? "bg-success"
     : employee.employmentStatus === "PROBATION" ? "bg-warning-mark"
@@ -172,7 +172,9 @@ function ProfileHeader({
   const subtitle = [employee.jobTitle, employee.department?.name].filter(Boolean).join(" · ");
 
   return (
-    <section className="rounded-lg border border-border bg-card">
+    <>
+    {breadcrumbs}
+    <section className="rounded-t-lg border border-b-0 border-border bg-card">
       <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
         <ProfilePhoto employee={employee} />
         <div className="min-w-0 flex-1">
@@ -202,12 +204,17 @@ function ProfileHeader({
           </ul>
         </div>
       </div>
+    </section>
+    {/* The tabs stay in view on desktop (lg:sticky), so switching tabs always shows which one you're on. */}
+    <div ref={tabsAnchor} aria-hidden="true" className="-mt-5 h-0" />
+    <div className="-mt-5 rounded-b-lg border border-t-0 border-border bg-card lg:sticky lg:top-0 lg:z-20 lg:shadow-xs">
       <TabsList variant="line" aria-label="Profile sections" className="w-full justify-start overflow-x-auto border-t border-border px-5 sm:px-6">
         {tabs.map(({ key, label }) => (
           <TabsTrigger key={key} value={key} className="flex-none px-3">{label}</TabsTrigger>
         ))}
       </TabsList>
-    </section>
+    </div>
+    </>
   );
 }
 
@@ -286,9 +293,12 @@ function CompletenessPanel({ completion }: { completion: CompletionResult }) {
           );
         })}
       </ul>
-      {completion.overall < 90 && (
+      {(completion.overall < 100 || !!completion.requiredMissing) && (
         <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
-          Some details are missing. Ask HR to update your record.
+          {completion.requiredMissing
+            ? `${completion.requiredMissing} required ${completion.requiredMissing === 1 ? "detail is" : "details are"} missing. `
+            : "Some details are missing. "}
+          Ask HR to update your record.
         </p>
       )}
     </Panel>
@@ -512,10 +522,25 @@ function Committees({ memberships }: { memberships: EmployeeProfile["committeeMe
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export function MyProfileView() {
+/**
+ * EMS's My profile supplies its own parts (they live in EMS): `modules` and `analytics` tabs for the person's
+ * life-cycle record, a `completeness` side panel with the same figures, and `breadcrumbs` above the header.
+ */
+export function MyProfileView({ modules, analytics, completeness, breadcrumbs }: {
+  modules?: ReactNode; analytics?: ReactNode; completeness?: ReactNode; breadcrumbs?: ReactNode;
+} = {}) {
   const { accessToken } = useAuthStore();
   const { hasModule } = useOrgModules();
   const [tab, setTab] = useState<Tab>("overview");
+  const tabsAnchor = useRef<HTMLDivElement>(null);
+
+  /** Once the tabs have stuck to the top, a new tab starts from its own top rather than mid-page. */
+  function changeTab(next: Tab) {
+    setTab(next);
+    const anchor = tabsAnchor.current;
+    if (anchor && anchor.getBoundingClientRect().top < 0 && window.matchMedia("(min-width: 1024px)").matches)
+      requestAnimationFrame(() => window.scrollTo({ top: anchor.getBoundingClientRect().top + window.scrollY, behavior: "auto" }));
+  }
 
   const { data, isLoading: loading, error: queryError } = useQuery({
     queryKey: ["ems-my-profile"],
@@ -530,6 +555,8 @@ export function MyProfileView() {
   const tabs = [
     { key: "overview" as const, label: "Overview", show: true },
     { key: "profile" as const, label: "Profile", show: true },
+    { key: "modules" as const, label: "Modules", show: !!modules },
+    { key: "analytics" as const, label: "Analytics", show: !!analytics },
     { key: "leave" as const, label: "Leave", show: hasModule("LEAVE") },
     { key: "committees" as const, label: "Committees", show: (employee?.committeeMembers.length ?? 0) > 0 },
   ].filter((t) => t.show);
@@ -546,10 +573,10 @@ export function MyProfileView() {
       {employee && completion && (
         <Tabs
           value={tabs.some(({ key }) => key === tab) ? tab : "overview"}
-          onValueChange={(value) => setTab(value as Tab)}
+          onValueChange={(value) => changeTab(value as Tab)}
           className="gap-5"
         >
-          <ProfileHeader employee={employee} tabs={tabs} />
+          <ProfileHeader employee={employee} tabs={tabs} breadcrumbs={breadcrumbs} tabsAnchor={tabsAnchor} />
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5">
@@ -562,6 +589,8 @@ export function MyProfileView() {
                 <HolidaysPanel holidays={data?.upcomingHolidays ?? []} />
               </TabsContent>
               <TabsContent value="profile"><ProfileDetails employee={employee} /></TabsContent>
+              {modules && <TabsContent value="modules">{modules}</TabsContent>}
+              {analytics && <TabsContent value="analytics">{analytics}</TabsContent>}
               {tabs.some(({ key }) => key === "leave") && (
                 <TabsContent value="leave"><LeaveBalances /></TabsContent>
               )}
@@ -576,7 +605,7 @@ export function MyProfileView() {
                 reportees={data?.reportees ?? []}
                 total={data?.reporteeCount ?? 0}
               />
-              <CompletenessPanel completion={completion} />
+              {completeness ?? <CompletenessPanel completion={completion} />}
             </aside>
           </div>
         </Tabs>

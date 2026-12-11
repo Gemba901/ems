@@ -167,7 +167,7 @@ function ProfileHeader({
 }: { employee: EmployeeProfile; tabs: { key: Tab; label: string }[]; breadcrumbs?: ReactNode; tabsAnchor: RefObject<HTMLDivElement | null> }) {
   const statusDot =
     employee.employmentStatus === "ACTIVE" ? "bg-success"
-    : employee.employmentStatus === "PROBATION" ? "bg-warning"
+    : employee.employmentStatus === "PROBATION" ? "bg-warning-mark"
     : "bg-muted-foreground";
   const subtitle = [employee.jobTitle, employee.department?.name].filter(Boolean).join(" · ");
 

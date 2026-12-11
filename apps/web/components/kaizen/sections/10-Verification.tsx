@@ -117,7 +117,7 @@ function StageCard({ kaizen, stage, ctx, token, onSaved }: {
                 setError(null);
                 mutation.mutate("VERIFIED");
               }}
-              className="flex items-center gap-1.5 bg-success hover:bg-success disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg text-xs font-semibold transition-colors"
+              className="flex items-center gap-1.5 bg-success hover:bg-success/90 disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg text-xs font-semibold transition-colors"
             >
               {mutation.isPending && mutation.variables === "VERIFIED" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
               Verified

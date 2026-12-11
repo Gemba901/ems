@@ -238,7 +238,7 @@ function DepartmentSetup() {
             </ul>
             {invalid.length > 0 && <p className="text-sm text-warning">Entries needing attention will not be created. Correct those names in your employee workbook before importing affected employees.</p>}
             {selected.length > MAX_SETUP_NAMES && <p role="alert" className="text-sm text-danger">Select at most 100 new departments at a time.</p>}
-            <Button variant="ghost" type="button" disabled={busy || reading || selected.length === 0 || selected.length > MAX_SETUP_NAMES} onClick={() => void createSelected()} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary disabled:opacity-50 h-auto whitespace-normal">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}{busy ? "Creating departments…" : `Create ${selected.length} selected department${selected.length === 1 ? "" : "s"}`}</Button>
+            <Button variant="default" type="button" disabled={busy || reading || selected.length === 0 || selected.length > MAX_SETUP_NAMES} onClick={() => void createSelected()} className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}{busy ? "Creating departments…" : `Create ${selected.length} selected department${selected.length === 1 ? "" : "s"}`}</Button>
           </>}
         </>}
       </section>

@@ -23,7 +23,7 @@ import { Table } from "@/components/ui/table";
 const COUNT_PARTS = [
   { key: "REGISTERED",   label: "registered",      bar: "bg-success", text: "text-success" },
   { key: "READY",        label: "ready",           bar: "bg-info",    text: "text-info" },
-  { key: "NEEDS_FIXING", label: "need attention",  bar: "bg-warning/60",   text: "text-warning" },
+  { key: "NEEDS_FIXING", label: "need attention",  bar: "bg-warning-mark/60",   text: "text-warning" },
   { key: "DRAFT",        label: "not yet validated", bar: "bg-muted-foreground", text: "text-muted-foreground" },
   { key: "EXCLUDED",     label: "excluded",        bar: "bg-muted",   text: "text-muted-foreground" },
 ] as const;
@@ -320,7 +320,7 @@ export default function EmsOnboardingPage() {
           </div>
           <Link
             href="/ems/onboarding/new"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-info text-info-foreground hover:bg-info"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-info text-info-foreground hover:bg-info/90"
           >
             <Upload className="h-3.5 w-3.5" /> New import
           </Link>
@@ -405,14 +405,14 @@ export default function EmsOnboardingPage() {
               <div className="flex flex-wrap items-center gap-3 rounded-lg bg-info-subtle px-3 py-2 text-xs text-info">
                 <span className="font-semibold">{shownSelected.length} selected</span>
                 {toCancel.length > 0 && (
-                  <Button variant="ghost" type="button" disabled={!!bulkProgress} onClick={() => setBulkConfirm("cancel")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-warning/50 bg-card px-2.5 py-1 font-medium text-warning hover:bg-warning-subtle disabled:opacity-50 h-auto whitespace-normal">
+                  <Button variant="outline" type="button" disabled={!!bulkProgress} onClick={() => setBulkConfirm("cancel")}
+                    className="inline-flex items-center gap-1 rounded-lg border-warning/50 px-2.5 py-1 font-medium text-warning hover:bg-warning-subtle disabled:opacity-50 h-auto whitespace-normal">
                     <Ban className="h-3.5 w-3.5" /> Cancel {toCancel.length}
                   </Button>
                 )}
                 {toDelete.length > 0 && (
-                  <Button variant="ghost" type="button" disabled={!!bulkProgress} onClick={() => setBulkConfirm("delete")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-danger/50 bg-card px-2.5 py-1 font-medium text-danger hover:bg-danger-subtle disabled:opacity-50 h-auto whitespace-normal">
+                  <Button variant="outline" type="button" disabled={!!bulkProgress} onClick={() => setBulkConfirm("delete")}
+                    className="inline-flex items-center gap-1 rounded-lg border-danger/50 px-2.5 py-1 font-medium text-danger hover:bg-danger-subtle disabled:opacity-50 h-auto whitespace-normal">
                     <Trash2 className="h-3.5 w-3.5" /> Delete {toDelete.length} cancelled
                   </Button>
                 )}
@@ -472,7 +472,7 @@ export default function EmsOnboardingPage() {
                     <tr
                       key={batch.id}
                       onClick={() => router.push(`/ems/onboarding/${batch.id}`)}
-                      className={`transition-colors cursor-pointer ${selected.has(batch.id) ? "bg-info-subtle/60 hover:bg-info-subtle" : "hover:bg-muted"}`}
+                      className={`transition-colors cursor-pointer ${selected.has(batch.id) ? "bg-info-subtle/60 hover:bg-info-subtle/70" : "hover:bg-muted"}`}
                     >
                       {/* The tick box must not also open the row. */}
                       <td className="w-10 pl-5 py-3" onClick={(e) => e.stopPropagation()}>

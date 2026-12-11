@@ -195,20 +195,20 @@ function EmployeeActivitiesContent() {
               </p>
               <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   type="button"
                   disabled={pagination.page <= 1}
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
-                  className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" /> Previous
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   type="button"
                   disabled={pagination.page >= pagination.pages}
                   onClick={() => setPage((value) => Math.min(pagination.pages, value + 1))}
-                  className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
                 >
                   Next <ChevronRight className="h-3.5 w-3.5" />
                 </Button>

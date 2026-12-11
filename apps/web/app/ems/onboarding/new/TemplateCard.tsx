@@ -99,10 +99,10 @@ export default function TemplateCard({ channel = null }: { channel?: Communicati
     <>
       {/* Sits beside the file area: shows what's expected, without competing with "Choose file". */}
       <div className="flex h-full flex-col gap-3 rounded-xl border border-success/30 bg-success-subtle/50 p-4">
-        <Button variant="ghost"
+        <Button variant="outline"
           type="button"
           onClick={openPreview}
-          className="group relative block rounded-lg bg-card p-1.5 shadow-sm ring-1 ring-border hover:ring-success h-auto whitespace-normal"
+          className="group relative block rounded-lg p-1.5 shadow-sm ring-1 ring-border hover:ring-success h-auto whitespace-normal"
           aria-label="Preview BEES onboarding staff template"
         >
           <MiniSheet />

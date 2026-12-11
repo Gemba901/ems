@@ -47,12 +47,12 @@ const STATUS_LABELS: Record<SuggestionStatus, string> = {
 
 const STATUS_COLORS: Record<string, string> = {
   WAITING_FOR_REVIEW: "bg-muted-foreground",
-  UNDER_REVIEW: "bg-warning",
+  UNDER_REVIEW: "bg-warning-mark",
   SELECTED_FOR_SGA: "bg-primary",
   APPROVED_FOR_IMPLEMENTATION: "bg-success",
   IMPLEMENTED: "bg-success",
   REJECTED: "bg-danger",
-  ON_HOLD: "bg-warning",
+  ON_HOLD: "bg-warning-mark",
 };
 
 const statStyles = {

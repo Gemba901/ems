@@ -11,6 +11,7 @@ import {
   type ParentGoal,
   type Pillar,
   type PlanningDocument,
+  type PlanningCalendar,
   type SourceLink,
 } from "@/services/leadership-excellence/performance-planning.service";
 import {
@@ -35,6 +36,8 @@ import {
   programmeItemVersion,
 } from "@/services/leadership-excellence/performance-planning/programme";
 import { usePlanning } from "./PlanningProvider";
+import { PlanningCalendarFields } from "./PlanningCalendarFields";
+import { calendarDateBounds, calendarFrequencyChoices, savedPlanningCalendar } from "@/services/leadership-excellence/performance-planning/calendar-options";
 import { PlanningTemplateLibrary } from "./PlanningTemplateLibrary";
 import { DefinitionEditor } from "./PlanningEditors";
 import {
@@ -58,28 +61,18 @@ import {
   control,
   ErrorList,
   Field,
-  frequencies as reviewFrequencies,
   Modal,
+  goalDirections,
   responseLabels,
 } from "./PlanningUi";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 type Fields = Record<string, unknown>;
 type Choice = readonly [string, string];
-const directions: Choice[] = [
-  ["HIGHER", "Higher is better"],
-  ["LOWER", "Lower is better"],
-  ["MAINTAIN_MIN", "Maintain at least"],
-  ["MAINTAIN_MAX", "Maintain at most"],
-];
-const frequencies: Choice[] = [
-  ["DAILY", "Daily"],
-  ["WEEKLY", "Weekly"],
-  ["MONTHLY", "Monthly"],
-];
 const text = (fields: Fields, key: string) => String(fields[key] ?? "");
 const errorMessage = (cause: unknown) =>
   cause instanceof PlanningApiError && cause.status === 409
@@ -172,7 +165,7 @@ function useDraft(initial: Fields) {
         <option value="">Select…</option>
         {text(values, name) &&
           !options.some(([id]) => id === text(values, name)) && (
-            <option value={text(values, name)}>
+            <option value={text(values, name)} disabled>
               {text(values, name)} · Saved value
             </option>
           )}
@@ -201,6 +194,7 @@ function useDraft(initial: Fields) {
     setValues,
     applyTemplate,
     dirty,
+    markDirty: () => setDirty(true),
     input,
     area,
     select,
@@ -258,8 +252,10 @@ function Footer({
   );
 }
 function useClose(dirty: boolean, onClose: () => void) {
-  return () => {
-    if (!dirty || window.confirm("Discard your unsaved changes?")) onClose();
+  const confirm = useConfirm();
+  return async () => {
+    if (!dirty || (await confirm(discardChanges("Your changes haven't been saved."))))
+      onClose();
   };
 }
 
@@ -430,6 +426,7 @@ export function ProgrammeObjectiveEditor({
   onSaved: (id: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const [revision] = useState(data.revision);
   const [openingFingerprint] = useState(() =>
     planningDocumentFingerprint(document),
@@ -446,7 +443,8 @@ export function ProgrammeObjectiveEditor({
   const [error, setError] = useState("");
   const formId = useId();
   useEffect(() => { if (focusField) focusPlanningField(formId, focusField); }, [focusField, formId]);
-  const period = contributionDateBounds(planningPeriodBounds(document.cycle), document.data);
+  const planPeriod = contributionDateBounds(planningPeriodBounds(document.cycle), document.data);
+  const period = calendarDateBounds(calendar, planPeriod.startDate, planPeriod.endDate);
   const seedFinding = source ? reviewedSwotSources(data.documents, document.cycle).find((row) => sourceKey(row) === sourceKey(source))?.finding : undefined;
   const draft = useDraft({
     pillar: seedFinding?.pillar || "",
@@ -526,6 +524,7 @@ export function ProgrammeObjectiveEditor({
         "SAVE_ITEM",
         {
           kind: "objective",
+          ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}),
           ...(initial ? { id: initial.id } : {}),
           data: {
             ...values,
@@ -642,7 +641,7 @@ export function ProgrammeObjectiveEditor({
           />
           {sourceSuggestion && <div className="col-span-full rounded-lg bg-muted p-3 text-xs leading-5 text-muted-foreground">
             Suggested from {sourceSuggestion.code}: {sourceSuggestion.pillar} · {businessAlignmentLabels(sourceSuggestion).join(", ") || "No QCDSMT selected"}. The finding describes the condition; the objective describes the result, so a different pillar or alignment may be appropriate.
-            <Button type="button" size="xs" variant="link" onClick={() => { draft.set("pillar", sourceSuggestion.pillar); draft.set("alignments", sourceSuggestion.alignments?.length ? sourceSuggestion.alignments : sourceSuggestion.alignment ? [sourceSuggestion.alignment] : []); }}>Use finding's pillar and alignment</Button>
+            <Button type="button" size="xs" variant="link" onClick={() => { draft.set("pillar", sourceSuggestion.pillar); draft.set("alignments", sourceSuggestion.alignments?.length ? sourceSuggestion.alignments : sourceSuggestion.alignment ? [sourceSuggestion.alignment] : []); }}>Use finding&apos;s pillar and alignment</Button>
             {(sourceSuggestion.pillar !== values.pillar || JSON.stringify([...(sourceSuggestion.alignments || [])].sort()) !== JSON.stringify([...selectedAlignments].sort())) && area("alignmentReason", "Why does this objective use a different pillar or alignment?", "Explain the result's focus for reviewers; this explanation is optional.")}
           </div>}
           <div className="col-span-full">
@@ -719,7 +718,26 @@ export function ProgrammeObjectiveEditor({
             `Planning period: ${planningPeriodLabel(document.cycle)}.`,
             { min: period?.startDate, max: period?.endDate },
           )}
-          {select("reviewFrequency", "Review frequency", reviewFrequencies.map(([code, label]) => [code, label] as const))}
+          <div className="col-span-full">
+            <PlanningCalendarFields
+              calendar={calendar}
+              context={{
+                documentId: document.id,
+                ownerId: text(values, "ownerId"),
+                startDate: document.data.startDate,
+                endDate: document.data.endDate,
+              }}
+              people={data.references.people}
+              values={{ ownerId: text(values, "ownerId") }}
+              onResponsibility={draft.set}
+              disabled={busy || readOnly}
+              onChange={(selected) => {
+                setCalendar(selected);
+                draft.markDirty();
+              }}
+            />
+          </div>
+          {select("reviewFrequency", "Review frequency", calendarFrequencyChoices(calendar, "review"))}
           {area("definition", "Counting rule / KPI definition")}
           {area("dataSource", "Data source & verifier")}
           <Section title="Support & conditions" />
@@ -827,7 +845,7 @@ function useScopedDocument(
     })),
   );
   const created = useRef<{ id: string; scopeId: string } | null>(null);
-  const ensure = async (scopeId: string) => {
+  const ensure = async (scopeId: string, calendar?: PlanningCalendar) => {
     if (!scopeId)
       throw new Error(
         kind === "INDIVIDUAL"
@@ -872,7 +890,7 @@ function useScopedDocument(
     const creationRevision = data.revision;
     const id = await run(
       "CREATE_PLAN",
-      { kind, cycle, scopeId, ...bounds },
+      { kind, cycle, scopeId, ...bounds, ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}) },
       undefined,
       creationRevision,
     );
@@ -906,6 +924,7 @@ export function ProgrammeDepartmentEditor({
   onSaved: (documentId: string, id: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const currentDocument = document
     ? data.documents.find((plan) => plan.id === document.id)
     : undefined;
@@ -955,7 +974,8 @@ export function ProgrammeDepartmentEditor({
   const selectedParent = parents.find(
     (option) => parentKey(parentRef(option)) === parentKey(parent),
   );
-  const dateBounds = contributionDateBounds(contributionDateBounds(period, document?.data), selectedParent?.goal);
+  const parentBounds = contributionDateBounds(contributionDateBounds(period, document?.data), selectedParent?.goal);
+  const dateBounds = calendarDateBounds(calendar, parentBounds.startDate, parentBounds.endDate);
   const dateIssue = contributionDateIssue(text(values, "endDate"), dateBounds);
   const save = async () => {
     if (busy || readOnly) return;
@@ -967,11 +987,12 @@ export function ProgrammeDepartmentEditor({
       delete goalFields.departmentCode;
       delete goalFields.code;
       setError("");
-      const target = await scoped.ensure(departmentId);
+      const target = await scoped.ensure(departmentId, calendar);
       const id = await run(
         "SAVE_ITEM",
         {
           kind: "goal",
+          ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}),
           ...(initial ? { id: initial.id } : {}),
           data: {
             ...goalFields,
@@ -1062,7 +1083,7 @@ export function ProgrammeDepartmentEditor({
                 className={control}
                 value={departmentId}
                 disabled={!!document || !!scoped.createdId}
-                onChange={(event) => setDepartment(event.target.value)}
+                onChange={(event) => { setDepartment(event.target.value); setCalendar(undefined); }}
               >
                 <option value="">Choose a department</option>
                 {data.references.departments.map((department) => (
@@ -1105,7 +1126,7 @@ export function ProgrammeDepartmentEditor({
               step: "any",
             })}
             {input("target", "Target", "number", undefined, { step: "any" })}
-            {select("direction", "Improvement means", directions)}
+            {select("direction", "Improvement means", goalDirections)}
           </div>
           {input("baselinePeriod", "Baseline period & scope")}
           {input("source", "Data source")}
@@ -1149,8 +1170,27 @@ export function ProgrammeDepartmentEditor({
                 max: dateBounds.endDate,
               },
             )}
-            {select("frequency", "Operating review frequency", frequencies)}
+            {select("frequency", "Operating review frequency", calendarFrequencyChoices(calendar))}
           </div>
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              documentId: document?.id,
+              kind: "DEPARTMENT",
+              departmentId,
+              ownerId: text(values, "ownerId"),
+              startDate: document?.data.startDate || period?.startDate,
+              endDate: document?.data.endDate || period?.endDate,
+            }}
+            people={data.references.people}
+            values={{ ownerId: text(values, "ownerId") }}
+            onResponsibility={draft.set}
+            disabled={busy || readOnly}
+            onChange={(selected) => {
+              setCalendar(selected);
+              draft.markDirty();
+            }}
+          />
           {dateIssue && <p role="alert" className="text-sm text-warning">{dateIssue} Select a newer approved parent version if its deadline has changed.</p>}
         </fieldset>
       </form>
@@ -1201,6 +1241,7 @@ export function ProgrammeIndividualEditor({
   onSaved: (documentId: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const currentDocument = document
     ? data.documents.find((plan) => plan.id === document.id)
     : undefined;
@@ -1245,7 +1286,8 @@ export function ProgrammeIndividualEditor({
         plan.data.coordinatorIds.includes(data.actor.employeeId),
     );
   const close = useClose(dirty, onClose);
-  const period = contributionDateBounds(planningPeriodBounds(cycle), document?.data);
+  const planPeriod = contributionDateBounds(planningPeriodBounds(cycle), document?.data);
+  const period = calendarDateBounds(calendar, planPeriod.startDate, planPeriod.endDate);
   const employee = data.references.people.find(
     (person) => person.id === employeeId,
   );
@@ -1325,7 +1367,7 @@ export function ProgrammeIndividualEditor({
         };
       });
       setError("");
-      const target = await scoped.ensure(employeeId);
+      const target = await scoped.ensure(employeeId, calendar);
       if (!document && target.existing?.data.goals.length)
         throw new Error(
           "This employee already has a plan for the selected period. Open its existing plan to edit all goals together.",
@@ -1352,7 +1394,7 @@ export function ProgrammeIndividualEditor({
       );
       await run(
         "SAVE_GOALS",
-        { goals, removedIds },
+        { goals, removedIds, ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}) },
         target.id,
         target.revision,
       );
@@ -1411,6 +1453,7 @@ export function ProgrammeIndividualEditor({
                 disabled={!!document || !!scoped.createdId}
                 onChange={(event) => {
                   setEmployee(event.target.value);
+                  setCalendar(undefined);
                   setDirty(true);
                 }}
               >
@@ -1443,6 +1486,24 @@ export function ProgrammeIndividualEditor({
               {employee?.position || "—"}
             </p>
           </div>
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              documentId: document?.id,
+              kind: "INDIVIDUAL",
+              employeeId,
+              assigneeId: employeeId,
+              ownerId: employeeId,
+              startDate: planPeriod.startDate,
+              endDate: planPeriod.endDate,
+            }}
+            people={data.references.people}
+            disabled={busy || readOnly}
+            onChange={(selected) => {
+              setCalendar(selected);
+              setDirty(true);
+            }}
+          />
           {blocks.map((block, index) => {
             const fields = block.fields,
               parent = fields.parent as ParentGoal | null;
@@ -1602,7 +1663,7 @@ export function ProgrammeIndividualEditor({
                     "Missing stays empty, never zero.",
                   )}
                   {input("target", "Target", "number")}
-                  {select("direction", "Improvement means", directions)}
+                  {select("direction", "Improvement means", goalDirections)}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {input(
@@ -1611,7 +1672,7 @@ export function ProgrammeIndividualEditor({
                     "date",
                     `Allowed dates: ${dateBounds.startDate} to ${dateBounds.endDate}.`,
                   )}
-                  {select("frequency", "Review frequency", frequencies)}
+                  {select("frequency", "Review frequency", calendarFrequencyChoices(calendar))}
                 </div>
                 {dateIssue && <p className="text-sm text-warning" role="alert">{dateIssue}</p>}
                 {input("source", "Data source & verifier")}
@@ -1634,6 +1695,7 @@ export function ProgrammeIndividualEditor({
                   }
                   endDate={text(fields, "endDate") || period?.endDate || ""}
                   document={currentDocument || document}
+                  planCalendar={calendar}
                   readOnly={readOnly || busy}
                   onCreateDefinition={
                     canDefineKpi && !readOnly && !busy

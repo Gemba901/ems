@@ -88,7 +88,7 @@ export function NotificationsBell() {
                   <span
                     className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
                       n.type === "ACTION_REQUIRED"
-                        ? "bg-warning"
+                        ? "bg-warning-mark"
                         : n.type === "ALERT"
                         ? "bg-danger"
                         : "bg-info"

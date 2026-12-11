@@ -69,10 +69,10 @@ export function ChatWindow() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
-        <Button variant="ghost"
+        <Button variant="default"
           onClick={() => submit()}
           disabled={!input.trim() || isLoading}
-          className="p-2 rounded-full bg-info text-info-foreground hover:bg-info disabled:opacity-40 transition-colors h-auto whitespace-normal"
+          className="p-2 rounded-full disabled:opacity-40 h-auto whitespace-normal"
         >
           <Send size={14} />
         </Button>

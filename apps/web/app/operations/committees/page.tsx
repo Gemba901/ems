@@ -182,9 +182,9 @@ export default function CommitteesPage() {
             </p>
           </div>
           {isAdmin && (
-            <Button variant="ghost"
+            <Button variant="default"
               onClick={() => { setShowCreate((v) => !v); setCreateError(null); }}
-              className="flex items-center gap-2 bg-info hover:bg-info text-info-foreground px-4 py-2 rounded-xl text-sm font-medium transition-colors shadow-sm shrink-0 h-auto whitespace-normal"
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium shadow-sm shrink-0 h-auto whitespace-normal"
             >
               <Plus className="h-4 w-4" />
               New Committee
@@ -214,10 +214,10 @@ export default function CommitteesPage() {
                 ))}
               </NativeSelect>
               <div className="flex gap-2">
-                <Button variant="ghost"
+                <Button variant="default"
                   type="submit"
                   disabled={creating}
-                  className="bg-info hover:bg-info disabled:opacity-60 text-info-foreground px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors h-auto whitespace-normal"
+                  className="disabled:opacity-60 px-4 py-2.5 rounded-xl text-sm font-semibold h-auto whitespace-normal"
                 >
                   {creating ? "Creating..." : "Create"}
                 </Button>

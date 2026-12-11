@@ -33,12 +33,12 @@ export function RequestActions({
         onChange={(e) => setNote(e.target.value)}
       />
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={() => respond("APPROVED")} disabled={saving}
-          className="flex-1 text-xs font-semibold bg-success hover:bg-success text-success-foreground py-1.5 rounded-lg transition-colors disabled:opacity-50">
+        <Button variant="default" onClick={() => respond("APPROVED")} disabled={saving}
+          className="flex-1 text-xs font-semibold py-1.5 rounded-lg disabled:opacity-50">
           Approve
         </Button>
-        <Button variant="ghost" onClick={() => respond("REJECTED")} disabled={saving}
-          className="flex-1 text-xs font-semibold bg-danger hover:bg-danger text-danger-foreground py-1.5 rounded-lg transition-colors disabled:opacity-50">
+        <Button variant="destructive-solid" onClick={() => respond("REJECTED")} disabled={saving}
+          className="flex-1 text-xs font-semibold py-1.5 rounded-lg disabled:opacity-50">
           Reject
         </Button>
       </div>

@@ -8,6 +8,66 @@ that module developers need to know about. Put the newest entries first.
 Module developers can ask for kit changes in the monthly kit review. Bring
 the screen, the gap you hit, and what you used instead.
 
+## 2026-12-04: DESIGN.md and thinner field focus
+
+- New root [`DESIGN.md`](../../DESIGN.md): the short rulebook for consistent
+  UI, with a review checklist. It points back to `conventions.md` for detail.
+- Hand-styled fields and input groups now use one 1px focus ring:
+  `focus-visible:ring-1 focus-visible:ring-ring/30` (or `focus-within:` on
+  a group wrapper). The auth screens were moved to it. In an input group the
+  wrapper owns the border and ring, and the inner `Input` turns off its own.
+  The kit `Input` default (`ring-3`) is unchanged.
+- The sign-in method toggle on the login screen now uses kit `Tabs`, and
+  the label reads "Employee code".
+
+## 2026-12-04: PR #23 review follow-ups
+
+### Enforcement
+
+- New drift rule `ui-drift/ghost-override`: a `Button` with
+  `variant="ghost"` must not set its own base `bg-*` class in static class
+  text. Pick the variant that matches the look: `default` for a filled
+  action, `destructive-solid` for a filled danger action, `destructive` for
+  a subtle danger action, `secondary` for a soft or tinted fill, and
+  `outline` for a card-coloured button with a border. Selected-state toggles
+  that switch `bg-*` inside `${...}` or a ternary are still allowed. About
+  110 existing ghost buttons were moved to real variants.
+- Classes whose hover background matched their base background (no hover
+  feedback) were fixed. Where the override only repeated the variant's own
+  colour it was removed. Otherwise the hover now uses a tint (`/90` for
+  solid fills, `/70` for subtle ones).
+- The Frontend UI workflow now also runs `tsc --noEmit` for `web` and the
+  Jest kit tests (`test:ui-kit`).
+
+### Tokens
+
+- New `--warning-mark` token (`bg-warning-mark`, `fill-warning-mark`,
+  `stroke-warning-mark`). Use it for solid warning marks with no text on
+  them: dots, bars, rings and stars. `--warning` stays as the darker,
+  text-safe amber for warning text and icons.
+
+### Patterns and shell
+
+- `PageHeader` breadcrumbs now show a `/` separator between items and use
+  `next/link` for client-side navigation.
+- `ModuleSidebar` active items use `bg-primary/10 text-primary` with a
+  primary icon, so the active page stands out from hover.
+- Hand-built tab strips in My Day, DWMS home, 5S actions and 5S standards
+  now use `ui/tabs` (`role="tablist"`, arrow-key navigation).
+
+### Removed
+
+- The admin brand-colour picker, `AdminService.updateCompanyTheme` and the
+  `PATCH /employee/company/theme` endpoint. The theme comes from tokens only.
+  The `Organization.primaryColor` column stays because the calendar uses it
+  to colour client organisations.
+
+### Leadership Excellence
+
+- The screens merged in from staging (execution, performance intelligence,
+  performance planning, reviews and development) were moved onto the kit.
+  LEX is back to zero drift.
+
 ## 2026-11-27: Phase 5 completion and Phase 6 lock-in
 
 ### Enforcement

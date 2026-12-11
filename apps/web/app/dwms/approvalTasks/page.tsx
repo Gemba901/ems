@@ -302,7 +302,7 @@ function ApprovalTasksContent() {
                           href={task.completionAttachmentUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-2 rounded-xl border border-info bg-info-subtle px-3 py-2 text-xs font-semibold text-info transition hover:border-info hover:bg-info-subtle"
+                          className="inline-flex items-center gap-2 rounded-xl border border-info bg-info-subtle px-3 py-2 text-xs font-semibold text-info transition hover:border-info hover:bg-info-subtle/70"
                         >
                           <Paperclip className="h-3.5 w-3.5" />
                           <span>{task.completionAttachmentName || "View completion file"}</span>
@@ -314,21 +314,21 @@ function ApprovalTasksContent() {
                     {activeTab === "pending" && (
                       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center" onClick={(event) => event.stopPropagation()}>
                         <Button
-                          variant="ghost"
+                          variant="destructive"
                           type="button"
                           onClick={() => openApprovalModal({ action: "reject", id: task.id, title: task.title })}
                           disabled={saving}
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-danger bg-danger-subtle px-3 text-[11px] font-bold text-danger shadow-sm transition hover:bg-danger-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8 sm:rounded-full"
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8 sm:rounded-full"
                         >
                           <XCircle className="h-3.5 w-3.5" />
                           {saving ? "Rejecting..." : "Reject"}
                         </Button>
                         <Button
-                          variant="ghost"
+                          variant="default"
                           type="button"
                           onClick={() => openApprovalModal({ action: "approve", id: task.id, title: task.title })}
                           disabled={saving}
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-success px-3 text-[11px] font-bold text-success-foreground shadow-sm transition hover:bg-success disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8 sm:rounded-full"
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8 sm:rounded-full"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           {saving ? "Approving..." : "Approve"}
@@ -369,11 +369,11 @@ function ApprovalTasksContent() {
 
               <div className="flex justify-end gap-2">
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   type="button"
                   onClick={closeApprovalModal}
                   disabled={!!savingId}
-                  className="inline-flex h-9 items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-bold text-muted-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-9 items-center justify-center rounded-full px-4 text-xs font-bold text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancel
                 </Button>

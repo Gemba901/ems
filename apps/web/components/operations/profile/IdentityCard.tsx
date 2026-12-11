@@ -42,9 +42,9 @@ export const IdentityCard = ({ employee, canEditAvatar, onAvatarSave }: Identity
           />
         </div>
         {canEditAvatar && (
-          <Button variant="ghost"
+          <Button variant="secondary"
             onClick={() => setShowAvatarInput(true)}
-            className="absolute inset-0 flex items-center justify-center bg-foreground/40 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity h-auto whitespace-normal"
+            className="absolute inset-0 flex items-center justify-center rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity h-auto whitespace-normal"
             title="Update profile picture"
           >
             <Camera className="h-5 w-5 text-primary-foreground" />
@@ -99,10 +99,10 @@ export const IdentityCard = ({ employee, canEditAvatar, onAvatarSave }: Identity
               >
                 Cancel
               </Button>
-              <Button variant="ghost"
+              <Button variant="default"
                 onClick={handleAvatarSave}
                 disabled={saving || !avatarInput.trim()}
-                className="px-4 py-2 text-sm bg-info text-info-foreground rounded-lg hover:bg-info disabled:opacity-50 h-auto whitespace-normal"
+                className="px-4 py-2 text-sm rounded-lg disabled:opacity-50 h-auto whitespace-normal"
               >
                 {saving ? "Saving..." : "Save"}
               </Button>

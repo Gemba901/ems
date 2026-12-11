@@ -30,7 +30,7 @@ export default function RegistrationProgressPanel({ run, overall, disconnected, 
     : complete ? 'Registration finished' : paused ? 'Registration paused'
     : run?.status === 'FAILED' ? 'Registration needs attention' : 'Status unavailable';
   const tone = attention || paused
-    ? { border: 'border-warning', heading: 'bg-warning', track: 'bg-warning-subtle', fill: 'bg-warning' }
+    ? { border: 'border-warning', heading: 'bg-warning', track: 'bg-warning-subtle', fill: 'bg-warning-mark' }
     : complete
       ? { border: 'border-success', heading: 'bg-success', track: 'bg-success-subtle', fill: 'bg-success' }
       : { border: 'border-primary', heading: 'bg-primary', track: 'bg-primary/10', fill: 'bg-primary' };

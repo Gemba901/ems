@@ -163,7 +163,7 @@ export default function EmsEmployeesPage() {
             {!allMatching && pageAllSelected && total > pageIds.length && <> <Button variant="ghost" type="button" className="font-semibold underline h-auto whitespace-normal" onClick={() => setAllMatching(true)}>Select all {total} employees{narrowed ? ' matching your search/filters' : ''}</Button></>}
             {' '}<Button variant="ghost" type="button" className="text-primary underline h-auto whitespace-normal" onClick={() => { setSelected(new Map()); setAllMatching(false); }}>Clear</Button>
           </span>
-          <Button variant="ghost" type="button" onClick={() => setInviteOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-info px-3 py-1.5 font-semibold text-info-foreground hover:bg-info h-auto whitespace-normal">
+          <Button variant="default" type="button" onClick={() => setInviteOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold h-auto whitespace-normal">
             <Send className="h-3.5 w-3.5" /> Send invitations
           </Button>
         </div>}

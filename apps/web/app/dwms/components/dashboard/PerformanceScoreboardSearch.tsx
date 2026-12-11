@@ -19,10 +19,10 @@ export default function PerformanceScoreboardSearch({
   if (!open) {
     return (
       <Button
-        variant="ghost"
+        variant="outline"
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
+        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
       >
         <Search className="h-4 w-4 text-muted-foreground" />
         Search person

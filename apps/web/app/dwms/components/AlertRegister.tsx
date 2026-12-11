@@ -20,14 +20,14 @@ const MANAGEMENT_ROLES = new Set(["MANAGEMENT", "SUPER_ADMIN", "ADMIN", "HR"]);
 const alertTabs: DwmsTabItem<DwmsAlertListTab>[] = [
   { key: "MY_ALERTS", label: "My Alerts", dotColor: "bg-info" },
   { key: "TEAM_ALERTS", label: "My Team's Alerts", dotColor: "bg-info" },
-  { key: "DEPARTMENTAL", label: "Department Alerts", dotColor: "bg-warning" },
+  { key: "DEPARTMENTAL", label: "Department Alerts", dotColor: "bg-warning-mark" },
   { key: "ORGANISATIONAL", label: "Organization Alerts", dotColor: "bg-success" },
   { key: "OPENED_BY_ME", label: "Opened by Me" },
 ];
 
 const abnormalityTabs: DwmsTabItem<DwmsAlertListTab>[] = [
   { key: "MY_ABNORMALITIES", label: "My Abnormalities", dotColor: "bg-danger" },
-  { key: "TEAM_ABNORMALITIES", label: "My Team's Abnormalities", dotColor: "bg-warning" },
+  { key: "TEAM_ABNORMALITIES", label: "My Team's Abnormalities", dotColor: "bg-warning-mark" },
 ];
 
 const severityOptions = [

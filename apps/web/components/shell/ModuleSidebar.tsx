@@ -116,7 +116,7 @@ function RailLink({
       aria-label={fullLabel}
       aria-current={active ? "page" : undefined}
       className={`group flex w-[72px] flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-        active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+        active ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
       }`}
     >
       <span
@@ -263,11 +263,11 @@ export function ModuleSidebar({
                   onClick={onClose}
                   aria-current={active ? "page" : undefined}
                   className={`my-0.5 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
-                    active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                    active ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                   }`}
                 >
                   <item.icon
-                    className={`h-4 w-4 shrink-0 ${active ? "text-sidebar-accent-foreground" : "text-muted-foreground"}`}
+                    className={`h-4 w-4 shrink-0 ${active ? "text-primary" : "text-muted-foreground"}`}
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />

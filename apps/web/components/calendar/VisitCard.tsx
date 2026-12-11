@@ -199,10 +199,10 @@ export function VisitCard({
       {error && <p className="text-xs text-danger bg-danger-subtle px-2.5 py-1.5 rounded-lg">{error}</p>}
 
       {dirty && (
-        <Button variant="ghost"
+        <Button variant="default"
           onClick={handleSave}
           disabled={saving}
-          className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+          className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
           {saving ? "Saving…" : "Save Changes"}

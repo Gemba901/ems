@@ -36,7 +36,7 @@ export function OnboardingEdgeProgress({progress, overall}: {progress: BatchProg
   const included = overall ? overall.total - overall.excluded : progress.included;
   if (!included) return null;
   const segments: [number, string][] = overall ? [[overall.registered, 'bg-success']] : [[counts.registered, 'bg-success'], [counts.ready, 'bg-info'],
-    [counts.needsReview + counts.waiting, 'bg-warning'], [counts.needsFixing, 'bg-danger'], [counts.unchecked, 'bg-muted-foreground']];
+    [counts.needsReview + counts.waiting, 'bg-warning-mark'], [counts.needsFixing, 'bg-danger'], [counts.unchecked, 'bg-muted-foreground']];
   return <div data-edge-progress aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-1 flex h-1 overflow-hidden rounded-full bg-muted sm:hidden">
     {segments.map(([count, colour], index) => count
       ? <span key={index} className={cancelled ? 'bg-muted-foreground' : colour} style={{width: `${count / included * 100}%`}} />

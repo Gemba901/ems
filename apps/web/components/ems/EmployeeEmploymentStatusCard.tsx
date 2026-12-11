@@ -109,14 +109,14 @@ export default function EmployeeEmploymentStatusCard({ employeeId, employeeName,
           </label>
         </div>
         <p className="text-xs text-muted-foreground">Probation counts as active. Ordinary leave is handled as availability, separately from employment status.</p>
-        <div className="flex flex-wrap gap-2"><Button variant="ghost" type="button" disabled={busy} className={`h-auto whitespace-normal ${button} border-primary bg-primary text-primary-foreground`} onClick={review}>Review change</Button><Button variant="ghost" type="button" disabled={busy} className={`${button} h-auto whitespace-normal`} onClick={cancel}>Cancel</Button></div>
+        <div className="flex flex-wrap gap-2"><Button variant="default" type="button" disabled={busy} className={`h-auto whitespace-normal ${button} border-primary`} onClick={review}>Review change</Button><Button variant="ghost" type="button" disabled={busy} className={`${button} h-auto whitespace-normal`} onClick={cancel}>Cancel</Button></div>
       </> : <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 space-y-3 text-sm">
         <p className="font-semibold">Confirm for {employeeName}: {labels[snapshot.status]} → {labels[confirmation.status]}</p>
         <p className="break-words">Reason: {confirmation.reason}</p>
         <p>Takes effect now. This person will count as {group(confirmation.status).toLowerCase()} in this organisation. Their profile and reporting links remain available. This does not change their sign-in access or send an invitation.</p>
         {uncertain && <p className="font-medium text-warning">Confirmation has not been verified here. Retry the same confirmation, or reload the saved status before making another change.</p>}
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" autoFocus type="button" disabled={busy} className={`h-auto whitespace-normal ${button} border-primary bg-primary text-primary-foreground`} onClick={() => void save()}>{busy ? 'Saving…' : uncertain ? 'Retry confirmation' : 'Confirm change'}</Button>
+          <Button variant="default" autoFocus type="button" disabled={busy} className={`h-auto whitespace-normal ${button} border-primary`} onClick={() => void save()}>{busy ? 'Saving…' : uncertain ? 'Retry confirmation' : 'Confirm change'}</Button>
           {uncertain ? <Button variant="ghost" type="button" disabled={busy} className={`${button} h-auto whitespace-normal`} onClick={() => void open(true)}>Reload status to review</Button> : <><Button variant="ghost" type="button" disabled={busy} className={`${button} h-auto whitespace-normal`} onClick={() => setConfirmation(null)}>Back to edit</Button><Button variant="ghost" type="button" disabled={busy} className={`${button} h-auto whitespace-normal`} onClick={cancel}>Cancel</Button></>}
         </div>
       </div>}

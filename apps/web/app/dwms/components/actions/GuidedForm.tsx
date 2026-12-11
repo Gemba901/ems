@@ -304,11 +304,11 @@ export function GuidedFormSection({
             )}
             {next && (
               <Button
-                variant="ghost"
+                variant="outline"
                 type="button"
                 data-guide-continue
                 onClick={continueSection}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-muted px-4 py-2 text-xs font-semibold text-foreground transition hover:border-info hover:bg-info-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-foreground hover:border-info hover:bg-info-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
               >
                 Continue to {next.title.toLowerCase()}
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -35,7 +35,7 @@ function NewPasswordForm() {
 
   const getStrengthLabel = () => {
     if (strengthScore <= 1) return { label: "Weak", color: "bg-danger" };
-    if (strengthScore === 2) return { label: "Moderate", color: "bg-warning" };
+    if (strengthScore === 2) return { label: "Moderate", color: "bg-warning-mark" };
     return { label: "Strong", color: "bg-success" };
   };
 
@@ -74,9 +74,9 @@ function NewPasswordForm() {
             <p className="text-sm text-muted-foreground leading-relaxed mb-8">
               Your new password is active. Your temporary password has been invalidated and any other active sessions were signed out.
             </p>
-            <Button variant="ghost"
+            <Button variant="default"
               onClick={() => router.push("/login")}
-              className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium transition-all shadow-sm flex items-center justify-center h-auto whitespace-normal"
+              className="w-full py-3.5 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center h-auto whitespace-normal"
             >
               Continue to login
             </Button>
@@ -123,7 +123,7 @@ function NewPasswordForm() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => { setPassword(e.target.value); setError(null); }}
-                    className="w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus:ring-2 focus:ring-ring/20 focus:border-ring outline-none transition-all placeholder:text-muted-foreground font-mono"
+                    className="w-full px-4 py-3 bg-muted border border-border rounded-lg text-sm focus-visible:ring-1 focus-visible:ring-ring/30 focus-visible:border-ring outline-none transition-all placeholder:text-muted-foreground font-mono"
                     placeholder="••••••••••••"
                   />
                   <Button variant="ghost"
@@ -169,10 +169,10 @@ function NewPasswordForm() {
                   type={showPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={(e) => { setConfirmPassword(e.target.value); setError(null); }}
-                  className={`w-full px-4 py-3 bg-muted border rounded-lg text-sm focus:ring-2 outline-none transition-all font-mono ${
+                  className={`w-full px-4 py-3 bg-muted border rounded-lg text-sm focus-visible:ring-1 outline-none transition-all font-mono ${
                     mismatch
-                      ? "border-danger/50 focus:ring-danger/20 focus:border-danger"
-                      : "border-border focus:ring-ring/20 focus:border-ring"
+                      ? "border-danger/50 focus-visible:ring-danger/30 focus-visible:border-danger"
+                      : "border-border focus-visible:ring-ring/30 focus-visible:border-ring"
                   }`}
                   placeholder="••••••••••••"
                 />
@@ -203,10 +203,10 @@ function NewPasswordForm() {
                 </motion.div>
               )}
 
-              <Button variant="ghost"
+              <Button variant="default"
                 type="submit"
                 disabled={!canSubmit || loading}
-                className="w-full bg-info hover:bg-info text-info-foreground py-3.5 rounded-lg text-sm font-medium transition-all shadow-sm disabled:opacity-50 disabled:hover:bg-info flex items-center justify-center group h-auto whitespace-normal"
+                className="w-full py-3.5 rounded-lg text-sm font-medium shadow-sm disabled:opacity-50 flex items-center justify-center group h-auto whitespace-normal"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

@@ -185,7 +185,7 @@ export function VisitFormModal({
           {error && <p className="text-sm text-danger bg-danger-subtle px-3 py-2 rounded-xl">{error}</p>}
 
           <div className="flex gap-3 pt-1">
-            <Button variant="ghost" type="submit" disabled={saving || !clientOrgId} className="flex-1 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground py-2.5 rounded-xl text-sm font-semibold transition-colors">
+            <Button variant="default" type="submit" disabled={saving || !clientOrgId} className="flex-1 flex items-center justify-center gap-2 disabled:opacity-50 py-2.5 rounded-xl text-sm font-semibold">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               {saving ? "Saving…" : `Schedule ${visitCount > 1 ? `${visitCount} Visits` : "Visit"}`}
             </Button>

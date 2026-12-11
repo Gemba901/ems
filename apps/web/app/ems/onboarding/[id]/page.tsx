@@ -981,8 +981,8 @@ function RecordEditor({
             : currentIssues.length === 0 && issueList.length > 0 ? 'All changed · Save to check'
             : <>Next issue{position >= 0 ? ` · ${position + 1}/${issueList.length}` : ' ›'}</>}
         </Button>}
-        {!locked && <Button variant="ghost" type="button" onClick={() => void saveDraft()} disabled={saving || hodDirty} data-editor-save
-          className={`h-auto whitespace-normal inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-info text-info-foreground hover:bg-info focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 ${dirty ? '' : 'max-sm:hidden'}`}>
+        {!locked && <Button variant="default" type="button" onClick={() => void saveDraft()} disabled={saving || hodDirty} data-editor-save
+          className={`h-auto whitespace-normal inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 ${dirty ? '' : 'max-sm:hidden'}`}>
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
           <span className="max-sm:hidden">Save &amp; re-validate</span><span className="sm:hidden">Save</span>
         </Button>}
@@ -1773,20 +1773,20 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
             {progressOpen ? <ChevronDown aria-hidden="true" className="h-3 w-3 text-muted-foreground max-sm:hidden" /> : <ChevronRight aria-hidden="true" className="h-3 w-3 text-muted-foreground max-sm:hidden" />}
           </Button>}
           {batch && <OnboardingEdgeProgress overall={liveRegistrationTotals} progress={progress} />}
-          <Button variant="ghost"
+          <Button variant="default"
             onClick={() => validate.mutate()}
             disabled={busy || editorDirty || !batch || closed || countryUnsaved}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50 max-sm:hidden h-auto whitespace-normal"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50 max-sm:hidden h-auto whitespace-normal"
           >
             {validate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             Validate all
           </Button>
 
-          <Button variant="ghost"
+          <Button variant="default"
             onClick={() => { beginAction(); registration.stop.reset(); register.mutate(); }}
             disabled={registrationStartDisabled}
             title={adminRequiredReadyCount && !registerableReadyCount ? "An Admin must register the remaining Ready records" : readyCount === 0 ? "No records are ready to register" : undefined}
-            className={`h-auto whitespace-normal inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-success text-success-foreground hover:bg-success disabled:opacity-40 disabled:cursor-not-allowed max-sm:px-2.5 ${registerableReadyCount === 0 && !registration.buttonLabel ? 'max-sm:hidden' : ''}`}
+            className={`h-auto whitespace-normal inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed max-sm:px-2.5 ${registerableReadyCount === 0 && !registration.buttonLabel ? 'max-sm:hidden' : ''}`}
           >
             {registration.buttonLabel && !registration.disconnected ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
             {/* Phones: "Register 12", shown only when something is ready. */}
@@ -1873,9 +1873,9 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
                 <option value="">Choose a country</option>
                 {PHONE_COUNTRIES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
               </NativeSelect>
-              <Button variant="ghost" type="button" onClick={() => updateCountry.mutate(country)}
+              <Button variant="default" type="button" onClick={() => updateCountry.mutate(country)}
                 disabled={busy || editorDirty || closed || !country || !countryUnsaved}
-                className="rounded-lg bg-info px-4 py-2 text-sm font-semibold text-info-foreground disabled:opacity-50 h-auto whitespace-normal">
+                className="rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">
                 {updateCountry.isPending ? "Saving…" : "Save country & revalidate"}
               </Button>
             </div>
@@ -2016,8 +2016,8 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
             <p id="reporting-filter-help" className="text-xs text-muted-foreground">Full branch includes the selected person and their known descendants. Direct reports shows the next level. Only this import's records are listed.</p>
           </div>
           {advancedFilterCount > 0 && <div aria-label="Active additional filters" className="flex min-w-0 flex-wrap gap-1.5">
-            {filters.reportingTarget && <Button variant="ghost" type="button" disabled={foregroundBusy} onClick={() => changeFilters({...filters, reportingTarget: '', reportingLabel: ''})}
-              aria-label="Remove reporting branch filter" className="max-w-full break-words rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-left text-xs text-primary disabled:opacity-50 h-auto whitespace-normal">
+            {filters.reportingTarget && <Button variant="secondary" type="button" disabled={foregroundBusy} onClick={() => changeFilters({...filters, reportingTarget: '', reportingLabel: ''})}
+              aria-label="Remove reporting branch filter" className="max-w-full break-words rounded-full border border-primary/30 px-2.5 py-1 text-left text-xs text-primary disabled:opacity-50 h-auto whitespace-normal">
               Branch: {isReportingBody(selectedTarget) ? reportingBodyLabel(selectedTarget) : filterModel.people.find(person => person.target === selectedTarget)?.label || filters.reportingLabel || 'Selected person'} · {filters.scope === 'DIRECT' ? 'Direct reports' : 'Full branch'} <span aria-hidden="true">×</span>
             </Button>}
           </div>}

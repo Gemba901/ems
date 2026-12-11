@@ -64,11 +64,11 @@ function SaveableSection({
               <span className="text-success">Saved at {timeFormat.format(state.savedAt)}</span>
             ) : null}
           </span>
-          <Button variant="ghost"
+          <Button variant="outline"
             type="button"
             disabled={state.saving}
             onClick={save}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-foreground disabled:opacity-60"
           >
             {state.saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save
@@ -298,10 +298,10 @@ export default function SgaWorkspace({
           ))}
         </div>
         {gating.meetingReports.editable && (
-          <Button variant="ghost"
+          <Button variant="outline"
             type="button"
             onClick={addMeetingNote}
-            className="mb-2 inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
+            className="mb-2 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-foreground"
           >
             <Plus className="h-4 w-4" /> Add meeting note
           </Button>

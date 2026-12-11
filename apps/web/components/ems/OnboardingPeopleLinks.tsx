@@ -167,8 +167,8 @@ export function DepartmentHodEditor({recordId, returnTo, hod, options, importedN
     {confirmNeeded && !choosing && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">What will this save change?</summary>
       <p className="mt-1">The shared HOD for {scope}. {hod.affectedRecords} active import {hod.affectedRecords === 1 ? 'record' : 'records'} will be confirmed here. The person’s workplace and access role stay the same.</p></details>}
     <div className="flex flex-wrap items-center gap-3">
-      {confirmNeeded && !choosing && <Button variant="ghost" type="button" disabled={unavailable || !confirmationAllowed} onClick={save}
-        className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 h-auto whitespace-normal">{saving ? 'Saving HOD…' : dirty || hod.reviewKey ? 'Save HOD change' : 'Confirm HOD'}</Button>}
+      {confirmNeeded && !choosing && <Button variant="default" type="button" disabled={unavailable || !confirmationAllowed} onClick={save}
+        className="rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">{saving ? 'Saving HOD…' : dirty || hod.reviewKey ? 'Save HOD change' : 'Confirm HOD'}</Button>}
       {!choosing && <Button variant="ghost" ref={changeButton} type="button" disabled={unavailable} onClick={()=>{setChoosing(true);}} className="text-xs font-semibold text-primary underline disabled:opacity-50 h-auto whitespace-normal">{choice ? 'Change HOD' : 'Choose HOD'}</Button>}
       {dirty && <Button variant="ghost" type="button" disabled={saving || disabled} onClick={()=>{returnFocus.current=true;setChoice(initial);setBaseline(initial);setVersion(hod.version);setError(null);setChoosing(false);}}
         className="text-xs text-muted-foreground underline h-auto whitespace-normal">Discard HOD change</Button>}

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 
-const primary = "rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary disabled:opacity-50";
+const primary = "rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50";
 const secondary = "rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50";
 
 /**

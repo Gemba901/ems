@@ -118,11 +118,11 @@ export default function TaskCompletionDialog({
           />
           <div className="flex items-center justify-end gap-2 border-t border-border bg-muted px-5 py-3 sm:px-6">
             <Button
-              variant="ghost"
+              variant="outline"
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="min-h-10 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+              className="min-h-10 rounded-lg px-4 text-xs font-semibold text-foreground disabled:opacity-50"
             >
               Cancel
             </Button>

@@ -27,6 +27,7 @@ import {
   ProgrammeIndividualEditor,
 } from "./PlanningProgrammeEditors";
 import { PlanningProgrammeResults } from "./PlanningProgrammeResults";
+import { PlanningApprovedSource } from "./PlanningApprovedSource";
 import {
   PlanningProgrammeActions,
   ProgrammeActionEditor,
@@ -346,6 +347,7 @@ function ProgrammeWorkspaceContent({ stage }: { stage: Stage }) {
       active={stage === "individual" ? "personal" : stage}
     >
       <ErrorList error={error} />
+      <PlanningApprovedSource cycle={cycle} />
       {(stage === "findings" || stage === "review") && (
         <PlanningProgrammeFindings
           key={`${cycle}/${stage}`}

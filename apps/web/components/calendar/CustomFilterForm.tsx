@@ -151,10 +151,10 @@ export function CustomFilterForm({
           </div>
 
           <div className="flex gap-2 pt-1">
-            <Button variant="ghost"
+            <Button variant="default"
               type="submit"
               disabled={creating || !name.trim()}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold disabled:opacity-50"
             >
               {creating ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
               Save

@@ -241,11 +241,11 @@ function TaskPage() {
                 </span>
                 <div className="flex items-center gap-3">
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     aria-label="Previous page"
                     disabled={page <= 1 || isFetching}
                     onClick={() => setPage(page - 1)}
-                    className="rounded-lg border border-border bg-card p-2 disabled:opacity-40"
+                    className="rounded-lg p-2 disabled:opacity-40"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
@@ -253,11 +253,11 @@ function TaskPage() {
                     Page {page} of {data.pagination.pages}
                   </span>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     aria-label="Next page"
                     disabled={page >= data.pagination.pages || isFetching}
                     onClick={() => setPage(page + 1)}
-                    className="rounded-lg border border-border bg-card p-2 disabled:opacity-40"
+                    className="rounded-lg p-2 disabled:opacity-40"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Button>

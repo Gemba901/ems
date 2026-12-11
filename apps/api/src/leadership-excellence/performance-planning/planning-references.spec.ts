@@ -43,12 +43,19 @@ function fixture() {
   const schedules = {
     getSchedule: jest.fn().mockResolvedValue({ ...DEFAULT_SCHEDULE }),
   };
+  const area02 = {
+    listApproved: jest.fn().mockResolvedValue([]),
+    applicable: jest.fn().mockResolvedValue([]),
+    resolve: jest.fn().mockResolvedValue(null),
+    responsibilityDefaults: jest.fn(),
+  };
   const service = new PlanningReferencesService(
     db as never,
     direction as never,
     framework as never,
     library as never,
     schedules as never,
+    area02 as never,
   );
   const user = {
     userId: 'user-1',
@@ -56,10 +63,46 @@ function fixture() {
     roleLevel: 'HOD',
     email: null,
   } as never;
-  return { db, direction, framework, library, schedules, service, user };
+  return {
+    db,
+    direction,
+    framework,
+    library,
+    schedules,
+    service,
+    user,
+    area02,
+  };
 }
 
 describe('planning dependency adapters', () => {
+  it('keeps the shared workspace free of employee calendars and filters approved choices for the requested scope', async () => {
+    const { service, user, area02 } = fixture();
+    const base = await service.getCalendar('org-1');
+    const selected: PlanningCalendar = {
+      ...base,
+      id: 'production',
+      version: 2,
+      source: 'AREA_02',
+      approved: true,
+    };
+    const other = { ...selected, id: 'another-department' };
+    area02.listApproved.mockResolvedValue([selected, other]);
+    area02.applicable.mockResolvedValue([selected]);
+    area02.resolve.mockResolvedValue(selected);
+    const general = await service.get(user);
+    expect(general.references.calendars).toEqual([]);
+    expect(area02.listApproved).not.toHaveBeenCalled();
+    const scope = { kind: 'DEPARTMENT' as const, departmentId: 'dept-1' };
+    const selection = { id: 'production', version: 2 };
+    const { references } = await service.get(user, scope, selection);
+    expect(area02.resolve).toHaveBeenCalledWith('org-1', scope, selection, [
+      selected,
+      other,
+    ]);
+    expect(references.calendars).toEqual([selected]);
+    expect(references.calendar).toEqual(selected);
+  });
   it('includes active and probation staff while keeping employment eligibility separate from permissions', async () => {
     const { db, service, user } = fixture();
     const original = (await db.employee.findMany())[0];

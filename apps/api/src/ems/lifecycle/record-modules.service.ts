@@ -9,7 +9,7 @@ import { Prisma } from 'db';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Role } from 'src/common/enum/role.enum';
 import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
-import { assertProfileBirthDate } from '../employee-profile-dates';
+import { assertProfileBirthDate, profileCalendarToday } from '../employee-profile-dates';
 import { personFullName } from '../onboarding-text';
 import { catalogueModule } from './lifecycle-catalogue';
 import { moduleCompletion } from './lifecycle-completion';
@@ -52,22 +52,36 @@ const ONBOARDING_DETAIL: Record<string, string> = {
   nationality: 'nationality',
 };
 
-/** A value as HR edits it: dates as YYYY-MM-DD, phones as "+254 712 345 678", choices by code. */
+/** A value as HR edits it: dates as YYYY-MM-DD, phones as "+254 712 345 678", choices by code, yes/no as YES/NO. */
 export function editValue(field: ModuleField, value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
   // "They don't have one" edits as N/A (the tick box), whatever it reads as on screen.
   if (field.kind === 'none' && isNa(value)) return NOT_APPLICABLE;
   if (field.type === 'choice') return String(value);
+  if (field.type === 'yesNo') return value === true ? 'YES' : 'NO';
+  if (field.type === 'number') return String(value);
   return displayValue(field, value);
 }
 
+/** Where each store's details sit on a record from the database. */
+const STORE_RELATION = { personal: 'emsPersonalDetails', family: 'emsFamilyDetails' } as const;
+
 /** Today's value of a detail on the person's record. */
 export function storedValue(field: ModuleField, person: Record<string, unknown>): unknown {
-  if (field.store === 'personal') {
-    const own = person.emsPersonalDetails as Record<string, unknown> | null | undefined;
+  if (field.store !== 'employee') {
+    const own = person[STORE_RELATION[field.store]] as Record<string, unknown> | null | undefined;
     return own?.[field.key] ?? null;
   }
   return person[field.key] ?? null;
+}
+
+/** Whether a conditional detail applies on this record (spouse name when married, guarantor details when required). */
+export function detailApplies(module: RecordModule, field: ModuleField, person: Record<string, unknown>) {
+  if (!field.appliesWhen) return true;
+  const decider = module.fields.find((other) => other.key === field.appliesWhen!.key);
+  if (!decider) return true;
+  const value = editValue(decider, storedValue(decider, person));
+  return value !== null && field.appliesWhen.in.includes(value) && detailApplies(module, decider, person);
 }
 
 @Injectable()
@@ -132,7 +146,8 @@ export class EmsRecordModulesService {
         title: section.title,
         canEdit: access === 'manage' && module.fields.some((field) => field.section === section.code && field.editable),
         fields: module.fields
-          .filter((field) => field.section === section.code)
+          // HR's own checks (guarantor contacted, result) stay with HR.
+          .filter((field) => field.section === section.code && (access === 'manage' || !field.hrOnly))
           .map((field) => {
             const value = storedValue(field, record);
             const change = latest.get(field.key);
@@ -146,6 +161,10 @@ export class EmsRecordModulesService {
               readOnlyReason: field.editable ? null : (field.readOnlyReason ?? null),
               kind: field.kind,
               noneLabel: field.noneLabel ?? null,
+              // Conditional: which detail decides, and whether it applies on this record today.
+              appliesWhen: field.appliesWhen ?? null,
+              applies: detailApplies(module, field, record),
+              hrOnly: !!field.hrOnly,
               hint: field.hint ?? null,
               value: editValue(field, value),
               display: displayValue(field, value),
@@ -165,7 +184,8 @@ export class EmsRecordModulesService {
             };
           }),
       }));
-    const completion = moduleCompletion(counted, record);
+    // The person sees their score without HR's own checks.
+    const completion = moduleCompletion(counted, record, access === 'manage' ? 'hr' : 'self');
     return {
       module: { slug: module.slug, number: module.number, title: module.title, shortTitle: module.shortTitle },
       access,
@@ -255,15 +275,20 @@ export class EmsRecordModulesService {
 
       const employeeData: Record<string, unknown> = {};
       const personalData: Record<string, unknown> = {};
+      const familyData: Record<string, unknown> = {};
       const changes: Prisma.EmsRecordChangeCreateManyInput[] = [];
       for (const key of keys) {
         const field = fields.get(key)!;
         const next = cleanFieldValue(field, body.values[key], person.phone);
         if (field.key === 'dateOfBirth' && next instanceof Date)
           assertProfileBirthDate(next.toISOString().slice(0, 10), organization?.timeZone);
+        // HR can't have called the guarantor on a day that hasn't come yet.
+        if (field.key === 'guarantorContactDate' && next instanceof Date
+          && next.toISOString().slice(0, 10) > profileCalendarToday(organization?.timeZone ?? 'UTC'))
+          throw new BadRequestException(`${field.label}: can't be in the future.`);
         const before = storedValue(field, record);
         if (sameValue(field, before, next)) continue;
-        (field.store === 'personal' ? personalData : employeeData)[key] = next;
+        ({ employee: employeeData, personal: personalData, family: familyData })[field.store][key] = next;
         changes.push({
           organizationId: viewer.organizationId,
           employeeId,
@@ -284,9 +309,52 @@ export class EmsRecordModulesService {
           create: { organizationId: viewer.organizationId, employeeId, ...personalData },
           update: personalData,
         });
+      if (Object.keys(familyData).length)
+        await tx.emsFamilyDetails.upsert({
+          where: { employeeId },
+          create: { organizationId: viewer.organizationId, employeeId, ...familyData },
+          update: familyData,
+        });
       if (changes.length) await tx.emsRecordChange.createMany({ data: changes });
       return { saved: changes.map((change) => change.field) };
     });
+  }
+
+  /**
+   * GET modules/:slug/contacts (HOD): the sections a HOD may see (Module 3: next of kin and emergency contact) for
+   * everyone currently in their department, A to Z. Nothing else of the module.
+   */
+  async contacts(slug: string, viewer: Viewer) {
+    const { module } = this.module(slug);
+    const sections = module.sections.filter((section) => section.hodSees);
+    if (viewer.role !== Role.HOD || !sections.length) throw new ForbiddenException('This list is for Heads of Department.');
+    const own = await this.db.employee.findFirst({
+      where: { userId: viewer.userId, organizationId: viewer.organizationId },
+      select: { departmentId: true, department: { select: { name: true } } },
+    });
+    if (!own?.departmentId) throw new ForbiddenException('Your profile has no department yet.');
+    const people = await this.db.employee.findMany({
+      where: { organizationId: viewer.organizationId, departmentId: own.departmentId, employmentStatus: { in: ACTIVE_EMPLOYMENT_STATUSES } },
+      select: RECORD_SELECT,
+      take: 2000,
+    });
+    const shown = module.fields.filter((field) => sections.some((section) => section.code === field.section) && !field.hrOnly);
+    return {
+      module: { slug: module.slug, number: module.number, title: module.title, shortTitle: module.shortTitle },
+      department: own.department?.name ?? null,
+      sections: sections.map((section) => ({ code: section.code, title: section.title })),
+      people: people
+        .map((person) => {
+          const record = person as unknown as Record<string, unknown>;
+          return {
+            id: person.id,
+            name: everydayName({ ...person, preferredName: person.emsPersonalDetails?.preferredName }),
+            jobTitle: person.jobTitle,
+            details: shown.map((field) => ({ key: field.key, label: field.label, section: field.section, display: displayValue(field, storedValue(field, record)) })),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
   }
 
   /** GET employees/:id/changes: the record's change log, newest first (HR, Admin, Super Admin). */

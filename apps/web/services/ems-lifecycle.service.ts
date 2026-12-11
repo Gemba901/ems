@@ -161,6 +161,14 @@ export interface ModulePeople {
   }[];
 }
 
+/** A HOD's department: the contacts they may see (Module 3's next of kin and emergency contact). */
+export interface ModuleContacts {
+  module: { slug: string; number: number; title: string; shortTitle: string };
+  department: string | null;
+  sections: { code: string; title: string }[];
+  people: { id: string; name: string; jobTitle: string | null; details: { key: string; label: string; section: string; display: string | null }[] }[];
+}
+
 /** An API error that keeps its status, so a 409 ("changed since you opened it") can be told apart. */
 export class LifecycleRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -192,4 +200,6 @@ export const EmsLifecycleService = {
   changes: (id: string, token: string, slug?: string) =>
     read<RecordChange[]>(`/employees/${encodeURIComponent(id)}/changes${slug ? `?module=${encodeURIComponent(slug)}` : ""}`, token),
   modulePeople: (slug: string, token: string) => read<ModulePeople>(`/modules/${encodeURIComponent(slug)}/people`, token),
+  /** HOD: their department's contacts for a module (Module 3). */
+  moduleContacts: (slug: string, token: string) => read<ModuleContacts>(`/modules/${encodeURIComponent(slug)}/contacts`, token),
 };

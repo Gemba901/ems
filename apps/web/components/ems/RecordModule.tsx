@@ -36,7 +36,7 @@ import { canViewDepartments } from "./organisation-navigation";
 import { useEmsHome } from "./EmsBreadcrumbs";
 import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
-import { employeeModuleHref, lifecycleModule } from "./lifecycle-modules";
+import { employeeModuleHref, HOD_CONTACT_SLUGS, lifecycleModule } from "./lifecycle-modules";
 import {
   band, conditionText, departmentHeadings, emptyText, haveShare, fillQueue, filterPeople, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
   pageOf, PEOPLE_SORTS, placeholderFor, queueHref, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
@@ -792,9 +792,54 @@ function ModulePeopleList({ slug }: { slug: string }) {
  * The module's life-cycle page (/ems/lifecycle/<slug>): HR, Admin and Super Admin see everyone's scores and open
  * each person; everyone else sees their own details.
  */
+/** HOD: their department's contacts for this module, A to Z, searchable (Module 3: next of kin and emergency contact). */
+function HodContacts({ slug }: { slug: string }) {
+  const token = useAuthStore((state) => state.accessToken);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const query = useQuery({ queryKey: ["ems-module-contacts", slug], queryFn: () => EmsLifecycleService.moduleContacts(slug, token!), enabled: !!token });
+  const data = query.data;
+  if (!data) return <ModuleState query={query} label="your department's contacts" />;
+  const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const shown = data.people.filter((person) => {
+    const text = [person.name, person.jobTitle, ...person.details.map((detail) => detail.display)].join(" ").toLocaleLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const paged = pageOf(shown, page, 25);
+  return (
+    <SectionCard title={`${data.department ?? "Your department"}: contacts`}
+      description={`${data.sections.map((section) => section.title).join(", ")} for everyone in your department. Only HR can change them.`}>
+      <Input className="max-w-xs" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+        placeholder="Search name or job" aria-label="Search your department" />
+      {paged.rows.length ? (
+        <ul className="divide-y divide-border">
+          {paged.rows.map((person) => (
+            <li key={person.id} className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-3">
+              <div className="min-w-0">
+                <p className="font-medium">{person.name}</p>
+                {person.jobTitle && <p className="text-caption text-muted-foreground">{person.jobTitle}</p>}
+              </div>
+              <dl className="grid gap-1 text-caption sm:col-span-2 sm:grid-cols-2">
+                {data.sections.length > 0 && person.details.map((detail) => (
+                  <div key={detail.key} className="min-w-0">
+                    <dt className="text-muted-foreground">{detail.label}</dt>
+                    <dd className="break-words">{detail.display ?? <span className="text-muted-foreground">Not provided</span>}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : <EmptyState title="Nobody matches" description="Try another name." />}
+      <Pager {...paged} total={shown.length} onPage={setPage} />
+    </SectionCard>
+  );
+}
+
 export function RecordModuleLanding({ slug }: { slug: string }) {
   const role = useAuthStore((state) => state.user?.roleLevel);
   const manager = canViewDepartments(role);
+  const hod = role === "HOD" && HOD_CONTACT_SLUGS.includes(slug);
   const emsHome = useEmsHome();
   const stage = lifecycleModule(slug);
   return (
@@ -805,7 +850,12 @@ export function RecordModuleLanding({ slug }: { slug: string }) {
           description={manager ? stage?.purpose : "Your details in this part of your record."}
           breadcrumbs={[{ label: "EMS", href: emsHome }, LIFECYCLE, { label: stage?.shortTitle ?? "Module" }]}
         />
-        {manager ? <ModulePeopleList slug={slug} /> : <MyRecordModule slug={slug} />}
+        {manager ? <ModulePeopleList slug={slug} /> : (
+          <>
+            {hod && <HodContacts slug={slug} />}
+            <MyRecordModule slug={slug} />
+          </>
+        )}
       </div>
     </ProtectedRoute>
   );

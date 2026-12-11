@@ -9,9 +9,9 @@ import parsePhoneNumber from 'libphonenumber-js/max';
  * and approvals come later and write to the same change log.
  */
 
-export type FieldType = 'text' | 'longText' | 'email' | 'phone' | 'date' | 'choice';
-/** Where a value lives: an Employee column, or the module's own table. */
-export type FieldStore = 'employee' | 'personal';
+export type FieldType = 'text' | 'longText' | 'email' | 'phone' | 'date' | 'choice' | 'yesNo' | 'number';
+/** Where a value lives: an Employee column, or a module's own table (Module 2: personal, Module 3: family). */
+export type FieldStore = 'employee' | 'personal' | 'family';
 
 export interface ModuleField {
   key: string;
@@ -36,6 +36,15 @@ export interface ModuleField {
   kind: FieldKind;
   /** For kind "none": the tick box and how the answer reads, e.g. "No work mobile". */
   noneLabel?: string;
+  /**
+   * For kind "conditional": the detail in the same section that decides whether this one applies, and the values
+   * (as edited: "MARRIED", "YES") that make it apply. Same rule as the catalogue's `appliesWhen`.
+   */
+  appliesWhen?: { key: string; in: readonly string[] };
+  /** HR's own checks: never shown to the person or their HOD. */
+  hrOnly?: boolean;
+  /** For type "number": the largest value accepted. */
+  maxNumber?: number;
   hint?: string;
 }
 
@@ -56,12 +65,29 @@ export interface RecordModule {
 }
 
 export const NOT_APPLICABLE = 'N/A';
+export const YES_NO = [
+  { value: 'YES', label: 'Yes' },
+  { value: 'NO', label: 'No' },
+] as const;
 export type FieldKind = 'required' | 'none' | 'optional' | 'conditional';
 
 const GENDERS = [
   { value: 'MALE', label: 'Male' },
   { value: 'FEMALE', label: 'Female' },
   { value: 'OTHER', label: 'Other' },
+] as const;
+
+export const MARITAL_STATUSES = [
+  { value: 'SINGLE', label: 'Single' },
+  { value: 'MARRIED', label: 'Married' },
+  { value: 'DIVORCED', label: 'Divorced' },
+  { value: 'SEPARATED', label: 'Separated' },
+  { value: 'WIDOWED', label: 'Widowed' },
+] as const;
+
+export const GUARANTOR_RESULTS = [
+  { value: 'CONFIRMED', label: 'Confirmed the guarantee' },
+  { value: 'NOT_CONFIRMED', label: 'Did not confirm' },
 ] as const;
 
 export const RESIDENCE_STATUSES = [
@@ -75,7 +101,7 @@ const NAMES = 'Names change with a supporting document, in a later update.';
 const WORK_EMAIL_HINT = 'Company-issued or personal, whichever they use for work.';
 const LOGIN = "This is the person's login; it changes with a code sent to them, in a later update.";
 
-export const RECORD_MODULES: readonly RecordModule[] = [
+const RECORD_MODULES_LIST: RecordModule[] = [
   {
     slug: 'personal-contact-address',
     number: 2,
@@ -111,11 +137,88 @@ export const RECORD_MODULES: readonly RecordModule[] = [
   },
 ];
 
+const NEEDS_GUARANTOR = { key: 'guarantorRequired', in: ['YES'] } as const;
+const CONTACTED = { key: 'guarantorHrContacted', in: ['YES'] } as const;
+
+// Module 3: family, next of kin and emergency contact, guarantor.
+RECORD_MODULES_LIST.push({
+  slug: 'family-emergency-guarantor',
+  number: 3,
+  title: 'Family, emergency & guarantor',
+  shortTitle: 'Family & emergency',
+  sections: [
+    { code: '3.1', title: 'Family & dependants' },
+    // HODs see their department's next of kin and emergency contacts (and nothing else of Module 3).
+    { code: '3.2', title: 'Next of kin & emergency contact', hodSees: true },
+    { code: '3.3', title: 'Guarantor' },
+  ],
+  fields: [
+    { key: 'maritalStatus', label: 'Marital status', section: '3.1', type: 'choice', store: 'family', kind: 'required', editable: true, options: MARITAL_STATUSES },
+    { key: 'spouseName', label: 'Spouse name', section: '3.1', type: 'text', store: 'family', kind: 'conditional', editable: true, max: 200,
+      appliesWhen: { key: 'maritalStatus', in: ['MARRIED'] } },
+    { key: 'dependants', label: 'Number of dependants', section: '3.1', type: 'number', store: 'family', kind: 'required', editable: true, maxNumber: 30,
+      hint: 'Children and others who depend on them. 0 is an answer.' },
+    { key: 'nextOfKinName', label: 'Next of kin name', section: '3.2', type: 'text', store: 'family', kind: 'required', editable: true, max: 200 },
+    { key: 'nextOfKinRelationship', label: 'Next of kin relationship', section: '3.2', type: 'text', store: 'family', kind: 'required', editable: true, max: 80,
+      hint: 'e.g. Mother, Brother, Spouse' },
+    { key: 'nextOfKinPhone', label: 'Next of kin number', section: '3.2', type: 'phone', store: 'family', kind: 'required', editable: true },
+    { key: 'emergencyContactName', label: 'Emergency contact name', section: '3.2', type: 'text', store: 'employee', kind: 'required', editable: true, max: 200 },
+    { key: 'emergencyContactRelationship', label: 'Emergency contact relationship', section: '3.2', type: 'text', store: 'employee', kind: 'required', editable: true, max: 80 },
+    { key: 'emergencyContactPhone', label: 'Emergency contact number', section: '3.2', type: 'phone', store: 'employee', kind: 'required', editable: true },
+    { key: 'guarantorRequired', label: 'Guarantor required', section: '3.3', type: 'yesNo', store: 'family', kind: 'required', editable: true },
+    { key: 'guarantorName', label: 'Guarantor name', section: '3.3', type: 'text', store: 'family', kind: 'conditional', editable: true, max: 200, appliesWhen: NEEDS_GUARANTOR },
+    { key: 'guarantorRelationship', label: 'Guarantor relationship', section: '3.3', type: 'text', store: 'family', kind: 'conditional', editable: true, max: 80, appliesWhen: NEEDS_GUARANTOR },
+    { key: 'guarantorPhone', label: 'Guarantor mobile number', section: '3.3', type: 'phone', store: 'family', kind: 'conditional', editable: true, appliesWhen: NEEDS_GUARANTOR },
+    { key: 'guarantorAddress', label: 'Guarantor address', section: '3.3', type: 'longText', store: 'family', kind: 'conditional', editable: true, max: 500, appliesWhen: NEEDS_GUARANTOR },
+    { key: 'guarantorHrContacted', label: 'Guarantor contacted by HR', section: '3.3', type: 'yesNo', store: 'family', kind: 'conditional', editable: true,
+      appliesWhen: NEEDS_GUARANTOR, hrOnly: true },
+    { key: 'guarantorContactDate', label: 'Guarantor contact date', section: '3.3', type: 'date', store: 'family', kind: 'conditional', editable: true,
+      appliesWhen: CONTACTED, hrOnly: true },
+    { key: 'guarantorVerification', label: 'Guarantor verification result', section: '3.3', type: 'choice', store: 'family', kind: 'conditional', editable: true,
+      options: GUARANTOR_RESULTS, appliesWhen: CONTACTED, hrOnly: true },
+  ],
+});
+
+// Yes/no details edit as a two-option choice.
+for (const module of RECORD_MODULES_LIST)
+  for (const field of module.fields) if (field.type === 'yesNo' && !field.options) field.options = YES_NO;
+
 export const recordModule = (slug: string) => RECORD_MODULES.find((module) => module.slug === slug);
+
+export const RECORD_MODULES: readonly RecordModule[] = RECORD_MODULES_LIST;
 
 /** Module 2's own-table columns, for selects. */
 export const PERSONAL_DETAIL_KEYS = RECORD_MODULES.flatMap((module) =>
   module.fields.filter((field) => field.store === 'personal').map((field) => field.key));
+
+/** Module 3's own details, selected whole (HR-only ones are taken out before anything reaches the person). */
+export const FAMILY_DETAILS_SELECT = {
+  maritalStatus: true,
+  spouseName: true,
+  dependants: true,
+  nextOfKinName: true,
+  nextOfKinRelationship: true,
+  nextOfKinPhone: true,
+  guarantorRequired: true,
+  guarantorName: true,
+  guarantorRelationship: true,
+  guarantorPhone: true,
+  guarantorAddress: true,
+  guarantorHrContacted: true,
+  guarantorContactDate: true,
+  guarantorVerification: true,
+} as const;
+
+/** HR's own checks, by key: left out of anything the person or their HOD receives. */
+export const HR_ONLY_KEYS = RECORD_MODULES_LIST.flatMap((module) => module.fields.filter((field) => field.hrOnly).map((field) => field.key));
+
+/** The person's own copy of a record: the same, without HR's own checks. */
+export function withoutHrOnly<T extends { emsFamilyDetails?: Record<string, unknown> | null }>(record: T): T {
+  if (!record.emsFamilyDetails) return record;
+  const family = { ...record.emsFamilyDetails };
+  for (const key of HR_ONLY_KEYS) delete family[key];
+  return { ...record, emsFamilyDetails: family };
+}
 
 /** Select Module 2's own details with an employee (completion reads them from here). */
 export const PERSONAL_DETAILS_SELECT = {
@@ -167,7 +270,7 @@ export function displayPhone(stored: string | null | undefined) {
   }
 }
 
-export type StoredValue = string | Date | null;
+export type StoredValue = string | number | boolean | Date | null;
 
 /**
  * Checks and tidies one value HR typed, for saving. Empty clears the detail. Throws a BadRequestException naming the
@@ -204,6 +307,17 @@ export function cleanFieldValue(field: ModuleField, input: unknown, referencePho
       if (!option) fail('choose one of the options.');
       return option!.value;
     }
+    case 'yesNo': {
+      const answer = text.toUpperCase();
+      if (answer !== 'YES' && answer !== 'NO') fail('choose Yes or No.');
+      return answer === 'YES';
+    }
+    case 'number': {
+      if (!/^\d+$/.test(text)) fail('enter a whole number, e.g. 0 or 3.');
+      const count = Number(text);
+      if (field.maxNumber !== undefined && count > field.maxNumber) fail(`use ${field.maxNumber} or fewer.`);
+      return count;
+    }
   }
 }
 
@@ -212,6 +326,8 @@ export function displayValue(field: ModuleField, value: unknown): string | null 
   if (value === null || value === undefined || value === '') return null;
   if (isNa(value)) return field.kind === 'none' && field.noneLabel ? field.noneLabel : NOT_APPLICABLE;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
   if (field.type === 'date' && typeof value === 'string') return value.slice(0, 10);
   if (field.type === 'choice') return field.options?.find((o) => o.value === value)?.label ?? String(value);
   if (field.type === 'phone') return displayPhone(String(value));

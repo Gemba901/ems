@@ -48,7 +48,22 @@ export type RecordField =
   | 'workMobile'
   | 'currentAddress'
   | 'countryOfResidence'
-  | 'residenceStatus';
+  | 'residenceStatus'
+  // Module 3's own details (EmsFamilyDetails), flattened the same way.
+  | 'maritalStatus'
+  | 'spouseName'
+  | 'dependants'
+  | 'nextOfKinName'
+  | 'nextOfKinRelationship'
+  | 'nextOfKinPhone'
+  | 'guarantorRequired'
+  | 'guarantorName'
+  | 'guarantorRelationship'
+  | 'guarantorPhone'
+  | 'guarantorAddress'
+  | 'guarantorHrContacted'
+  | 'guarantorContactDate'
+  | 'guarantorVerification';
 
 /** Who fills a detail, from the workbook's "Action Owner". */
 export type Owner = 'EMPLOYEE' | 'HR' | 'HOD' | 'MANAGER';
@@ -60,6 +75,13 @@ export interface CatalogueField {
   section: string;
   /** Onboarding's "Required" details, shown apart from the score. */
   required?: boolean;
+  /**
+   * A conditional detail: it counts only when another detail has one of these values (spouse name when married).
+   * While the other detail is empty, this one doesn't count either; the other one is the gap.
+   */
+  appliesWhen?: { field: RecordField; in: readonly (string | boolean)[] };
+  /** HR's own checks (guarantor contacted, result): counted for HR, never shown to or counted for the person. */
+  hrOnly?: boolean;
 }
 
 export interface CatalogueSection {
@@ -85,6 +107,16 @@ const f = (
   required = false,
 ): CatalogueField =>
   required ? { field, label, section, required } : { field, label, section };
+
+// Module 3's guarantor: the details count only when the employee needs a guarantor, HR's checks once HR has called.
+const NEEDS_GUARANTOR = { field: 'guarantorRequired', in: [true] } as const;
+const CONTACTED = { field: 'guarantorHrContacted', in: [true] } as const;
+const GUARANTOR_DETAILS: CatalogueField[] = [
+  { ...f('guarantorName', 'Guarantor name', '3.3'), appliesWhen: NEEDS_GUARANTOR },
+  { ...f('guarantorRelationship', 'Guarantor relationship', '3.3'), appliesWhen: NEEDS_GUARANTOR },
+  { ...f('guarantorPhone', 'Guarantor mobile number', '3.3'), appliesWhen: NEEDS_GUARANTOR },
+  { ...f('guarantorAddress', 'Guarantor address', '3.3'), appliesWhen: NEEDS_GUARANTOR },
+];
 
 export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
@@ -197,6 +229,12 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
       { code: '3.3', title: 'Guarantor', owners: ['EMPLOYEE', 'HR'] },
     ],
     fields: [
+      f('maritalStatus', 'Marital status', '3.1'),
+      { ...f('spouseName', 'Spouse name', '3.1'), appliesWhen: { field: 'maritalStatus', in: ['MARRIED'] } },
+      f('dependants', 'Number of dependants', '3.1'),
+      f('nextOfKinName', 'Next of kin name', '3.2'),
+      f('nextOfKinRelationship', 'Next of kin relationship', '3.2'),
+      f('nextOfKinPhone', 'Next of kin number', '3.2'),
       f('emergencyContactName', 'Emergency contact name', '3.2'),
       f(
         'emergencyContactRelationship',
@@ -204,6 +242,11 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
         '3.2',
       ),
       f('emergencyContactPhone', 'Emergency contact number', '3.2'),
+      f('guarantorRequired', 'Guarantor required', '3.3'),
+      ...GUARANTOR_DETAILS,
+      { ...f('guarantorHrContacted', 'Guarantor contacted by HR', '3.3'), appliesWhen: NEEDS_GUARANTOR, hrOnly: true },
+      { ...f('guarantorContactDate', 'Guarantor contact date', '3.3'), appliesWhen: CONTACTED, hrOnly: true },
+      { ...f('guarantorVerification', 'Guarantor verification result', '3.3'), appliesWhen: CONTACTED, hrOnly: true },
     ],
   },
   {

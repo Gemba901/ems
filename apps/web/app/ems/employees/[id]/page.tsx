@@ -237,11 +237,8 @@ export default function EmployeeDetailPage() {
       canBeMember: employee.canBeMember,
       canBeLeader: employee.canBeLeader,
       whatsappNumber: employee.whatsappNumber ?? "",
-      // Gender, date of birth, nationality and home address are edited on the life-cycle module page (Personal &
-      // contact), where every change is logged; this form only shows them.
-      emergencyContactName: employee.emergencyContactName ?? "",
-      emergencyContactPhone: employee.emergencyContactPhone ?? "",
-      emergencyContactRelationship: employee.emergencyContactRelationship ?? "",
+      // Gender, date of birth, nationality, home address and the emergency contact are edited on the life-cycle
+      // module pages (Personal & contact, Family & emergency), where every change is logged; this form only shows them.
       skillLevel: employee.skillLevel ?? undefined,
       trainingNeeded: employee.trainingNeeded ?? false,
     });
@@ -848,9 +845,15 @@ export default function EmployeeDetailPage() {
                 <FormField label="Home Address" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
                   <Input className={readonlyCls} value={employee.homeAddress ?? ""} readOnly />
                 </FormField>
-                <FormField label="Emergency Contact Name"><Input className={inputCls} value={form.emergencyContactName ?? ""} onChange={(e) => set("emergencyContactName", e.target.value)} placeholder="Full name" /></FormField>
-                <FormField label="Emergency Contact Phone"><Input className={inputCls} value={form.emergencyContactPhone ?? ""} onChange={(e) => set("emergencyContactPhone", e.target.value)} placeholder="254…" /></FormField>
-                <FormField label="Emergency Contact Relationship"><Input className={inputCls} value={form.emergencyContactRelationship ?? ""} onChange={(e) => set("emergencyContactRelationship", e.target.value)} placeholder="e.g. Spouse, Parent" /></FormField>
+                <FormField label="Emergency Contact Name" description={<ModuleLink id={id!} slug="family-emergency-guarantor" label="Family & emergency" />}>
+                  <Input className={readonlyCls} value={employee.emergencyContactName ?? ""} readOnly />
+                </FormField>
+                <FormField label="Emergency Contact Phone" description={<ModuleLink id={id!} slug="family-emergency-guarantor" label="Family & emergency" />}>
+                  <Input className={readonlyCls} value={employee.emergencyContactPhone ?? ""} readOnly />
+                </FormField>
+                <FormField label="Emergency Contact Relationship" description={<ModuleLink id={id!} slug="family-emergency-guarantor" label="Family & emergency" />}>
+                  <Input className={readonlyCls} value={employee.emergencyContactRelationship ?? ""} readOnly />
+                </FormField>
               </div>
             </div>
 

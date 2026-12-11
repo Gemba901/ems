@@ -35,7 +35,7 @@ import { normalisePhone, storedPhone, phoneLookupDigits } from './onboarding-pho
 import { resolveReporting, ReportingRow } from './onboarding-hierarchy';
 import { createDuplicateIndex } from './onboarding-duplicates';
 import { duplicateImportPerson, duplicateFindings, refreshedDuplicateRecord, ONBOARDING_TEXT_FIELDS } from './onboarding-duplicate-context';
-import { PERSONAL_DETAILS_SELECT } from './lifecycle/record-modules';
+import { FAMILY_DETAILS_SELECT, PERSONAL_DETAILS_SELECT, withoutHrOnly } from './lifecycle/record-modules';
 import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion } from './lifecycle/lifecycle-completion';
 
 class OnboardingDuplicateConflict extends BadRequestException {
@@ -66,8 +66,8 @@ export { EMS_GROUPS };
 export type GroupKey = string;
 
 /** Overall and per-module completion, plus how many of onboarding's required details are missing. */
-export function calcEmployeeCompletion(emp: Record<string, unknown>) {
-  const { overall, groups, lowestGroup, requiredMissing } = lifecycleCompletion(emp);
+export function calcEmployeeCompletion(emp: Record<string, unknown>, audience: 'hr' | 'self' = 'hr') {
+  const { overall, groups, lowestGroup, requiredMissing } = lifecycleCompletion(emp, audience);
   return { overall, groups, lowestGroup, requiredMissing: requiredMissing.length };
 }
 
@@ -116,6 +116,8 @@ const EMS_EMPLOYEE_SELECT = {
 
   // Life-cycle Module 2 details (preferred name, personal email, current address…)
   emsPersonalDetails: { select: PERSONAL_DETAILS_SELECT },
+  // Life-cycle Module 3 details (family, next of kin, guarantor); HR-only checks are removed before staff see them.
+  emsFamilyDetails: { select: FAMILY_DETAILS_SELECT },
 
   // Steering Committee (read-only, derived)
   committeeMembers: {
@@ -223,9 +225,10 @@ export class EmsService {
       this.prisma.leaveSettings.findUnique({ where: { organizationId }, select: { workingDays: true } }),
     ]);
 
-    const { overall, groups } = calcEmployeeCompletion(emp as Record<string, unknown>);
+    const { overall, groups } = calcEmployeeCompletion(emp as Record<string, unknown>, 'self');
     return {
-      employee: emp,
+      // The person's own record, without HR's own checks (guarantor contacted, result).
+      employee: withoutHrOnly(emp),
       completion: { overall, groups },
       reportees,
       reporteeCount,

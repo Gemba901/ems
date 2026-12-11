@@ -59,6 +59,23 @@ const complete = {
     countryOfResidence: 'Kenya',
     residenceStatus: 'CITIZEN',
   },
+  // Module 3: married with a guarantor HR has called, so every conditional detail applies; 0 dependants is an answer.
+  emsFamilyDetails: {
+    maritalStatus: 'MARRIED',
+    spouseName: 'Peter Kamau',
+    dependants: 0,
+    nextOfKinName: 'Mary Wanjiru',
+    nextOfKinRelationship: 'Mother',
+    nextOfKinPhone: '254722000111',
+    guarantorRequired: true,
+    guarantorName: 'John Mwangi',
+    guarantorRelationship: 'Uncle',
+    guarantorPhone: '254733000222',
+    guarantorAddress: 'Nyeri',
+    guarantorHrContacted: true,
+    guarantorContactDate: new Date('2026-11-20'),
+    guarantorVerification: 'CONFIRMED',
+  },
 };
 
 describe('life-cycle completion', () => {

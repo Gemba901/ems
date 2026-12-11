@@ -79,7 +79,8 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
       section("3.2", "Next of kin & emergency", "Employee / HR"),
       section("3.3", "Guarantor", "Employee / HR"),
     ],
-    status: "coming",
+    // HR sees everyone's scores and opens each person; HODs also get their department's contacts; staff their own.
+    href: "/ems/lifecycle/family-emergency-guarantor", status: "available",
   },
   {
     slug: "employment-organisation-job", number: 4, title: "Employment, organisation & job control", shortTitle: "Employment & job",
@@ -187,7 +188,10 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
 ];
 
 /** Modules with a page of their own for each person's details (HR opens /ems/employees/<id>/modules/<slug>). */
-export const RECORD_MODULE_SLUGS: readonly string[] = ["personal-contact-address"];
+export const RECORD_MODULE_SLUGS: readonly string[] = ["personal-contact-address", "family-emergency-guarantor"];
+
+/** Modules with sections a HOD sees for their department (Module 3: next of kin and emergency contact). */
+export const HOD_CONTACT_SLUGS: readonly string[] = ["family-emergency-guarantor"];
 
 /** Where HR opens one person's module, or nothing when the module has no page yet. */
 export const employeeModuleHref = (employeeId: string, slug: string) =>

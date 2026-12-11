@@ -97,6 +97,14 @@ export class EmsLifecycleController {
     return this.modules.people(slug, this.viewer(request));
   }
 
+  /** GET /ems/lifecycle/modules/:slug/contacts: a HOD's department, the contacts they may see (Module 3). */
+  @Get('modules/:slug/contacts')
+  @Roles(Role.HOD)
+  @Header('Cache-Control', 'private, no-store')
+  moduleContacts(@Param('slug') slug: string, @Req() request: TenantRequest) {
+    return this.modules.contacts(slug, this.viewer(request));
+  }
+
   /** GET /ems/lifecycle/employees/:id/modules/:slug: one module of a person's record (HR; a HOD for some sections). */
   @Get('employees/:id/modules/:slug')
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.HOD)

@@ -6,6 +6,7 @@ import {
   cleanFieldValue,
   displayValue,
   logValue,
+  withoutHrOnly,
   everydayName,
   recordModule,
   type ModuleField,
@@ -165,6 +166,7 @@ function service(person: Record<string, unknown> = amina) {
     $queryRaw: jest.fn().mockResolvedValue([{ id: person.id }]),
     employee: { findFirst: jest.fn().mockResolvedValue(person), update: jest.fn() },
     emsPersonalDetails: { upsert: jest.fn() },
+    emsFamilyDetails: { upsert: jest.fn() },
     emsRecordChange: { createMany: jest.fn() },
   };
   const db = {
@@ -316,5 +318,161 @@ describe('Module 2 people list', () => {
     expect(result.changedThisWeek).toBe(4);
     expect(db.employee.findMany.mock.calls[0][0].where.employmentStatus).toEqual({ in: ['ACTIVE', 'PROBATION'] });
     await expect(modules.people(slug, { ...hr, role: Role.HOD })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+// ─── Module 3: family, next of kin and emergency contact, guarantor ───────────────────────────────────────────
+const family = recordModule('family-emergency-guarantor')!;
+const famField = (key: string) => family.fields.find((f) => f.key === key)!;
+const famSlug = 'family-emergency-guarantor';
+const wanjiru = {
+  ...amina,
+  id: 'e3',
+  userId: 'u-wanjiru',
+  emergencyContactName: 'Joseph Otieno',
+  emergencyContactRelationship: 'Brother',
+  emergencyContactPhone: '254722410110',
+  emsFamilyDetails: {
+    maritalStatus: 'SINGLE', spouseName: null, dependants: 0,
+    nextOfKinName: 'Mary Wanjiru', nextOfKinRelationship: 'Mother', nextOfKinPhone: '254722000111',
+    guarantorRequired: false, guarantorName: null, guarantorRelationship: null, guarantorPhone: null, guarantorAddress: null,
+    guarantorHrContacted: null, guarantorContactDate: null, guarantorVerification: null,
+  },
+};
+const module3 = (record: Record<string, unknown>, audience: 'hr' | 'self' = 'hr') =>
+  lifecycleCompletion(record, audience).modules.find((m) => m.slug === famSlug)!;
+
+describe('Module 3: conditional details and HR-only checks', () => {
+  it('Wanjiru (single, 0 dependants, no guarantor needed) is complete without spouse or guarantor details', () => {
+    const result = module3(wanjiru);
+    expect(result.percent).toBe(100);
+    // Marital status, dependants, 6 contact details, guarantor required = 9; spouse and the guarantor's 7 are skipped.
+    expect(result.total).toBe(9);
+  });
+
+  it('married → spouse name counts; guarantor required → its details count; HR\'s checks only for HR', () => {
+    const record = { ...wanjiru, emsFamilyDetails: { ...wanjiru.emsFamilyDetails, maritalStatus: 'MARRIED', guarantorRequired: true } };
+    const forHr = module3(record);
+    expect(forHr.gaps.map((g) => g.label)).toEqual([
+      'Spouse name', 'Guarantor name', 'Guarantor relationship', 'Guarantor mobile number', 'Guarantor address', 'Guarantor contacted by HR',
+    ]);
+    // The person never sees (or is scored on) HR's checks.
+    expect(module3(record, 'self').gaps.map((g) => g.label)).not.toContain('Guarantor contacted by HR');
+    // Once HR has called, the date and result count too.
+    const called = { ...record, emsFamilyDetails: { ...record.emsFamilyDetails, guarantorHrContacted: true } };
+    expect(module3(called).gaps.map((g) => g.label)).toEqual(expect.arrayContaining(['Guarantor contact date', 'Guarantor verification result']));
+  });
+
+  it('an empty marital status is the gap, not the spouse name', () => {
+    const record = { ...wanjiru, emsFamilyDetails: { ...wanjiru.emsFamilyDetails, maritalStatus: null } };
+    expect(module3(record).gaps.map((g) => g.label)).toEqual(['Marital status']);
+  });
+
+  it('each detail\'s kind, condition and HR-only flag agree with what the score counts', () => {
+    const counted = new Map(catalogueModule(famSlug)!.fields.map((f) => [f.field as string, f]));
+    expect(counted.size).toBe(17);
+    for (const f of family.fields) {
+      const c = counted.get(f.key)!;
+      expect(c).toBeDefined();
+      expect(f.kind === 'conditional').toBe(!!c.appliesWhen);
+      expect(!!f.hrOnly).toBe(!!c.hrOnly);
+      if (f.appliesWhen) expect(f.appliesWhen.key).toBe(c.appliesWhen!.field);
+    }
+  });
+
+  it('reads yes/no and counts; 0 dependants is kept, not cleared', () => {
+    expect(cleanFieldValue(famField('guarantorRequired'), 'yes')).toBe(true);
+    expect(cleanFieldValue(famField('guarantorRequired'), 'NO')).toBe(false);
+    expect(() => cleanFieldValue(famField('guarantorRequired'), 'maybe')).toThrow(/Yes or No/);
+    expect(cleanFieldValue(famField('dependants'), '0')).toBe(0);
+    expect(() => cleanFieldValue(famField('dependants'), '2.5')).toThrow(/whole number/);
+    expect(() => cleanFieldValue(famField('dependants'), '31')).toThrow(/30 or fewer/);
+    expect(displayValue(famField('guarantorRequired'), false)).toBe('No');
+    expect(editValue(famField('guarantorRequired'), false)).toBe('NO');
+    expect(displayValue(famField('dependants'), 0)).toBe('0');
+  });
+
+  it('the person\'s own copy of their record drops HR\'s checks', () => {
+    const own = withoutHrOnly({ id: 'e3', emsFamilyDetails: { guarantorName: 'John', guarantorHrContacted: true, guarantorVerification: 'CONFIRMED' } });
+    expect(own.emsFamilyDetails).toEqual({ guarantorName: 'John' });
+  });
+});
+
+describe('Module 3 page: who sees what', () => {
+  const withGuarantor = { ...wanjiru, emsFamilyDetails: { ...wanjiru.emsFamilyDetails, guarantorRequired: true, guarantorName: 'John Mwangi', guarantorHrContacted: true, guarantorVerification: 'CONFIRMED' } };
+
+  it('HR sees every detail, with which ones apply today', async () => {
+    const { modules } = service(withGuarantor);
+    const view = await modules.forEmployee(famSlug, 'e3', hr);
+    const details = Object.fromEntries(view.sections.flatMap((s) => s.fields).map((f) => [f.key, f]));
+    expect(details.spouseName).toMatchObject({ applies: false, appliesWhen: { key: 'maritalStatus', in: ['MARRIED'] } });
+    expect(details.guarantorName).toMatchObject({ applies: true, display: 'John Mwangi' });
+    expect(details.guarantorVerification).toMatchObject({ hrOnly: true, display: 'Confirmed the guarantee', applies: true });
+    expect(details.dependants.display).toBe('0');
+  });
+
+  it('the person sees who their guarantor is, but not HR\'s checks', async () => {
+    const { modules } = service(withGuarantor);
+    const view = await modules.mine(famSlug, { organizationId: 'org', userId: 'u-wanjiru', role: Role.EMPLOYEE });
+    const keys = view.sections.flatMap((s) => s.fields).map((f) => f.key);
+    expect(keys).toContain('guarantorName');
+    expect(keys).not.toEqual(expect.arrayContaining(['guarantorHrContacted']));
+    expect(JSON.stringify(view)).not.toContain('CONFIRMED');
+  });
+
+  it('a HOD sees only next of kin and emergency contact, for their own department', async () => {
+    const { db, modules } = service(withGuarantor);
+    db.employee.findFirst
+      .mockResolvedValueOnce(withGuarantor) // the person
+      .mockResolvedValueOnce({ departmentId: 'd1' }); // the HOD's own department
+    const view = await modules.forEmployee(famSlug, 'e3', { organizationId: 'org', userId: 'u-hod', role: Role.HOD });
+    expect(view.access).toBe('hod');
+    expect(view.sections.map((s) => s.code)).toEqual(['3.2']);
+    expect(view.completion).toBeNull();
+    db.employee.findFirst.mockResolvedValueOnce(withGuarantor).mockResolvedValueOnce({ departmentId: 'd-other' });
+    await expect(modules.forEmployee(famSlug, 'e3', { organizationId: 'org', userId: 'u-hod2', role: Role.HOD })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("lists a HOD's department contacts, A to Z, and nothing else", async () => {
+    const { db, modules } = service(withGuarantor);
+    db.employee.findFirst.mockResolvedValue({ departmentId: 'd1', department: { name: 'Moulding' } });
+    db.employee.findMany.mockResolvedValue([withGuarantor, { ...amina, firstName: 'Brian', lastName: 'Otieno', emsPersonalDetails: null, emsFamilyDetails: null }]);
+    const list = await modules.contacts(famSlug, { organizationId: 'org', userId: 'u-hod', role: Role.HOD });
+    expect(list.department).toBe('Moulding');
+    expect(list.people.map((p) => p.name)).toEqual(['Brian Otieno', 'Mina Kamau']);
+    expect(list.people[1].details.map((d) => d.key)).toEqual([
+      'nextOfKinName', 'nextOfKinRelationship', 'nextOfKinPhone', 'emergencyContactName', 'emergencyContactRelationship', 'emergencyContactPhone',
+    ]);
+    expect(db.employee.findMany.mock.calls[0][0].where.departmentId).toBe('d1');
+    await expect(modules.contacts(famSlug, hr)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(modules.contacts(slug, { organizationId: 'org', userId: 'u-hod', role: Role.HOD })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('Module 3: HR saving a section', () => {
+  it('saves the guarantor in its own table, with yes/no as true/false, and logs it in words', async () => {
+    const { tx, modules } = service(wanjiru);
+    await modules.updateSection(famSlug, 'e3', '3.3', {
+      values: { guarantorRequired: 'YES', guarantorName: 'John Mwangi' },
+      expected: { guarantorRequired: 'NO', guarantorName: null },
+    }, hr);
+    expect(tx.emsFamilyDetails.upsert.mock.calls[0][0].update).toEqual({ guarantorRequired: true, guarantorName: 'John Mwangi' });
+    expect(tx.emsRecordChange.createMany.mock.calls[0][0].data[0]).toMatchObject({ field: 'guarantorRequired', oldValue: 'No', newValue: 'Yes' });
+  });
+
+  it('edits the emergency contact BEES already had, on Employee (no copy)', async () => {
+    const { tx, modules } = service(wanjiru);
+    await modules.updateSection(famSlug, 'e3', '3.2', {
+      values: { emergencyContactRelationship: 'Sister' }, expected: { emergencyContactRelationship: 'Brother' },
+    }, hr);
+    expect(tx.employee.update.mock.calls[0][0].data).toEqual({ emergencyContactRelationship: 'Sister' });
+    expect(tx.emsFamilyDetails.upsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a guarantor contact date that hasn't come yet", async () => {
+    const { modules } = service(wanjiru);
+    await expect(modules.updateSection(famSlug, 'e3', '3.3', {
+      values: { guarantorContactDate: '2999-01-01' }, expected: { guarantorContactDate: null },
+    }, hr)).rejects.toThrow(/future/);
   });
 });

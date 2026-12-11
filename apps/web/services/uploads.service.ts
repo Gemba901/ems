@@ -47,7 +47,7 @@ export async function uploadImage(file: File, folder: string, token: string): Pr
     });
 
     if (!putResponse.ok) {
-        throw new Error(`Failed to upload file to S3: ${putResponse.status}`);
+        throw new Error(`Failed to upload file: ${putResponse.status}`);
     }
 
     const completed = await apiClient(`${API_URL}/uploads/${id}/complete`, { method: 'POST' }, token);

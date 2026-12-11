@@ -150,14 +150,14 @@ export function ModuleTour({ tourId, steps, version = "v1", startDelay = 600 }: 
       styles={{
         tooltip: { fontFamily: "inherit", borderRadius: 16, padding: 20, maxWidth: 360 },
         tooltipContainer: { textAlign: "left" },
-        tooltipTitle: { fontSize: 16, fontWeight: 700, color: "#0f172a", margin: 0 },
-        tooltipContent: { fontSize: 14, lineHeight: 1.55, color: "#475569", padding: "8px 0 4px" },
+        tooltipTitle: { fontSize: 16, fontWeight: 700, color: "var(--foreground)", margin: 0 },
+        tooltipContent: { fontSize: 14, lineHeight: 1.55, color: "var(--muted-foreground)", padding: "8px 0 4px" },
         buttonPrimary: { fontSize: 14, fontWeight: 600, borderRadius: 10, padding: "8px 14px" },
         buttonBack: { fontSize: 14, fontWeight: 500 },
-        buttonSkip: { fontSize: 13, color: "#64748b" },
+        buttonSkip: { fontSize: 13, color: "var(--muted-foreground)" },
       }}
       options={{
-        primaryColor: "#4f46e5",
+        primaryColor: "var(--primary)",
         zIndex: 10000,
         showProgress: true,
         skipBeacon: true,

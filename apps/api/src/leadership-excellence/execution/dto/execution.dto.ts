@@ -11,6 +11,8 @@ export class ExecutionCommandDto implements ExecutionCommand {
     'SUBMIT_RESULTS',
     'UPDATE_ACTION',
     'CHECK_ACTION',
+    'SUBMIT_MILESTONE',
+    'CHECK_MILESTONE',
     'CREATE_SUPPORT',
     'ACKNOWLEDGE_SUPPORT',
     'UPDATE_SUPPORT',

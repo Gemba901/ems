@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { Mic, MicOff } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/contexts/toast.context";
 
 interface Props {
   onTranscript: (text: string) => void;
@@ -9,10 +11,11 @@ interface Props {
 
 export function VoiceInput({ onTranscript }: Props) {
   const [listening, setListening] = useState(false);
+  const { toast } = useToast();
 
   const toggle = () => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return alert('Speech recognition is not supported in this browser.');
+    if (!SR) return toast('Speech recognition is not supported in this browser.', 'info');
 
     const recognition = new SR();
     recognition.lang = 'en-US';
@@ -32,15 +35,15 @@ export function VoiceInput({ onTranscript }: Props) {
   };
 
   return (
-    <button
+    <Button variant="ghost"
       type="button"
       onClick={toggle}
-      className={`p-2 rounded-full transition-colors ${
-        listening ? 'bg-red-100 text-red-600' : 'text-slate-400 hover:text-blue-600'
+      className={`h-auto whitespace-normal p-2 rounded-full transition-colors ${
+        listening ? 'bg-danger-subtle text-danger' : 'text-muted-foreground hover:text-info'
       }`}
       title={listening ? 'Listening...' : 'Speak'}
     >
       {listening ? <MicOff size={16} /> : <Mic size={16} />}
-    </button>
+    </Button>
   );
 }

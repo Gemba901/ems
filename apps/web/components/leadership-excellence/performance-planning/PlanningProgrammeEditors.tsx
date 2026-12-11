@@ -11,6 +11,7 @@ import {
   type ParentGoal,
   type Pillar,
   type PlanningDocument,
+  type PlanningCalendar,
   type SourceLink,
 } from "@/services/leadership-excellence/performance-planning.service";
 import {
@@ -35,6 +36,8 @@ import {
   programmeItemVersion,
 } from "@/services/leadership-excellence/performance-planning/programme";
 import { usePlanning } from "./PlanningProvider";
+import { PlanningCalendarFields } from "./PlanningCalendarFields";
+import { calendarDateBounds, calendarFrequencyChoices, savedPlanningCalendar } from "@/services/leadership-excellence/performance-planning/calendar-options";
 import { PlanningTemplateLibrary } from "./PlanningTemplateLibrary";
 import { DefinitionEditor } from "./PlanningEditors";
 import {
@@ -58,24 +61,18 @@ import {
   control,
   ErrorList,
   Field,
-  frequencies as reviewFrequencies,
   Modal,
+  goalDirections,
   responseLabels,
 } from "./PlanningUi";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 type Fields = Record<string, unknown>;
 type Choice = readonly [string, string];
-const directions: Choice[] = [
-  ["HIGHER", "Higher is better"],
-  ["LOWER", "Lower is better"],
-  ["MAINTAIN_MIN", "Maintain at least"],
-  ["MAINTAIN_MAX", "Maintain at most"],
-];
-const frequencies: Choice[] = [
-  ["DAILY", "Daily"],
-  ["WEEKLY", "Weekly"],
-  ["MONTHLY", "Monthly"],
-];
 const text = (fields: Fields, key: string) => String(fields[key] ?? "");
 const errorMessage = (cause: unknown) =>
   cause instanceof PlanningApiError && cause.status === 409
@@ -122,7 +119,7 @@ function useDraft(initial: Fields) {
     },
   ) => (
     <Field label={label} hint={hint}>
-      <input
+      <Input
         data-planning-field={name}
         className={control}
         type={type}
@@ -142,7 +139,7 @@ function useDraft(initial: Fields) {
   );
   const area = (name: string, label: string, hint?: string, rows = 3) => (
     <Field label={label} hint={hint}>
-      <textarea
+      <Textarea
         data-planning-field={name}
         className={control}
         rows={rows}
@@ -159,7 +156,7 @@ function useDraft(initial: Fields) {
     hint?: string,
   ) => (
     <Field label={label} hint={hint}>
-      <select
+      <NativeSelect
         data-planning-field={name}
         className={control}
         value={text(values, name)}
@@ -168,7 +165,7 @@ function useDraft(initial: Fields) {
         <option value="">Select…</option>
         {text(values, name) &&
           !options.some(([id]) => id === text(values, name)) && (
-            <option value={text(values, name)}>
+            <option value={text(values, name)} disabled>
               {text(values, name)} · Saved value
             </option>
           )}
@@ -177,7 +174,7 @@ function useDraft(initial: Fields) {
             {name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </Field>
   );
   const numbers = (names: string[]) =>
@@ -197,6 +194,7 @@ function useDraft(initial: Fields) {
     setValues,
     applyTemplate,
     dirty,
+    markDirty: () => setDirty(true),
     input,
     area,
     select,
@@ -206,9 +204,9 @@ function useDraft(initial: Fields) {
 
 function Section({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="col-span-full border-t border-slate-200 pt-5">
-      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-      {children && <p className="mt-1 text-xs text-slate-500">{children}</p>}
+    <div className="col-span-full border-t border-border pt-5">
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      {children && <p className="mt-1 text-xs text-muted-foreground">{children}</p>}
     </div>
   );
 }
@@ -254,8 +252,10 @@ function Footer({
   );
 }
 function useClose(dirty: boolean, onClose: () => void) {
-  return () => {
-    if (!dirty || window.confirm("Discard your unsaved changes?")) onClose();
+  const confirm = useConfirm();
+  return async () => {
+    if (!dirty || (await confirm(discardChanges("Your changes haven't been saved."))))
+      onClose();
   };
 }
 
@@ -297,17 +297,17 @@ function ProgrammeSourcePicker({
     (source) => !rows.some((row) => sourceKey(row) === sourceKey(source)),
   );
   return (
-    <details data-planning-field="sources" className="col-span-full rounded-xl border border-slate-200 p-4">
-      <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+    <details data-planning-field="sources" className="col-span-full rounded-xl border border-border p-4">
+      <summary className="cursor-pointer text-sm font-semibold text-foreground">
         {sources.length} linked finding{sources.length === 1 ? "" : "s"} ·
         Choose reviewed SWOT evidence
       </summary>
-      <p className="mt-3 text-xs leading-5 text-slate-500">
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
         Reviewed strengths, opportunities, weaknesses and threats can support an
         objective. Keep their existing management decisions. The same reviewed
         finding can support multiple objectives.
       </p>
-      <input
+      <Input
         type="search"
         className={control}
         aria-label="Find reviewed sources"
@@ -324,13 +324,12 @@ function ProgrammeSourcePicker({
           return (
             <label
               key={sourceKey(source)}
-              className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm"
+              className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm"
             >
-              <input
+              <Checkbox
                 className="mt-1"
-                type="checkbox"
                 checked={checked}
-                onChange={() =>
+                onCheckedChange={() =>
                   onChange(
                     checked
                       ? sources.filter(
@@ -358,14 +357,14 @@ function ProgrammeSourcePicker({
                   {source.finding.code} ·{" "}
                   {source.finding.title || "Untitled finding"}
                 </strong>
-                <span className="mt-1 block text-xs text-slate-500">
+                <span className="mt-1 block text-xs text-muted-foreground">
                   Reviewed v{source.version} ·{" "}
                   {responseLabels[source.finding.response] || "Not decided"}
                   {linkedObjectives.length
                     ? ` · Also linked to ${linkedObjectives.map(({ objective, historical }) => `${objective.code || objective.title}${historical ? " (approved history)" : ""}`).join(", ")}`
                     : ""}
                 </span>
-                <span className="mt-1 block text-xs text-slate-500">
+                <span className="mt-1 block text-xs text-muted-foreground">
                   {businessAlignmentLabels(source.finding).join(", ") ||
                     "Alignment not selected"}
                 </span>
@@ -374,7 +373,7 @@ function ProgrammeSourcePicker({
           );
         })}
         {!matches.length && (
-          <p className="py-2 text-sm text-slate-500">
+          <p className="py-2 text-sm text-muted-foreground">
             No reviewed source findings yet. Save a draft and add evidence
             later.
           </p>
@@ -382,7 +381,7 @@ function ProgrammeSourcePicker({
         {unavailable.map((source) => (
           <div
             key={sourceKey(source)}
-            className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900"
+            className="flex items-center justify-between gap-3 rounded-lg bg-warning-subtle p-3 text-xs text-warning"
           >
             <span>
               A saved source is unavailable. Its reference is preserved until
@@ -427,6 +426,7 @@ export function ProgrammeObjectiveEditor({
   onSaved: (id: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const [revision] = useState(data.revision);
   const [openingFingerprint] = useState(() =>
     planningDocumentFingerprint(document),
@@ -443,7 +443,8 @@ export function ProgrammeObjectiveEditor({
   const [error, setError] = useState("");
   const formId = useId();
   useEffect(() => { if (focusField) focusPlanningField(formId, focusField); }, [focusField, formId]);
-  const period = contributionDateBounds(planningPeriodBounds(document.cycle), document.data);
+  const planPeriod = contributionDateBounds(planningPeriodBounds(document.cycle), document.data);
+  const period = calendarDateBounds(calendar, planPeriod.startDate, planPeriod.endDate);
   const seedFinding = source ? reviewedSwotSources(data.documents, document.cycle).find((row) => sourceKey(row) === sourceKey(source))?.finding : undefined;
   const draft = useDraft({
     pillar: seedFinding?.pillar || "",
@@ -523,6 +524,7 @@ export function ProgrammeObjectiveEditor({
         "SAVE_ITEM",
         {
           kind: "objective",
+          ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}),
           ...(initial ? { id: initial.id } : {}),
           data: {
             ...values,
@@ -584,7 +586,7 @@ export function ProgrammeObjectiveEditor({
         <ErrorList error={error} />
         {!readOnly && <ApprovalRequirements values={values} kind="objective" formId={formId} />}
         <TemplateContentGuidance values={values} />
-        <p className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm leading-6 text-slate-700">
+        <p className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6 text-foreground">
           One company objective, one measurable commitment.{" "}
           {readOnly
             ? "This approved version is locked. Use a dated revision to make changes."
@@ -637,9 +639,9 @@ export function ProgrammeObjectiveEditor({
               if (first && selectedAlignments.length === 0) draft.set("alignments", first.alignments?.length ? first.alignments : first.alignment ? [first.alignment] : []);
             }}
           />
-          {sourceSuggestion && <div className="col-span-full rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+          {sourceSuggestion && <div className="col-span-full rounded-lg bg-muted p-3 text-xs leading-5 text-muted-foreground">
             Suggested from {sourceSuggestion.code}: {sourceSuggestion.pillar} · {businessAlignmentLabels(sourceSuggestion).join(", ") || "No QCDSMT selected"}. The finding describes the condition; the objective describes the result, so a different pillar or alignment may be appropriate.
-            <Button type="button" size="xs" variant="link" onClick={() => { draft.set("pillar", sourceSuggestion.pillar); draft.set("alignments", sourceSuggestion.alignments?.length ? sourceSuggestion.alignments : sourceSuggestion.alignment ? [sourceSuggestion.alignment] : []); }}>Use finding's pillar and alignment</Button>
+            <Button type="button" size="xs" variant="link" onClick={() => { draft.set("pillar", sourceSuggestion.pillar); draft.set("alignments", sourceSuggestion.alignments?.length ? sourceSuggestion.alignments : sourceSuggestion.alignment ? [sourceSuggestion.alignment] : []); }}>Use finding&apos;s pillar and alignment</Button>
             {(sourceSuggestion.pillar !== values.pillar || JSON.stringify([...(sourceSuggestion.alignments || [])].sort()) !== JSON.stringify([...selectedAlignments].sort())) && area("alignmentReason", "Why does this objective use a different pillar or alignment?", "Explain the result's focus for reviewers; this explanation is optional.")}
           </div>}
           <div className="col-span-full">
@@ -670,7 +672,7 @@ export function ProgrammeObjectiveEditor({
           )}
           {allocation && (
             <div
-              className={`col-span-full rounded-lg border p-3 text-sm ${allocation.balanced ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+              className={`col-span-full rounded-lg border p-3 text-sm ${allocation.balanced ? "border-success/30 bg-success-subtle text-success" : "border-warning/30 bg-warning-subtle text-warning"}`}
               aria-live="polite"
             >
               <p>
@@ -716,7 +718,26 @@ export function ProgrammeObjectiveEditor({
             `Planning period: ${planningPeriodLabel(document.cycle)}.`,
             { min: period?.startDate, max: period?.endDate },
           )}
-          {select("reviewFrequency", "Review frequency", reviewFrequencies.map(([code, label]) => [code, label] as const))}
+          <div className="col-span-full">
+            <PlanningCalendarFields
+              calendar={calendar}
+              context={{
+                documentId: document.id,
+                ownerId: text(values, "ownerId"),
+                startDate: document.data.startDate,
+                endDate: document.data.endDate,
+              }}
+              people={data.references.people}
+              values={{ ownerId: text(values, "ownerId") }}
+              onResponsibility={draft.set}
+              disabled={busy || readOnly}
+              onChange={(selected) => {
+                setCalendar(selected);
+                draft.markDirty();
+              }}
+            />
+          </div>
+          {select("reviewFrequency", "Review frequency", calendarFrequencyChoices(calendar, "review"))}
           {area("definition", "Counting rule / KPI definition")}
           {area("dataSource", "Data source & verifier")}
           <Section title="Support & conditions" />
@@ -776,7 +797,7 @@ function ParentSelect({
           : undefined
       }
     >
-      <select
+      <NativeSelect
         data-planning-field="parent"
         className={control}
         value={parentKey(value)}
@@ -803,7 +824,7 @@ function ParentSelect({
             </option>
           )}
         {individual ? options("DEPARTMENT") : options("COMPANY")}
-      </select>
+      </NativeSelect>
     </Field>
   );
 }
@@ -824,7 +845,7 @@ function useScopedDocument(
     })),
   );
   const created = useRef<{ id: string; scopeId: string } | null>(null);
-  const ensure = async (scopeId: string) => {
+  const ensure = async (scopeId: string, calendar?: PlanningCalendar) => {
     if (!scopeId)
       throw new Error(
         kind === "INDIVIDUAL"
@@ -869,7 +890,7 @@ function useScopedDocument(
     const creationRevision = data.revision;
     const id = await run(
       "CREATE_PLAN",
-      { kind, cycle, scopeId, ...bounds },
+      { kind, cycle, scopeId, ...bounds, ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}) },
       undefined,
       creationRevision,
     );
@@ -903,6 +924,7 @@ export function ProgrammeDepartmentEditor({
   onSaved: (documentId: string, id: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const currentDocument = document
     ? data.documents.find((plan) => plan.id === document.id)
     : undefined;
@@ -952,7 +974,8 @@ export function ProgrammeDepartmentEditor({
   const selectedParent = parents.find(
     (option) => parentKey(parentRef(option)) === parentKey(parent),
   );
-  const dateBounds = contributionDateBounds(contributionDateBounds(period, document?.data), selectedParent?.goal);
+  const parentBounds = contributionDateBounds(contributionDateBounds(period, document?.data), selectedParent?.goal);
+  const dateBounds = calendarDateBounds(calendar, parentBounds.startDate, parentBounds.endDate);
   const dateIssue = contributionDateIssue(text(values, "endDate"), dateBounds);
   const save = async () => {
     if (busy || readOnly) return;
@@ -964,11 +987,12 @@ export function ProgrammeDepartmentEditor({
       delete goalFields.departmentCode;
       delete goalFields.code;
       setError("");
-      const target = await scoped.ensure(departmentId);
+      const target = await scoped.ensure(departmentId, calendar);
       const id = await run(
         "SAVE_ITEM",
         {
           kind: "goal",
+          ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}),
           ...(initial ? { id: initial.id } : {}),
           data: {
             ...goalFields,
@@ -1021,7 +1045,7 @@ export function ProgrammeDepartmentEditor({
         <ErrorList error={error} />
         {!readOnly && <ApprovalRequirements values={values} kind="goal" formId={formId} />}
         <TemplateContentGuidance values={values} />
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted-foreground">
           Set a SMART department goal: specific, measurable, achievable,
           relevant and time-bound.{" "}
           {readOnly
@@ -1040,7 +1064,7 @@ export function ProgrammeDepartmentEditor({
         )}
         <fieldset disabled={busy || readOnly} className="min-w-0 space-y-4">
           {identityLocked && (
-            <p className="rounded-lg bg-indigo-50 p-3 text-sm text-slate-700">
+            <p className="rounded-lg bg-primary/10 p-3 text-sm text-foreground">
               The company objective, department and generated goal ID stay fixed.
               You can select a newer approved version of this same company objective
               to revise its target or deadline. Review its approved dates below.
@@ -1055,11 +1079,11 @@ export function ProgrammeDepartmentEditor({
               onChange={(value) => draft.set("parent", value)}
             />
             <Field label="Department">
-              <select
+              <NativeSelect
                 className={control}
                 value={departmentId}
                 disabled={!!document || !!scoped.createdId}
-                onChange={(event) => setDepartment(event.target.value)}
+                onChange={(event) => { setDepartment(event.target.value); setCalendar(undefined); }}
               >
                 <option value="">Choose a department</option>
                 {data.references.departments.map((department) => (
@@ -1067,12 +1091,12 @@ export function ProgrammeDepartmentEditor({
                     {department.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           </fieldset>
-          {selectedParent && <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">Parent v{selectedParent.version} · Effective {selectedParent.effectiveDate || "on approval"} · Approved dates {selectedParent.goal.startDate || "Not set"} to {selectedParent.goal.endDate || "Not set"}</p>}
-          <p className="text-xs text-slate-500">
-            <strong className="text-slate-700">Department goal ID:</strong>{" "}
+          {selectedParent && <p className="rounded-lg bg-muted p-3 text-xs leading-5 text-muted-foreground">Parent v{selectedParent.version} · Effective {selectedParent.effectiveDate || "on approval"} · Approved dates {selectedParent.goal.startDate || "Not set"} to {selectedParent.goal.endDate || "Not set"}</p>}
+          <p className="text-xs text-muted-foreground">
+            <strong className="text-foreground">Department goal ID:</strong>{" "}
             {initial?.code || "Generated when the goal is saved"}
           </p>
           <Section title="S — Specific">
@@ -1102,7 +1126,7 @@ export function ProgrammeDepartmentEditor({
               step: "any",
             })}
             {input("target", "Target", "number", undefined, { step: "any" })}
-            {select("direction", "Improvement means", directions)}
+            {select("direction", "Improvement means", goalDirections)}
           </div>
           {input("baselinePeriod", "Baseline period & scope")}
           {input("source", "Data source")}
@@ -1146,9 +1170,28 @@ export function ProgrammeDepartmentEditor({
                 max: dateBounds.endDate,
               },
             )}
-            {select("frequency", "Operating review frequency", frequencies)}
+            {select("frequency", "Operating review frequency", calendarFrequencyChoices(calendar))}
           </div>
-          {dateIssue && <p role="alert" className="text-sm text-amber-800">{dateIssue} Select a newer approved parent version if its deadline has changed.</p>}
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              documentId: document?.id,
+              kind: "DEPARTMENT",
+              departmentId,
+              ownerId: text(values, "ownerId"),
+              startDate: document?.data.startDate || period?.startDate,
+              endDate: document?.data.endDate || period?.endDate,
+            }}
+            people={data.references.people}
+            values={{ ownerId: text(values, "ownerId") }}
+            onResponsibility={draft.set}
+            disabled={busy || readOnly}
+            onChange={(selected) => {
+              setCalendar(selected);
+              draft.markDirty();
+            }}
+          />
+          {dateIssue && <p role="alert" className="text-sm text-warning">{dateIssue} Select a newer approved parent version if its deadline has changed.</p>}
         </fieldset>
       </form>
     </Modal>
@@ -1198,6 +1241,7 @@ export function ProgrammeIndividualEditor({
   onSaved: (documentId: string) => void;
 }) {
   const { data, run, busy } = usePlanning();
+  const [calendar, setCalendar] = useState(() => savedPlanningCalendar(document, data.references));
   const currentDocument = document
     ? data.documents.find((plan) => plan.id === document.id)
     : undefined;
@@ -1242,7 +1286,8 @@ export function ProgrammeIndividualEditor({
         plan.data.coordinatorIds.includes(data.actor.employeeId),
     );
   const close = useClose(dirty, onClose);
-  const period = contributionDateBounds(planningPeriodBounds(cycle), document?.data);
+  const planPeriod = contributionDateBounds(planningPeriodBounds(cycle), document?.data);
+  const period = calendarDateBounds(calendar, planPeriod.startDate, planPeriod.endDate);
   const employee = data.references.people.find(
     (person) => person.id === employeeId,
   );
@@ -1322,7 +1367,7 @@ export function ProgrammeIndividualEditor({
         };
       });
       setError("");
-      const target = await scoped.ensure(employeeId);
+      const target = await scoped.ensure(employeeId, calendar);
       if (!document && target.existing?.data.goals.length)
         throw new Error(
           "This employee already has a plan for the selected period. Open its existing plan to edit all goals together.",
@@ -1349,7 +1394,7 @@ export function ProgrammeIndividualEditor({
       );
       await run(
         "SAVE_GOALS",
-        { goals, removedIds },
+        { goals, removedIds, ...(calendar?.source === "AREA_02" ? { calendar: { id: calendar.id, version: calendar.version } } : {}) },
         target.id,
         target.revision,
       );
@@ -1392,7 +1437,7 @@ export function ProgrammeIndividualEditor({
         }}
       >
         <ErrorList error={error} />
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted-foreground">
           Planning period {planningPeriodLabel(cycle)} ·{" "}
           {readOnly
             ? "This approved plan is locked. Use a dated revision to make changes."
@@ -1401,13 +1446,14 @@ export function ProgrammeIndividualEditor({
         <fieldset disabled={busy || readOnly} className="min-w-0 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Employee">
-              <select
+              <NativeSelect
                 data-planning-field="ownerId"
                 className={control}
                 value={employeeId}
                 disabled={!!document || !!scoped.createdId}
                 onChange={(event) => {
                   setEmployee(event.target.value);
+                  setCalendar(undefined);
                   setDirty(true);
                 }}
               >
@@ -1417,29 +1463,47 @@ export function ProgrammeIndividualEditor({
                     {person.name} · {person.position}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Planning period">
-              <input
+              <Input
                 className={control}
                 value={planningPeriodLabel(cycle)}
                 readOnly
               />
             </Field>
           </div>
-          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-border bg-muted p-4 text-sm sm:grid-cols-2">
             <p>
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-muted-foreground">
                 EMS department
               </span>
               {department?.name ||
                 "Select an employee to view their department"}
             </p>
             <p>
-              <span className="block text-xs text-slate-500">Position</span>
+              <span className="block text-xs text-muted-foreground">Position</span>
               {employee?.position || "—"}
             </p>
           </div>
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              documentId: document?.id,
+              kind: "INDIVIDUAL",
+              employeeId,
+              assigneeId: employeeId,
+              ownerId: employeeId,
+              startDate: planPeriod.startDate,
+              endDate: planPeriod.endDate,
+            }}
+            people={data.references.people}
+            disabled={busy || readOnly}
+            onChange={(selected) => {
+              setCalendar(selected);
+              setDirty(true);
+            }}
+          />
           {blocks.map((block, index) => {
             const fields = block.fields,
               parent = fields.parent as ParentGoal | null;
@@ -1466,7 +1530,7 @@ export function ProgrammeIndividualEditor({
               hint?: string,
             ) => (
               <Field label={label} hint={hint}>
-                <input
+                <Input
                   data-planning-field={name}
                   className={control}
                   type={type}
@@ -1493,7 +1557,7 @@ export function ProgrammeIndividualEditor({
             );
             const area = (name: string, label: string) => (
               <Field label={label}>
-                <textarea
+                <Textarea
                   data-planning-field={name}
                   className={control}
                   rows={3}
@@ -1511,7 +1575,7 @@ export function ProgrammeIndividualEditor({
               options: readonly Choice[],
             ) => (
               <Field label={label}>
-                <select
+                <NativeSelect
                   data-planning-field={name}
                   className={control}
                   value={text(fields, name)}
@@ -1533,14 +1597,14 @@ export function ProgrammeIndividualEditor({
                       {label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             );
             return (
               <section
                 key={block.key}
                 data-individual-goal={block.key}
-                className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
+                className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-base font-semibold">Goal {index + 1}</h3>
@@ -1577,9 +1641,9 @@ export function ProgrammeIndividualEditor({
                   value={parent}
                   onChange={(value) => update(block.key, "parent", value)}
                 />
-                {parentRow && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Parent {parentRow.goal.code} v{parentRow.version}: {parentRow.goal.startDate || "Not set"} to {parentRow.goal.endDate || "Not set"}</p>}
+                {parentRow && <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Parent {parentRow.goal.code} v{parentRow.version}: {parentRow.goal.startDate || "Not set"} to {parentRow.goal.endDate || "Not set"}</p>}
                 {!readOnly && parents.length === 0 && (
-                  <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
+                  <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
                     No approved department goals are available for this planning
                     period. You can save a draft now and link a department goal
                     after it is approved.
@@ -1599,7 +1663,7 @@ export function ProgrammeIndividualEditor({
                     "Missing stays empty, never zero.",
                   )}
                   {input("target", "Target", "number")}
-                  {select("direction", "Improvement means", directions)}
+                  {select("direction", "Improvement means", goalDirections)}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {input(
@@ -1608,9 +1672,9 @@ export function ProgrammeIndividualEditor({
                     "date",
                     `Allowed dates: ${dateBounds.startDate} to ${dateBounds.endDate}.`,
                   )}
-                  {select("frequency", "Review frequency", frequencies)}
+                  {select("frequency", "Review frequency", calendarFrequencyChoices(calendar))}
                 </div>
-                {dateIssue && <p className="text-sm text-amber-800" role="alert">{dateIssue}</p>}
+                {dateIssue && <p className="text-sm text-warning" role="alert">{dateIssue}</p>}
                 {input("source", "Data source & verifier")}
                 <ProgrammeIndividualKpis
                   assignments={block.assignments}
@@ -1631,6 +1695,7 @@ export function ProgrammeIndividualEditor({
                   }
                   endDate={text(fields, "endDate") || period?.endDate || ""}
                   document={currentDocument || document}
+                  planCalendar={calendar}
                   readOnly={readOnly || busy}
                   onCreateDefinition={
                     canDefineKpi && !readOnly && !busy
@@ -1638,8 +1703,8 @@ export function ProgrammeIndividualEditor({
                       : undefined
                   }
                 />
-                <details className="rounded-lg border border-slate-200 p-4">
-                  <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                <details className="rounded-lg border border-border p-4">
+                  <summary className="cursor-pointer text-sm font-medium text-foreground">
                     Delivery notes (optional)
                   </summary>
                   <div className="mt-4 space-y-4">
@@ -1670,7 +1735,7 @@ export function ProgrammeIndividualEditor({
               Add another goal
             </Button>
           )}
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-muted-foreground">
             Individual goals can support approved department goals or company
             objectives from different pillars and departments.
           </p>

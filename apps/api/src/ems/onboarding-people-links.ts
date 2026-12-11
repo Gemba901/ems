@@ -61,7 +61,7 @@ export function peopleIndex(options: readonly LinkPerson[], records: readonly Li
     if (!target || target === 'NONE') return noLink();
     const person = byTarget.get(target);
     if (!person || person.unavailable) return failedLink(`${label} is unavailable or excluded. Choose another person.`, target, person ?? null);
-    if (!person.name || !person.designation || isNotApplicable(person.designation))
+    if (!person.name.trim() || !person.designation.trim() || isNotApplicable(person.designation))
       return failedLink(`${label} needs a recorded name and job title.`, person.target, person);
     const pending = person.target.startsWith('record:');
     return { target: person.target, person, state: pending ? 'PENDING' : 'ASSIGNED', error: null,

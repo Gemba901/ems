@@ -72,8 +72,8 @@ services:
       DATABASE_URL: postgresql://gemba:gemba@postgres:5432/gemba_dev
       EXPECTED_DATABASE_NAME: gemba_dev
       PORT: "5000"
-      # nest --watch type-checks the whole API and exceeds Node's default heap.
-      NODE_OPTIONS: --max-old-space-size=3072
+      # nest --watch type-checks the whole API; it needs ~3.5 GB of heap (Dec 2026).
+      NODE_OPTIONS: --max-old-space-size=4096
     ports:
       - "5000:5000"
     depends_on:

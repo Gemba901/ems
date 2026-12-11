@@ -14,9 +14,9 @@ test('the life cycle follows the workbook: Onboarding, then Modules 1 to 14', ()
   assert.deepEqual(moduleOwners(lifecycleModule('recruitment-joining')!), ['HOD', 'HR', 'Manager']);
 });
 
-test('only Onboarding and Attendance & leave open; the rest are "Coming" and never link', () => {
+test('only Onboarding, Employment & job and Attendance & leave open; the rest are "Coming" and never link', () => {
   const open = LIFECYCLE_MODULES.filter(stage => moduleAvailability(stage, () => true, true).status === 'available').map(s => s.slug);
-  assert.deepEqual(open, ['onboarding', 'attendance-leave']);
+  assert.deepEqual(open, ['onboarding', 'employment-organisation-job', 'attendance-leave']);
   for (const stage of LIFECYCLE_MODULES) if (!open.includes(stage.slug))
     assert.deepEqual(moduleAvailability(stage, () => true, true), { status: 'coming', href: undefined });
 });

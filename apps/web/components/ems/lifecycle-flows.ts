@@ -38,7 +38,7 @@ export const MODULE_FLOWS: Record<string, ModuleFlow> = {
     to: [rec("Emergency contact for incidents (Module 7)"), plan("Dependants for benefits (Module 13)")],
   },
   "employment-organisation-job": {
-    from: [live("HR"), plan("HOD (job description, grade)")],
+    from: [live("HR"), live("HOD (reporting, level, grade, job description)"), live("Employee (job description acknowledgement)")],
     to: [live("Org chart and reporting lines"), live("Leave approvals"), rec("RTM approvals and assignment"),
       rec("Team Workspace shifts"), plan("LEX roles and levels"), plan("Payroll reference (Module 13)"), plan("EPMS"),
       plan("Contract end reminders on the calendar")],

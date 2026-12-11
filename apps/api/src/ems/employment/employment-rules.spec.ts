@@ -1,0 +1,75 @@
+import { ForbiddenException } from '@nestjs/common';
+import { Role } from 'src/common/enum/role.enum';
+import { contractStatus } from './contract-status';
+import { holdsPosition, positionKey, displayJobTitle } from './position-key';
+import {
+  canManageJobDescriptionsFor,
+  employmentPermissions,
+  jobDescriptionScope,
+  type EmploymentViewer,
+} from './employment-access';
+
+const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+describe('contractStatus', () => {
+  const today = new Date('2026-12-07T15:30:00.000Z');
+  it('has no status without an end date', () => {
+    expect(contractStatus(null, today)).toEqual({ renewalStatus: 'NO_END_DATE', daysRemaining: null });
+  });
+  it('is expiring soon at 60 days and on the last day', () => {
+    expect(contractStatus(d('2027-02-05'), today)).toEqual({ renewalStatus: 'EXPIRING_SOON', daysRemaining: 60 });
+    expect(contractStatus(d('2026-12-07'), today)).toEqual({ renewalStatus: 'EXPIRING_SOON', daysRemaining: 0 });
+  });
+  it('is active beyond 60 days and expired after the end date', () => {
+    expect(contractStatus(d('2027-02-06'), today)).toEqual({ renewalStatus: 'ACTIVE', daysRemaining: 61 });
+    expect(contractStatus(d('2026-12-06'), today)).toEqual({ renewalStatus: 'EXPIRED', daysRemaining: -1 });
+  });
+});
+
+describe('positionKey', () => {
+  it('ignores case and spacing', () => {
+    expect(positionKey(' Sales  Manager ')).toBe(positionKey('salesmanager'));
+    expect(positionKey(null)).toBe('');
+    expect(displayJobTitle('  Sales   Manager ')).toBe('Sales Manager');
+  });
+  it('needs the same department and a title', () => {
+    const position = { departmentId: 'd1', positionKey: 'salesmanager' };
+    expect(holdsPosition({ departmentId: 'd1', jobTitle: 'Sales Manager' }, position)).toBe(true);
+    expect(holdsPosition({ departmentId: 'd2', jobTitle: 'Sales Manager' }, position)).toBe(false);
+    expect(holdsPosition({ departmentId: 'd1', jobTitle: null }, { departmentId: 'd1', positionKey: '' })).toBe(false);
+  });
+});
+
+describe('employment access', () => {
+  const viewer = (role: Role, extra: Partial<EmploymentViewer> = {}): EmploymentViewer => ({
+    organizationId: 'org', userId: 'u', role, employeeId: 'me', departmentId: 'd1', ...extra,
+  });
+  const inDept = { id: 'other', departmentId: 'd1' };
+  const elsewhere = { id: 'other', departmentId: 'd2' };
+
+  it('gives HR (and admins) everything', () => {
+    for (const role of [Role.HR, Role.ADMIN, Role.SUPER_ADMIN]) {
+      expect(Object.values(employmentPermissions(viewer(role), elsewhere)).every(Boolean)).toBe(true);
+    }
+  });
+  it('lets a HOD change manager, level, grade and JD in their department only, never contract, title or department', () => {
+    const own = employmentPermissions(viewer(Role.HOD), inDept);
+    expect(own).toMatchObject({ view: true, changeManager: true, editLevelGrade: true, manageJobDescription: true,
+      editContract: false, editJobTitle: false, changeDepartment: false });
+    expect(employmentPermissions(viewer(Role.HOD), elsewhere).view).toBe(false);
+    expect(employmentPermissions(viewer(Role.HOD, { departmentId: null }), { id: 'x', departmentId: null }).view).toBe(false);
+  });
+  it('lets an employee view only their own record, without edits', () => {
+    const self = employmentPermissions(viewer(Role.EMPLOYEE), { id: 'me', departmentId: 'd1' });
+    expect(self.view).toBe(true);
+    expect(Object.entries(self).filter(([k, v]) => k !== 'view' && v)).toEqual([]);
+    expect(employmentPermissions(viewer(Role.EMPLOYEE), inDept).view).toBe(false);
+    expect(employmentPermissions(viewer(Role.MANAGEMENT), inDept).view).toBe(false);
+  });
+  it('scopes the JD library', () => {
+    expect(jobDescriptionScope(viewer(Role.HR))).toEqual({});
+    expect(jobDescriptionScope(viewer(Role.HOD))).toEqual({ departmentId: 'd1' });
+    expect(() => jobDescriptionScope(viewer(Role.EMPLOYEE))).toThrow(ForbiddenException);
+    expect(canManageJobDescriptionsFor(viewer(Role.HOD), 'd2')).toBe(false);
+  });
+});

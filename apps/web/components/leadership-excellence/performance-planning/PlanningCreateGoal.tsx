@@ -1,15 +1,21 @@
 "use client";
-import { planningPeriodLabel } from "@/services/leadership-excellence/performance-planning/planning-period";
+import {
+  planningPeriodBounds,
+  planningPeriodLabel,
+} from "@/services/leadership-excellence/performance-planning/planning-period";
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type {
   ItemKind,
   PlanKind,
+  PlanningCalendar,
   PlanningView,
 } from "@/services/leadership-excellence/performance-planning.service";
 import { usePlanning } from "./PlanningProvider";
+import { PlanningCalendarFields } from "./PlanningCalendarFields";
 import { Button, control, ErrorList, Field, Modal, Status } from "./PlanningUi";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type Plan = PlanningView["documents"][number];
 const levels: [PlanKind, string][] = [
@@ -54,6 +60,8 @@ export function PlanningCreateGoal({
     data.actor.role === "EMPLOYEE" ? data.actor.employeeId : "",
   );
   const [error, setError] = useState("");
+  const [calendar, setCalendar] = useState<PlanningCalendar>();
+  const period = planningPeriodBounds(cycle);
   const scopes = (
     kind === "DEPARTMENT"
       ? data.references.departments.map((d) => ({ ...d, departmentId: d.id }))
@@ -98,6 +106,9 @@ export function PlanningCreateGoal({
           kind,
           cycle,
           scopeId: kind === "COMPANY" ? "" : scopeId,
+          ...(calendar
+            ? { calendar: { id: calendar.id, version: calendar.version } }
+            : {}),
           title:
             kind === "COMPANY"
               ? `Company plan · ${planningPeriodLabel(cycle)}`
@@ -130,18 +141,19 @@ export function PlanningCreateGoal({
           void continueToEditor();
         }}
       >
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted-foreground">
           Planning period {planningPeriodLabel(cycle)}. Choose the level and
           responsibility. Your record will appear in the shared register when
           saved.
         </p>
         <ErrorList error={error} />
         <Field label="Planning level">
-          <select
+          <NativeSelect
             className={control}
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as PlanKind);
+              setCalendar(undefined);
               setScopeId(
                 data.actor.role === "EMPLOYEE" ? data.actor.employeeId : "",
               );
@@ -153,7 +165,7 @@ export function PlanningCreateGoal({
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         {kind !== "COMPANY" && (
           <Field
@@ -167,12 +179,13 @@ export function PlanningCreateGoal({
                     : "EMS position"
             }
           >
-            <select
+            <NativeSelect
               className={control}
               value={scopeId}
               disabled={!scopes.length}
               onChange={(event) => {
                 setScopeId(event.target.value);
+                setCalendar(undefined);
                 setError("");
               }}
             >
@@ -184,23 +197,38 @@ export function PlanningCreateGoal({
                   {s.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
         )}
+        {!existing && period && (kind === "COMPANY" || scope) && (
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              kind,
+              departmentId: scope?.departmentId || undefined,
+              employeeId: kind === "INDIVIDUAL" ? scopeId : undefined,
+              ownerId: data.actor.employeeId || undefined,
+              ...period,
+            }}
+            people={data.references.people}
+            onChange={setCalendar}
+            disabled={busy}
+          />
+        )}
         {existing && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+          <div className="rounded-lg border border-border bg-muted p-4 text-sm">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <strong>{existing.data.title || existing.code}</strong>
               <Status status={existing.status} />
             </div>
-            <p className="text-slate-500">
+            <p className="text-muted-foreground">
               {locked
                 ? "This plan is locked. Open it to review its approved version or request a dated revision."
                 : "This record will use the existing plan for this scope and period."}
             </p>
           </div>
         )}
-        <p className="text-xs leading-5 text-slate-500">
+        <p className="text-xs leading-5 text-muted-foreground">
           Save an incomplete draft at any time. Company objectives include their
           own measure and target. Department goals link to an approved company
           objective; individual goals link to an approved department goal before

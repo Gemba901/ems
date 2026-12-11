@@ -211,3 +211,30 @@ describe('saved people-link identity validation', () => {
       }
     });
 });
+
+describe('HOD suggested from a name with no job title', () => {
+  it('suggests the one person with that complete name, with a note that only the name matched', () => {
+    // The HOD is a row in the same import (as in a real sheet).
+    const result = links([row('a', { hodName: 'boss Person' }), row('boss', { jobDesignation: 'Production Manager', hodName: 'Boss Person' })],
+      [person('a'), person('boss', { designation: 'Production Manager' })]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBe('record:boss');
+    expect(result.byRecord.boss.hod.suggestedTarget).toBe('record:boss'); // the HOD's own row names them too
+    expect(result.hodEvidence[result.byRecord.a.hod.evidenceKey!]).toMatchObject({ total: 2, blank: 0, groups: [{ count: 2 }] });
+  });
+
+  it('asks HR to choose when two people share the name', () => {
+    const result = links([row('a', { hodName: 'boss Person' }), row('boss'), row('boss2')],
+      [person('boss', { designation: 'Production Manager' }), person('boss2', { name: 'Boss Person', designation: 'Planner' })]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBeNull();
+  });
+
+  it('makes no suggestion for a name nobody has', () => {
+    const result = links([row('a', { hodName: 'Nobody Here' })], [person('a')]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBeNull();
+  });
+
+  it('does not change relievers: a reliever still needs both name and job title', () => {
+    const result = resolveRecordRelievers(row('a', { reliever1Name: 'boss Person' }), [person('boss')], [row('boss')]);
+    expect(result.first.target).toBeNull();
+  });
+});

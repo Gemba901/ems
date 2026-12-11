@@ -33,6 +33,7 @@ function fixture() {
   });
   const db: any = {
     emsDepartmentHod: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    emsDuplicatePairDecision: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn(), deleteMany: jest.fn() },
     $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...args: any[]) => {
       if (!sql[0].includes('SELECT id, phone, email')) return [];
       const flatten = (value: any): any[] => Array.isArray(value) ? value.flatMap(flatten)

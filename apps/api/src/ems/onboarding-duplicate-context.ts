@@ -23,6 +23,7 @@ export interface DuplicateImportRow {
   currentDepartment: string | null;
   jobDesignation: string | null;
   plantBranchCode: string | null;
+  gender?: string | null;
 }
 
 export function duplicateImportPerson(raw: DuplicateImportRow, organizationId: string, country: string | null): DuplicatePerson {
@@ -30,10 +31,10 @@ export function duplicateImportPerson(raw: DuplicateImportRow, organizationId: s
   return { organizationId, kind: 'IMPORT', id: row.id, batchId: row.batchId, rowNumber: row.rowNumber,
     firstName: row.firstName, middleName: row.middleName, lastName: row.lastName,
     employeeCode: row.employeeCode, canonicalPhone: normalisePhone(row.mobileNumber, country),
-    department: row.currentDepartment, designation: row.jobDesignation, branch: row.plantBranchCode };
+    department: row.currentDepartment, designation: row.jobDesignation, branch: row.plantBranchCode, gender: row.gender ?? null };
 }
 
-export type DuplicateFinding = { field: string; message: string; code: 'DUPLICATE_PERSON' };
+export type DuplicateFinding = { field: string; message: string; code: 'DUPLICATE_PERSON'; severity?: 'warning' };
 export function duplicateFindings(review: DuplicateReview): DuplicateFinding[] {
   const findings: DuplicateFinding[] = [];
   if (review.hardConflicts.some(match => match.reasons.includes('EMPLOYEE_CODE')))
@@ -42,6 +43,13 @@ export function duplicateFindings(review: DuplicateReview): DuplicateFinding[] {
     findings.push({ field: 'mobileNumber', code: 'DUPLICATE_PERSON', message: 'This personal mobile is already used by another record or employee in this organisation. Review the matching people below.' });
   if (review.requiresReview)
     findings.push({ field: 'duplicateReview', code: 'DUPLICATE_PERSON', message: 'Possible duplicate person. Review the matches and confirm only if this is a different person.' });
+  // Shown, never blocking: a name one or two letters away whose job, department or branch differ.
+  if (review.notes?.length) {
+    const who = review.notes.slice(0, 3).map(note => [note.name, [note.designation, note.department, note.branch].filter(Boolean).join(' · ')]
+      .filter(Boolean).join(' (') + (note.designation || note.department || note.branch ? ')' : '')).join('; ');
+    findings.push({ field: 'duplicateReview', code: 'DUPLICATE_PERSON', severity: 'warning',
+      message: `Similar name: ${who}${review.notes.length > 3 ? ` and ${review.notes.length - 3} more` : ''}. Their details differ, so no review is needed.` });
+  }
   return findings;
 }
 

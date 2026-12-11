@@ -140,15 +140,35 @@ const HEADER_MAP: Record<string, MapField> = {
   suggestedaccesslevel:         "beesAccessLevel",
   suggestedbeesaccess:          "beesAccessLevel",
   suggestedbeesaccesslevel:     "beesAccessLevel",
+
+  // Other common wordings. "(WA)" and "(Demo)" style notes lose their brackets when normalised.
+  workshift:                    "shift",
+  shiftpattern:                 "shift",
+  workmobilewa:                 "whatsappNumber",
+  workwhatsapp:                 "whatsappNumber",
+  workwhatsappnumber:           "whatsappNumber",
+  whatsappnumberwithcountrycode: "whatsappNumber",
+  personalmobile:               "mobileNumber",
+  personalmobilewa:             "mobileNumber",
+  mobilenumberwithcountrycode:  "mobileNumber",
+  companyemailaddress:          "workEmail",
+  companyemaildemo:             "workEmail",
+  emailidcompanypersonalemail:  "workEmail",
 };
+
+/** Headings that only take the Email field when no work or company email column exists. */
+const PERSONAL_EMAIL_HEADERS = new Set(["personalemail", "personalemailaddress"]);
 
 export function normaliseHeader(value: unknown): string {
   return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 export function mapHeaders(headerRow: unknown[]): (MapField | null)[] {
-  return headerRow.map((cell) => {
-    const key = normaliseHeader(cell);
+  const keys = headerRow.map(normaliseHeader);
+  // A personal email only stands in for the work email; with a work/company email column it stays an extra column.
+  const hasWorkEmail = keys.some(key => HEADER_MAP[key] === "workEmail" && !PERSONAL_EMAIL_HEADERS.has(key));
+  return keys.map((key) => {
+    if (hasWorkEmail && PERSONAL_EMAIL_HEADERS.has(key)) return null;
     const additional = EXTRA_PROFILE_FIELDS.find(f => normaliseHeader(f.key) === key || normaliseHeader(f.label) === key);
     return HEADER_MAP[key] ?? (additional ? `profile:${additional.key}` as MapField : key === 'dob' ? 'profile:dateOfBirth' : null);
   });

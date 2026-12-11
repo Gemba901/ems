@@ -16,12 +16,12 @@
 /apps/web/services/leadership-excellence/strategic-direction.service.ts  @rodgers-munene
 /packages/db/prisma/schema/lex-01-strategic-direction.prisma        @rodgers-munene
 
-# 02 Organisation Framework — owner TBD
-# /apps/api/src/leadership-excellence/organisation-framework/        @owner
-# /apps/web/app/leadership-excellence/organisation-framework/        @owner
-# /apps/web/components/leadership-excellence/organisation-framework/ @owner
-# /apps/web/services/leadership-excellence/organisation-framework.service.ts @owner
-# /packages/db/prisma/schema/lex-02-organisation-framework.prisma    @owner
+# 02 Organisation Framework
+/apps/api/src/leadership-excellence/organisation-framework/         @keikath
+/apps/web/app/leadership-excellence/organisation-framework/         @keikath
+/apps/web/components/leadership-excellence/organisation-framework/  @keikath
+/apps/web/services/leadership-excellence/organisation-framework.service.ts @keikath
+/packages/db/prisma/schema/lex-02-organisation-framework.prisma     @keikath
 
 # 03 Performance Planning — owner TBD
 # /apps/api/src/leadership-excellence/performance-planning/          @owner
@@ -57,3 +57,20 @@
 # /apps/web/components/leadership-excellence/performance-intelligence/ @owner
 # /apps/web/services/leadership-excellence/performance-intelligence.service.ts @owner
 # /packages/db/prisma/schema/lex-07-performance-intelligence.prisma  @owner
+
+# EMS (Employee Management System)
+/apps/web/app/ems/                                                  @keikath
+/apps/web/components/ems/                                           @keikath
+/apps/api/src/ems/                                                  @keikath
+/packages/db/prisma/schema/ems-onboarding.prisma                    @keikath
+
+# Frontend kit, design tokens and UI enforcement — see docs/frontend/roadmap.md
+/apps/web/components/ui/ @rodgers-munene
+/apps/web/components/patterns/ @rodgers-munene
+/apps/web/components/templates/ @rodgers-munene
+/apps/web/app/globals.css @rodgers-munene
+/apps/web/eslint.config.mjs @rodgers-munene
+/apps/web/scripts/ui-drift-*.mjs @rodgers-munene
+/apps/web/ui-drift-baseline.json @rodgers-munene
+/.github/workflows/frontend-ui.yml @rodgers-munene
+/.github/CODEOWNERS @rodgers-munene

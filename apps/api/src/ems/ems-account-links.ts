@@ -18,6 +18,22 @@ export const accountEmail = (value: string | null | undefined) => {
   return email && /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email) ? email : null;
 };
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+/**
+ * How sheet access values were read when links were issued before "everyone registers as Employee" (staging before
+ * #18). Such a link carries the access it was issued with, so it is checked against the rule it was issued under:
+ * a "Manager" link issued then stays valid even though a plain "Manager" is no longer recognised for new imports.
+ * Frozen on purpose: do not add values here. New links always carry Employee.
+ */
+const ISSUED_ACCESS_VALUES: Readonly<Record<string, string>> = Object.freeze({
+  employee: 'EMPLOYEE', supervisor: 'EMPLOYEE', management: 'MANAGEMENT', manager: 'MANAGEMENT',
+  hod: 'HOD', headofdepartment: 'HOD', hr: 'HR', humanresources: 'HR',
+  admin: 'ADMIN', administrator: 'ADMIN', systemadministrator: 'ADMIN',
+});
+export function issuedAccountRole(value: string | null | undefined) {
+  const key = (value ?? '').replace(/\([^)]*\)/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return Object.prototype.hasOwnProperty.call(ISSUED_ACCESS_VALUES, key) ? ISSUED_ACCESS_VALUES[key] : undefined;
+}
+
 const include = { user: true, employee: true, organization: { select: { name: true, status: true } }, role: { select: { name: true } } } satisfies Prisma.EmsAccountLinkInclude;
 type Link = Prisma.EmsAccountLinkGetPayload<{ include: typeof include }>;
 
@@ -67,8 +83,10 @@ export class EmsAccountLinksService {
     return row.employee.organizationId === row.organizationId && row.organization.status === 'ACTIVE'
       && row.employee.userId === null && isActiveEmployment(row.employee.employmentStatus)
       && storedPhone(row.employee.phone) === row.requestedPhone && storedPhone(row.user.phone) === row.requestedPhone
-      // New links carry Employee (everyone registers as Employee); older ones carry the imported access.
-      && (row.role.name === 'EMPLOYEE' || importedAccountRole(row.employee.beesAccessLevel) === row.role.name);
+      // New links carry Employee (everyone registers as Employee) and grant nothing more. Older links carry the
+      // imported access: still valid while the sheet value reads as that access, under the rule they were issued with.
+      && (row.role.name === 'EMPLOYEE' || issuedAccountRole(row.employee.beesAccessLevel) === row.role.name
+        || importedAccountRole(row.employee.beesAccessLevel) === row.role.name);
   }
 
   async preview(organizationId: string, employeeId: string, resend: boolean) {

@@ -98,6 +98,23 @@ export async function accessSuggestions(prisma: PrismaService, organizationId: s
   };
 }
 
+/**
+ * The people an access dialog is about to change, read fresh when it opens: name, current access and the revision
+ * the dialog shows. Saving sends those revisions back, so anyone changed after the dialog opened is skipped.
+ */
+export async function accessPeople(prisma: PrismaService, organizationId: string, employeeIds: unknown) {
+  const ids = cleanIds(employeeIds);
+  const people = await prisma.employee.findMany({ where: { organizationId, id: { in: ids } }, select: personSelect(organizationId) });
+  const byId = new Map(people.map(person => [person.id, person]));
+  return {
+    people: ids.flatMap(id => {
+      const person = byId.get(id);
+      return person ? [{ employeeId: id, name: fullName(person), role: currentRole(person), revision: person.accessRevision,
+        suggestedAccess: person.suggestedAccessState === 'PENDING' ? person.suggestedAccess : null }] : [];
+    }),
+  };
+}
+
 type Plan = { person: Person; to: OnboardingAccountRole | null; kind: 'CHANGED' | 'APPROVED' | 'DECLINED' };
 
 /**

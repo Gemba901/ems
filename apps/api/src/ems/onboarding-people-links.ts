@@ -76,10 +76,39 @@ export function peopleIndex(options: readonly LinkPerson[], records: readonly Li
     return run(name, title);
   };
   const matchIndexes = new WeakMap<readonly LinkPerson[], Map<string, LinkPerson[]>>();
+  const nameIndexes = new WeakMap<readonly LinkPerson[], Map<string, LinkPerson[]>>();
   const matchKey = (name: string, title: string) => JSON.stringify([completeNameKey(name), reportingKey(title)]);
-  const match = (name: string | null | undefined, title: string | null | undefined, candidates: readonly LinkPerson[], label: string): LinkResolution => {
+  const match = (name: string | null | undefined, title: string | null | undefined, candidates: readonly LinkPerson[], label: string,
+    options: { nameOnly?: boolean } = {}): LinkResolution => {
     const hasName = !!name?.trim() && !isNotApplicable(name), hasTitle = !!title?.trim() && !isNotApplicable(title);
     if (!hasName && !hasTitle) return noLink();
+    // HOD suggestions only (HR always confirms a department HOD): a name with no job title is enough
+    // when exactly one available person has that complete name. Relievers still need both.
+    if (options.nameOnly && hasName && !hasTitle) {
+      let byName = nameIndexes.get(candidates);
+      if (!byName) {
+        const grouped = new Map<string, Map<string | null, LinkPerson>>();
+        for (const person of candidates) {
+          if (person.unavailable) continue;
+          const key = completeNameKey(person.name);
+          const group = grouped.get(key) ?? new Map<string | null, LinkPerson>();
+          group.set(canonical(person.target), person);
+          grouped.set(key, group);
+        }
+        byName = new Map([...grouped].map(([key, group]) => [key, [...group.values()]]));
+        nameIndexes.set(candidates, byName);
+      }
+      const found = byName.get(completeNameKey(name!)) ?? [];
+      if (found.length === 1) {
+        const linked = resolve(found[0].target, label);
+        if (linked.error) return linked;
+        const byNameOnly = `Matched by name only (no job title in the sheet): ${found[0].name}${found[0].designation ? ` · ${found[0].designation}` : ''}.`;
+        return { ...linked, warning: [byNameOnly, linked.warning].filter(Boolean).join(' ') };
+      }
+      return {...failedLink(found.length
+        ? `Several people are named ${name!.trim()}. Choose the correct ${label.toLowerCase()}, or add their job title.`
+        : `Choose ${label.toLowerCase()} to confirm both name and job title, or clear both fields.`), suggestions: suggest(name, title, candidates)};
+    }
     if (!hasName || !hasTitle) return {...failedLink(`Choose ${label.toLowerCase()} to confirm both name and job title, or clear both fields.`), suggestions: suggest(name, title, candidates)};
     let matches = matchIndexes.get(candidates);
     if (!matches) {
@@ -188,7 +217,7 @@ export function resolveBatchPeopleLinks(records: readonly LinkRecord[], options:
     let group = groups.get(key);
     if (!group) {group={name,designation:title,count:0,records:[]};groups.set(key,group);evidence.groups.push(group);}
     group.count++;group.records.push({id:record.id,name:personName(record),employeeCode:record.employeeCode ?? '',rowNumber:record.rowNumber ?? null});
-    const imported = index.match(name,title,currentOptions,'HOD');
+    const imported = index.match(name,title,currentOptions,'HOD',{nameOnly:true});
     if (!imported.error && imported.person && imported.target) {
       const entryKey = JSON.stringify([scope,imported.target]);
       if (!importedDirectory.has(entryKey)) {importedDirectory.add(entryKey);hodDirectory.push({key:`imported:${entryKey}`,source:'IMPORTED',departmentId:departmentsByName.get(normaliseKey(record.currentDepartment ?? null))?.length === 1 ? departmentsByName.get(normaliseKey(record.currentDepartment ?? null))![0].id : null,branchKey:branchKey(record.plantBranchCode),department:record.currentDepartment ?? 'Department not set',branch:record.plantBranchCode?.trim() || 'Branch not specified',target:imported.target,person:imported.person,selectable:eligible.has(imported.target),note:'Named in this import — not confirmation of the department HOD'});}
@@ -204,7 +233,7 @@ export function resolveBatchPeopleLinks(records: readonly LinkRecord[], options:
     const branch = branchKey(record.plantBranchCode), key = scopeKey(department?.id ?? '', branch);
     const assignment = byScope.get(key);
     const reviewKey = assignment ? `${assignment.id}:${assignment.revision}` : null;
-    const imported = index.match(record.hodName, record.hodDesignation, currentOptions, 'HOD');
+    const imported = index.match(record.hodName, record.hodDesignation, currentOptions, 'HOD', { nameOnly: true });
     const importedFilled = [record.hodName, record.hodDesignation].some(s => !!s?.trim() && !isNotApplicable(s));
     let resolved = assignment ? assignment.isUnassigned ? noLink()
       : index.resolve(assignment.employeeId ? `employee:${assignment.employeeId}` : assignment.pendingRecordId ? `record:${assignment.pendingRecordId}` : '__missing__', 'Department HOD')

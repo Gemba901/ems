@@ -35,10 +35,15 @@ export const EmsAccessService = {
   employee: (id: string, token: string) => call<EmployeeAccess>(`/employees/${encodeURIComponent(id)}`, token),
   suggestions: (token: string, batchId?: string) =>
     call<{ canDecide: boolean; suggestions: AccessSuggestion[] }>(`/suggestions${batchId ? `?${new URLSearchParams({ batchId })}` : ''}`, token),
-  change: (body: { employeeIds: string[]; role: AccessRole; reason: string; expectedRevisions?: Record<string, number> }, token: string) =>
+  /** Current access and revision for the people an access dialog names (up to 200). */
+  people: (employeeIds: string[], token: string) =>
+    call<{ people: { employeeId: string; name: string; role: AccessRole | null; revision: number; suggestedAccess: AccessRole | null }[] }>(
+      '/people', token, { method: 'POST', body: JSON.stringify({ employeeIds }) }),
+  // expectedRevisions: the revision each person had when it was reviewed. Required for every person.
+  change: (body: { employeeIds: string[]; role: AccessRole; reason: string; expectedRevisions: Record<string, number> }, token: string) =>
     call<AccessResult>('/change', token, { method: 'POST', body: JSON.stringify(body) }),
-  suggest: (body: { employeeIds: string[]; role: AccessRole; reason: string; expectedRevisions?: Record<string, number> }, token: string) =>
+  suggest: (body: { employeeIds: string[]; role: AccessRole; reason: string; expectedRevisions: Record<string, number> }, token: string) =>
     call<AccessResult>('/suggest', token, { method: 'POST', body: JSON.stringify(body) }),
-  decide: (body: { employeeIds: string[]; decision: 'APPROVE' | 'DECLINE'; reason?: string; expectedRevisions?: Record<string, number> }, token: string) =>
+  decide: (body: { employeeIds: string[]; decision: 'APPROVE' | 'DECLINE'; reason?: string; expectedRevisions: Record<string, number> }, token: string) =>
     call<AccessResult>('/suggestions/decide', token, { method: 'POST', body: JSON.stringify(body) }),
 };

@@ -100,12 +100,24 @@ export interface ExecutionActionUpdate {
     | "PENDING_CHECK"
     | "COMPLETED";
   progress: number;
+  legacyReportedProgress?: number;
   note: string;
   evidence: string;
   delayReason: string;
+  milestones?: ExecutionMilestoneUpdate[];
   updatedAt: string;
   updatedBy: string;
   history: ExecutionHistory[];
+}
+export interface ExecutionMilestoneUpdate {
+  milestoneId: string;
+  status: "SUBMITTED" | "VERIFIED" | "RETURNED";
+  evidence: string;
+  submittedAt: string;
+  submittedBy: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  reviewNote: string;
 }
 export interface ExecutionSupportRequest {
   id: string;
@@ -156,6 +168,8 @@ export interface ExecutionCommand {
     | "SUBMIT_RESULTS"
     | "UPDATE_ACTION"
     | "CHECK_ACTION"
+    | "SUBMIT_MILESTONE"
+    | "CHECK_MILESTONE"
     | "CREATE_SUPPORT"
     | "ACKNOWLEDGE_SUPPORT"
     | "UPDATE_SUPPORT";

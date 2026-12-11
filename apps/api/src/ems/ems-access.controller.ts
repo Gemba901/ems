@@ -12,8 +12,8 @@ import { RequiresModule } from 'src/auth/decorators/module.decorator';
 import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
 import { Role } from 'src/common/enum/role.enum';
 import { ModuleType } from 'db';
-import { accessSuggestions, changeAccess, decideAccessSuggestions, employeeAccess, suggestAccess } from './ems-access';
-import { AccessSuggestionsQueryDto, ChangeAccessDto, DecideAccessSuggestionsDto } from './dto/access.dto';
+import { accessPeople, accessSuggestions, changeAccess, decideAccessSuggestions, employeeAccess, suggestAccess } from './ems-access';
+import { AccessPeopleDto, AccessSuggestionsQueryDto, ChangeAccessDto, DecideAccessSuggestionsDto } from './dto/access.dto';
 
 type Viewer = { userId: string; roleLevel: Role };
 
@@ -40,6 +40,12 @@ export class EmsAccessController {
   @Get('suggestions')
   suggestions(@Query() query: AccessSuggestionsQueryDto, @Req() request: TenantRequest, @CurrentUser() user: Viewer) {
     return accessSuggestions(this.db, this.company(request), query, user?.roleLevel);
+  }
+
+  /** POST /ems/access/people — current access and revision for the people an access dialog names (up to 200). */
+  @Post('people')
+  people(@Body() dto: AccessPeopleDto, @Req() request: TenantRequest) {
+    return accessPeople(this.db, this.company(request), dto.employeeIds);
   }
 
   /** POST /ems/access/change — Change access for one or more people, with a reason. */

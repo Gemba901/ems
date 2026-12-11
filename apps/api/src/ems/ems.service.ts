@@ -47,7 +47,7 @@ class OnboardingFieldConflict extends BadRequestException {
   constructor(readonly findings: { field: string; message: string }[]) {
     const labels: Record<string, string> = {
       fiveSLocationCategory: '5S location category', jobDesignation: 'Job title', workEmail: 'Email', hodDesignation: 'HOD job title',
-      reportingToDesignation: 'Reporting to job title',
+      reportingToDesignation: 'Reporting to job title', employmentStatus: 'Employment status', employmentType: 'Employment type',
       reliever1Designation: '1st reliever job title', reliever2Designation: '2nd reliever job title',
     };
     super(findings.map(f => `${labels[f.field] ?? f.field}: ${f.message}`).join('; '));
@@ -199,6 +199,24 @@ const EMPLOYMENT_STATUS_VALUES = new Set([
 const EMPLOYMENT_TYPE_VALUES = new Set([
   "FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "CASUAL",
 ]);
+
+/**
+ * Employment status is required and must be one BEES knows; employment type is optional but must be known if given.
+ * Checked when an import is validated AND again at registration, so a record that was marked Ready before this rule
+ * (or edited since) can't register with a blank status and quietly become Active.
+ */
+export function employmentFindings(record: { employmentStatus?: string | null; employmentType?: string | null }) {
+  const findings: { field: string; message: string }[] = [];
+  if (!record.employmentStatus?.trim()) {
+    findings.push({ field: 'employmentStatus', message: 'Required' });
+  } else if (!matchEnumValue(record.employmentStatus, EMPLOYMENT_STATUS_VALUES)) {
+    findings.push({ field: 'employmentStatus', message: `Unrecognised value "${record.employmentStatus}"` });
+  }
+  if (record.employmentType?.trim() && !matchEnumValue(record.employmentType, EMPLOYMENT_TYPE_VALUES)) {
+    findings.push({ field: 'employmentType', message: `Unrecognised value "${record.employmentType}"` });
+  }
+  return findings;
+}
 
 /** Fields every record needs. N/A is never accepted for these. Keep in sync with ALWAYS_REQUIRED_FIELDS on the web. */
 const REQUIRED_RECORD_FIELDS = [
@@ -909,26 +927,31 @@ export class EmsService {
     const employees = knownEmployees ?? await db.employee.findMany({
       where: { organizationId },
       select: { id: true, firstName: true, middleName: true, lastName: true, employeeCode: true,
-        phone: true, jobTitle: true, plantBranch: true, department: { select: { name: true } },
+        phone: true, jobTitle: true, plantBranch: true, gender: true, department: { select: { name: true } },
         emsOnboardingRecord: { select: { id: true } } },
     });
     const imports = await db.emsOnboardingRecord.findMany({
       where: { organizationId, status: { notIn: ['REGISTERED', 'EXCLUDED'] },
         batch: { organizationId, status: { not: 'CANCELLED' } } },
       select: { id: true, batchId: true, rowNumber: true, firstName: true, middleName: true, lastName: true,
-        employeeCode: true, mobileNumber: true, currentDepartment: true, jobDesignation: true, plantBranchCode: true,
+        employeeCode: true, mobileNumber: true, currentDepartment: true, jobDesignation: true, plantBranchCode: true, gender: true,
         batch: { select: { defaultPhoneCountry: true, label: true, sourceFileName: true } } },
+    });
+    // HR's "different people" decisions, per pair. Each is bound to both people's details, so edits reopen it.
+    const decisions = await db.emsDuplicatePairDecision.findMany({
+      where: { organizationId }, select: { firstKey: true, secondKey: true, token: true, confirmedAt: true },
     });
     return createDuplicateIndex(organizationId, [
       ...employees.map(raw => {
         const e = cleanRecord(raw);
         return { organizationId, kind: 'EMPLOYEE' as const, id: e.id, originRecordId: e.emsOnboardingRecord?.id,
           firstName: e.firstName, middleName: e.middleName, lastName: e.lastName, employeeCode: e.employeeCode,
-          canonicalPhone: storedPhone(e.phone), department: e.department?.name, designation: e.jobTitle, branch: e.plantBranch };
+          canonicalPhone: storedPhone(e.phone), department: e.department?.name, designation: e.jobTitle, branch: e.plantBranch,
+          gender: e.gender ?? null };
       }),
       ...imports.map(row => ({ ...duplicateImportPerson(row, organizationId, row.batch.defaultPhoneCountry),
         batchLabel: row.batch.label, sourceFileName: row.batch.sourceFileName })),
-    ]);
+    ], decisions);
   }
 
   async confirmOnboardingDifferentPerson(organizationId: string, recordId: string, userId: string, token: string) {
@@ -943,13 +966,22 @@ export class EmsService {
       if (record.batch.status === 'CANCELLED' || ['REGISTERED', 'EXCLUDED'].includes(record.status))
         throw new BadRequestException('Only an active unregistered record can be reviewed');
       const index = await this.duplicateContext(tx, organizationId);
-      const review = index.review(duplicateImportPerson(record, organizationId, record.batch.defaultPhoneCountry));
+      const subject = duplicateImportPerson(record, organizationId, record.batch.defaultPhoneCountry);
+      const review = index.review(subject);
       if (review.hardConflicts.length) throw new BadRequestException('Correct employee-code and personal-mobile conflicts before confirming different people');
       if (!review.possibleMatches.length || review.token !== token)
         throw new ConflictException('The record or matching people changed. Refresh and review the current matches before confirming.');
       await tx.emsOnboardingRecord.update({ where: { id: recordId }, data: {
         duplicateReviewReceipt: { version: 1, token, confirmedByUserId: userId, confirmedAt: new Date().toISOString() },
       } });
+      // Save the decision for each pair too, so the other person's record doesn't ask again.
+      for (const pair of index.pairDecisions(subject)) {
+        await tx.emsDuplicatePairDecision.upsert({
+          where: { organizationId_firstKey_secondKey: { organizationId, firstKey: pair.firstKey, secondKey: pair.secondKey } },
+          create: { organizationId, firstKey: pair.firstKey, secondKey: pair.secondKey, token: pair.token, confirmedByUserId: userId },
+          update: { token: pair.token, confirmedByUserId: userId, confirmedAt: new Date() },
+        });
+      }
       await this.validateOnboardingBatchLocked(tx, organizationId, record.batchId);
       return record.batchId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 }));
@@ -967,10 +999,23 @@ export class EmsService {
       if (!record) throw new NotFoundException('Onboarding record not found');
       if (record.batch.status === 'CANCELLED' || ['REGISTERED', 'EXCLUDED'].includes(record.status))
         throw new BadRequestException('Only an active unregistered record can have its confirmation undone');
-      const receipt = record.duplicateReviewReceipt;
-      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || receipt.token !== token)
+      // Undo what the record shows now: its own confirmation and any made pair by pair from other records.
+      const index = await this.duplicateContext(tx, organizationId);
+      const subject = duplicateImportPerson(record, organizationId, record.batch.defaultPhoneCountry);
+      const review = index.review(subject, record.duplicateReviewReceipt);
+      if (!review.reviewed || review.token !== token)
         throw new ConflictException('The confirmation changed. Refresh the record before undoing it.');
-      await tx.emsOnboardingRecord.update({ where: { id: recordId }, data: { duplicateReviewReceipt: Prisma.DbNull } });
+      if (record.duplicateReviewReceipt) await tx.emsOnboardingRecord.update({ where: { id: recordId }, data: { duplicateReviewReceipt: Prisma.DbNull } });
+      // Undo covers both sides: drop this person's pair decisions, and the confirmations the other import records
+      // made covering this person (their receipts), so neither side still counts the pair as checked. Records in
+      // other imports are rechecked when they're next validated, and always at registration.
+      const key = index.keyOf(subject);
+      await tx.emsDuplicatePairDecision.deleteMany({ where: { organizationId, OR: [{ firstKey: key }, { secondKey: key }] } });
+      const otherRecords = review.possibleMatches.filter(match => match.key.startsWith('record:') && match.recordId).map(match => match.recordId!);
+      if (otherRecords.length) await tx.emsOnboardingRecord.updateMany({
+        where: { organizationId, id: { in: otherRecords }, status: { notIn: ['REGISTERED', 'EXCLUDED'] } },
+        data: { duplicateReviewReceipt: Prisma.DbNull },
+      });
       await this.validateOnboardingBatchLocked(tx, organizationId, record.batchId);
       return record.batchId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 }));
@@ -1253,15 +1298,7 @@ export class EmsService {
       }
 
       // Required: a blank would register someone as Active, even if they have left. HR chooses (one action in Values to sort out).
-      if (!record.employmentStatus?.trim()) {
-        findings.push({ field: 'employmentStatus', message: 'Required' });
-      } else if (!matchEnumValue(record.employmentStatus, EMPLOYMENT_STATUS_VALUES)) {
-        findings.push({ field: 'employmentStatus', message: `Unrecognised value "${record.employmentStatus}"` });
-      }
-
-      if (record.employmentType?.trim() && !matchEnumValue(record.employmentType, EMPLOYMENT_TYPE_VALUES)) {
-        findings.push({ field: 'employmentType', message: `Unrecognised value "${record.employmentType}"` });
-      }
+      findings.push(...employmentFindings(record));
 
       // Suggested access is optional: everyone registers as Employee. An odd value is only a warning.
       if (record.beesAccessLevel?.trim() && !importedAccountRole(record.beesAccessLevel)) {
@@ -1773,6 +1810,9 @@ export class EmsService {
             if (problem) nameFindings.push({field, message: problem});
           }
           if (nameFindings.length) throw new OnboardingFieldConflict(nameFindings);
+          // Same rule as validation, rechecked on the locked row: a Ready record from before the rule can't default to Active.
+          const employment = employmentFindings(record);
+          if (employment.length) throw new OnboardingFieldConflict(employment);
           // Share reads only within this transaction, before writes. No cross-record cache.
           const readContext = run ? onboardingReadContext(tx, organizationId) : undefined;
           const employeeSnapshot = await readContext?.employees();
@@ -1855,7 +1895,7 @@ export class EmsService {
               fiveSLocationCategory: fiveSCategory,
               subSection: record.subSection,
               shift: record.shift,
-              employmentStatus: (matchEnumValue(record.employmentStatus, EMPLOYMENT_STATUS_VALUES) ?? 'ACTIVE') as any,
+              employmentStatus: matchEnumValue(record.employmentStatus, EMPLOYMENT_STATUS_VALUES) as any, // checked above
               employmentType: matchEnumValue(record.employmentType, EMPLOYMENT_TYPE_VALUES) as any,
               beesAccessLevel: record.beesAccessLevel,
               suggestedAccess: suggested ?? null,

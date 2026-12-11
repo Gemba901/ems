@@ -152,6 +152,20 @@ describe('existing-account verification and consent', () => {
     }
   });
 
+  it('a link issued before this change for a "Manager" keeps working; changing the sheet value still blocks it', async () => {
+    const f=fixture({status:'PENDING',tokenHash:null,expiresAt:null,role:{name:'MANAGEMENT'}});
+    f.setRow({employee:{...f.row.employee,beesAccessLevel:'Manager'}});
+    expect(await f.service.preview('a','a-employee',false)).toEqual({category:'ACCOUNT_LINK'});
+    const g=fixture({status:'VERIFIED',verifiedAt:new Date(),role:{name:'MANAGEMENT'}});
+    g.setRow({employee:{...g.row.employee,beesAccessLevel:'Manager'}});
+    await g.service.accept('a',token,true,'Abcdefghij12');
+    expect(g.db.userOrganization.upsert).toHaveBeenCalled();
+    const h=fixture({status:'VERIFIED',verifiedAt:new Date(),role:{name:'MANAGEMENT'}});
+    h.setRow({employee:{...h.row.employee,beesAccessLevel:'HR'}});
+    await expect(h.service.accept('a',token,true,'Abcdefghij12')).rejects.toThrow();
+    expect(h.db.userOrganization.upsert).not.toHaveBeenCalled();
+  });
+
   it('a new Employee link is not blocked by a later change to the sheet access text (it grants nothing)', async () => {
     const f=fixture({status:'VERIFIED',verifiedAt:new Date()});f.setRow({employee:{...f.row.employee,beesAccessLevel:'Admin'}});
     await f.service.accept('a',token,true,'Abcdefghij12');

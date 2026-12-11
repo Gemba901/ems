@@ -11,10 +11,11 @@ import { useAuthStore } from "@/store/auth.store";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { EmsLifecycleService, type LifecycleCompletion, type OriginDetail } from "@/services/ems-lifecycle.service";
 import {
-  completionTone, longDate, moduleRows, originGroups, originHeading, ownerLabel, setupSentence, uncountedModules,
+  completionTone, longDate, missingSummary, moduleRows, myRecordSentence, originGroups, originHeading, ownerLabel, SELF_SERVICE_LIVE,
+  setupSentence, uncountedModules,
   type RecordViewer,
 } from "./lifecycle-record";
-import { LIFECYCLE_MODULES, moduleAvailability, moduleLabel } from "./lifecycle-modules";
+import { LIFECYCLE_MODULES, employeeModuleHref, lifecycleModule, moduleAvailability } from "./lifecycle-modules";
 import { CompletionDonut } from "./CompletionDonut";
 
 /** Required onboarding details still missing: shown apart from the score so they stand out at any percentage. */
@@ -36,7 +37,13 @@ function RequiredDetails({ completion, viewer }: { completion: LifecycleCompleti
 }
 
 /** Completion per life-cycle module, with each module's missing details and who fills them. */
-export function CompletionByModule({ completion, viewer }: { completion: LifecycleCompletion; viewer: RecordViewer }) {
+export function CompletionByModule({ completion, viewer, moduleHref, live }: {
+  completion: LifecycleCompletion; viewer: RecordViewer;
+  /** Where a module's details open (HR: that person's module page), when it has a page. */
+  moduleHref?: (slug: string) => string | undefined;
+  /** For the person's own view: whether a module is in BEES yet (no "Missing" list for modules that aren't). */
+  live?: (slug: string) => boolean;
+}) {
   const uncounted = uncountedModules(completion);
   return (
     <div className="space-y-4">
@@ -51,15 +58,24 @@ export function CompletionByModule({ completion, viewer }: { completion: Lifecyc
         {moduleRows(completion).map((row) => (
           <li key={row.slug} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding information" : `Module ${row.number} · ${row.shortTitle}`}</span>
-              <Badge variant={completionTone(row.percent)}>{row.percent}%</Badge>
+              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding information" : viewer === "hr" ? `Module ${row.number} · ${row.shortTitle}` : row.shortTitle}</span>
+              <span className="flex items-center gap-2">
+                {moduleHref?.(row.slug) && (
+                  <Link className="text-caption text-primary underline-offset-4 hover:underline" href={moduleHref(row.slug)!}>
+                    {viewer === "hr" ? "View and edit" : "Open"}<span className="sr-only"> {row.shortTitle}</span>
+                  </Link>
+                )}
+                <Badge variant={completionTone(row.percent)}>{row.percent}%</Badge>
+              </span>
             </div>
             <Progress value={row.percent} aria-label={`${row.shortTitle}: ${row.percent}% complete`} />
-            {row.gaps.length > 0 && (
-              <p className="text-caption text-muted-foreground">
-                Missing: {row.gaps.map((gap) => `${gap.label} (${ownerLabel(gap.owners, viewer)})`).join(", ")}
-              </p>
-            )}
+            {row.gaps.length > 0 && (live && !live(row.slug)
+              ? <p className="text-caption text-muted-foreground">Not in BEES yet: these details get their own page when this module goes live.</p>
+              : (
+                <p className="text-caption text-muted-foreground">
+                  Missing: {row.gaps.map((gap) => `${gap.label} (${ownerLabel(gap.owners, viewer)})`).join(", ")}
+                </p>
+              ))}
             {viewer === "hr" && row.inBees < row.workbookFieldCount && (
               <p className="text-caption text-muted-foreground">BEES holds {row.inBees} of this module&apos;s {row.workbookFieldCount} details so far.</p>
             )}
@@ -148,16 +164,16 @@ export function MyModules() {
   if (!query.data) return <MyRecordState query={query} />;
   const { completion } = query.data;
   const rows = new Map(moduleRows(completion).map((row) => [row.slug, row]));
-  const required = completion.requiredMissing.length;
+  const sentence = myRecordSentence(completion);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-card">
         <CompletionDonut percent={completion.overall} label="Your record" size="md" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">Your record is {completion.overall}% complete</p>
+          <p className="font-semibold">{sentence.head}</p>
           <p className="text-caption text-muted-foreground">
             {completion.filled} of {completion.total} details across the modules BEES holds today.
-            {required > 0 && <span className="text-danger"> {required === 1 ? "1 required detail is" : `${required} required details are`} missing.</span>}
+            {sentence.required && <span className="text-danger"> {sentence.required}</span>}
           </p>
         </div>
       </div>
@@ -170,18 +186,25 @@ export function MyModules() {
               ? "border border-foreground/20 bg-card" : "border border-dashed border-foreground/30 text-muted-foreground"}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-caption font-semibold text-muted-foreground">{stage.number === 0 ? "Start here" : moduleLabel(stage)}</p>
+                  {/* Staff see the module's name only; "Module 2" is the team's numbering. */}
+                  {stage.number === 0 && <p className="text-caption font-semibold text-muted-foreground">Start here</p>}
                   <p className={row || href ? "font-semibold" : "font-medium"}>{stage.shortTitle}</p>
                 </div>
-                {row ? <CompletionDonut percent={row.percent} label={stage.shortTitle} />
+                {row && href ? <CompletionDonut percent={row.percent} label={stage.shortTitle} />
                   // In use but holding nothing of the person's record (e.g. Attendance & leave): nothing to complete.
                   : href ? <Badge variant="success">In use</Badge> : <Badge variant="neutral">Not in BEES yet</Badge>}
               </div>
-              {row ? (
+              {row && href ? (
                 row.gaps.length
-                  ? <p className="text-caption text-muted-foreground">Missing: {row.gaps.map((gap) => `${gap.label} (${ownerLabel(gap.owners, "self")})`).join(", ")}</p>
+                  ? <p className="text-caption text-foreground"><span className="font-semibold">{missingSummary(row.gaps)}.</span> {SELF_SERVICE_LIVE ? "" : "HR adds these."}</p>
                   : <p className="text-caption text-muted-foreground">Everything BEES holds here is filled in.</p>
-              ) : <p className="line-clamp-2 text-caption">{stage.purpose}</p>}
+              ) : (
+                // Not in BEES yet: what it's for, and how much of it other parts of BEES already hold.
+                <>
+                  <p className="line-clamp-2 text-caption">{stage.purpose}</p>
+                  {row && row.percent > 0 && <p className="text-caption text-muted-foreground">{row.percent}% of it is already on your record from other parts of BEES.</p>}
+                </>
+              )}
               {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={href}>Open {stage.shortTitle}</Link>}
             </li>
           );
@@ -194,12 +217,14 @@ export function MyModules() {
 /** My profile → Analytics: record completeness and where onboarding details came from (performance joins later). */
 export function MyAnalytics() {
   const query = useMyLifecycle();
+  const { hasModule } = useOrgModules();
   if (!query.data) return <MyRecordState query={query} />;
   const { setup, completion, origin } = query.data;
   return (
     <div className="space-y-section">
       <SectionCard title="Record completeness" description={setupSentence(setup)}>
-        <CompletionByModule completion={completion} viewer="self" />
+        <CompletionByModule completion={completion} viewer="self"
+          live={(slug) => { const stage = lifecycleModule(slug); return !!stage && !!moduleAvailability(stage, hasModule, false).href; }} />
       </SectionCard>
       <SectionCard
         title="My onboarding details"
@@ -269,7 +294,7 @@ export function EmployeeLifecycle({ employeeId }: { employeeId: string }) {
         )}
       </SectionCard>
       <SectionCard title="Record completeness by life-cycle module">
-        <CompletionByModule completion={completion} viewer="hr" />
+        <CompletionByModule completion={completion} viewer="hr" moduleHref={(slug) => employeeModuleHref(employeeId, slug)} />
       </SectionCard>
       <SectionCard title="Onboarding details since the import">
         <RecordOriginList origin={origin} viewer="hr" />

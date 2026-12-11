@@ -1,6 +1,8 @@
 export type ChartPerson = {
   id: string;
   name: string;
+  /** The full legal name, only when it differs from `name` (a preferred name is in use); for search. */
+  legalName?: string | null;
   employeeCode?: string | null;
   jobTitle: string | null;
   department: { id: string; name: string } | null;

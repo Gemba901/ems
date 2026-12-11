@@ -68,7 +68,8 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
       section("2.2", "Contact information", "Employee"),
       section("2.3", "Address information", "Employee"),
     ],
-    status: "coming",
+    // HR sees everyone's scores and opens each person; everyone else sees their own details.
+    href: "/ems/lifecycle/personal-contact-address", status: "available",
   },
   {
     slug: "family-emergency-guarantor", number: 3, title: "Family, emergency & guarantor", shortTitle: "Family & emergency",
@@ -184,6 +185,13 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
 ];
+
+/** Modules with a page of their own for each person's details (HR opens /ems/employees/<id>/modules/<slug>). */
+export const RECORD_MODULE_SLUGS: readonly string[] = ["personal-contact-address"];
+
+/** Where HR opens one person's module, or nothing when the module has no page yet. */
+export const employeeModuleHref = (employeeId: string, slug: string) =>
+  RECORD_MODULE_SLUGS.includes(slug) ? `/ems/employees/${encodeURIComponent(employeeId)}/modules/${slug}` : undefined;
 
 export const lifecycleModule = (slug: string | undefined) =>
   LIFECYCLE_MODULES.find((stage) => stage.slug === slug);

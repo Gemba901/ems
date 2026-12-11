@@ -4,6 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "src/prisma/prisma.service";
 import { tenantTransaction } from "src/prisma/tenant-transaction";
 import { personFullName } from "../onboarding-text";
+import { everydayName } from "../lifecycle/record-modules";
 import { analysePeople, type ChartPerson } from "./org-chart.model";
 const bodies = new Set(["BOARD", "COMMITTEE", "MANAGEMENT_COMMITTEE", "OWNER"]);
 @Injectable()
@@ -31,6 +32,7 @@ export class EmsOrgChartService {
           reportingBody: true,
           employmentStatus: true,
           avatarUrl: true,
+          emsPersonalDetails: { select: { preferredName: true } },
         },
       });
       const departments = await tx.department.findMany({
@@ -43,10 +45,14 @@ export class EmsOrgChartService {
       const people: ChartPerson[] = rows.map((p) => {
         if (p.reportingManagerId && !ids.has(p.reportingManagerId))
           unavailable.push(p.id);
+        // Day to day BEES uses the preferred name ("Wanjiku Mwangi"); the legal name stays searchable.
+        const legalName = personFullName(p);
+        const name = everydayName({ ...p, preferredName: p.emsPersonalDetails?.preferredName });
         return {
           id: p.id,
           employeeCode: p.employeeCode,
-          name: personFullName(p),
+          name,
+          legalName: name === legalName ? null : legalName,
           jobTitle: p.jobTitle,
           department: p.departmentId
             ? (byDepartment.get(p.departmentId) ?? null)

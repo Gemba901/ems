@@ -82,7 +82,7 @@ export function findChartPeople(data: ChartData, term: string) {
   return data.people
     .filter((p) => {
       const haystack =
-        `${p.name} ${p.jobTitle ?? ""} ${p.department?.name ?? ""} ${p.branch?.name ?? p.branchText ?? ""}`.toLocaleLowerCase();
+        `${p.name} ${p.legalName ?? ""} ${p.jobTitle ?? ""} ${p.department?.name ?? ""} ${p.branch?.name ?? p.branchText ?? ""}`.toLocaleLowerCase();
       return words.every((w) => haystack.includes(w));
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))

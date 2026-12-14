@@ -86,8 +86,8 @@ export default function InvitationDialog({ selection, title, accessToken, onClos
         <div className="flex justify-end gap-2 border-t border-border p-4">
           <Button variant="ghost" type="button" onClick={onClose} disabled={busy}
             className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50 h-auto whitespace-normal">{result ? "Done" : "Cancel"}</Button>
-          {!result && <Button variant="ghost" type="button" disabled={!data || outgoing === 0 || busy} onClick={() => send.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-info px-3 py-2 text-xs font-semibold text-info-foreground hover:bg-info disabled:opacity-40 h-auto whitespace-normal">
+          {!result && <Button variant="default" type="button" disabled={!data || outgoing === 0 || busy} onClick={() => send.mutate()}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40 h-auto whitespace-normal">
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             {data?.channel === "WHATSAPP" ? `Send / prepare ${plural(outgoing, "request")}` : `Send ${plural(outgoing, "invitation")}`}
           </Button>}
@@ -121,7 +121,7 @@ function ResultView({ result, opened, setOpened, copied, copy }: {
             <span className="min-w-0 text-xs"><span className="font-semibold text-foreground">{item.name}</span> <span className="text-muted-foreground">· {item.number}{item.kind !== "SETUP" ? " · notice" : ""}</span></span>
             <span className="flex gap-1.5">
               {link && <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(new Set(opened).add(item.employeeId))}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${opened.has(item.employeeId) ? "bg-muted text-muted-foreground" : "bg-success text-success-foreground hover:bg-success"}`}>
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${opened.has(item.employeeId) ? "bg-muted text-muted-foreground" : "bg-success text-success-foreground hover:bg-success/90"}`}>
                 <ExternalLink className="h-3 w-3" /> {opened.has(item.employeeId) ? "Opened" : "Open in WhatsApp"}</a>}
               <Button variant="ghost" type="button" onClick={() => copy(item.employeeId, item.message)}
                 className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted h-auto whitespace-normal">

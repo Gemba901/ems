@@ -36,6 +36,7 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-subtle: var(--warning-subtle);
+  --color-warning-mark: var(--warning-mark);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
   --color-info-subtle: var(--info-subtle);
@@ -107,6 +108,8 @@
   --warning: oklch(0.476186 0.103366 61.9071);
   --warning-foreground: oklch(1 0 89.8756);
   --warning-subtle: oklch(0.972919 0.069349 103.1933);
+  /* Brighter amber for dots, bars and icons; --warning stays the text colour. */
+  --warning-mark: oklch(0.769 0.188 70.08);
   --info: oklch(0.443376 0.100033 240.7897);
   --info-foreground: oklch(1 0 89.8756);
   --info-subtle: oklch(0.951419 0.025032 236.8242);
@@ -158,6 +161,7 @@
   --warning: oklch(0.860559 0.173115 91.9357);
   --warning-foreground: oklch(0.278798 0.057073 85.9593);
   --warning-subtle: oklch(0.319378 0.059232 80.9582);
+  --warning-mark: oklch(0.860559 0.173115 91.9357);
   --info: oklch(0.827586 0.101277 230.3179);
   --info-foreground: oklch(0.293455 0.063239 243.1571);
   --info-subtle: oklch(0.30998 0.059782 238.7012);

@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/patterns/ConfirmProvider";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -43,6 +44,7 @@ export function EventFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const confirm = useConfirm();
   const now = new Date();
   const baseDate = defaultDate ?? toYMD(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const showProspectField = quickCreateProspect || !!editing?.prospectOrgName;
@@ -161,7 +163,12 @@ export function EventFormModal({
         const result = await CalendarService.createEvent(payload, token);
         if (result.onLeaveWarnings.length > 0) {
           const names = result.onLeaveWarnings.map(w => w.name).join(", ");
-          if (!confirm(`${names} ${result.onLeaveWarnings.length === 1 ? "is" : "are"} on approved leave during this time. Create the event anyway?`)) {
+          const proceed = await confirm({
+            title: "Create the event anyway?",
+            description: `${names} ${result.onLeaveWarnings.length === 1 ? "is" : "are"} on approved leave during this time.`,
+            confirmLabel: "Create anyway",
+          });
+          if (!proceed) {
             setSaving(false);
             return;
           }
@@ -433,10 +440,10 @@ export function EventFormModal({
           {error && <p className="rounded-xl bg-danger-subtle px-3 py-2 text-sm text-danger">{error}</p>}
 
           <div className="flex gap-3 pt-1">
-            <Button variant="ghost"
+            <Button variant="default"
               type="submit"
               disabled={saving}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               {saving ? "Saving…" : editing ? "Save Changes" : quickCreateProspect ? "Create Client Visit" : "Create Event"}

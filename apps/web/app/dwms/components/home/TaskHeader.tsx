@@ -24,7 +24,7 @@ export default function TaskHeader({ activeTab, setActiveTab, counts, source, ri
   const tabsList = [
     { key: 'ALL', label: 'All', count: counts.all, dotColor: 'bg-muted-foreground' },
     { key: 'OVERDUE', label: 'Overdue', count: counts.overdue, dotColor: 'bg-danger' },
-    { key: 'NOT_ACKNOWLEDGED', label: 'Not Acknowledged', count: counts.notAcknowledged, dotColor: 'bg-warning' },
+    { key: 'NOT_ACKNOWLEDGED', label: 'Not Acknowledged', count: counts.notAcknowledged, dotColor: 'bg-warning-mark' },
     { key: 'PENDING', label: 'Pending', count: counts.pending, dotColor: 'bg-info' },
     { key: 'APPROVAL_PENDING', label: 'Approval Pending', count: counts.approvalPending, dotColor: 'bg-info' },
     { key: 'COMPLETED', label: 'Completed', count: counts.completed, dotColor: 'bg-success' },

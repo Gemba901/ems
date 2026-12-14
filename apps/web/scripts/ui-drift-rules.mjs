@@ -5,6 +5,26 @@ const palette = /(?:^|[\s:])!?-?(?:bg|text|border(?:-[xysetbrl])?|ring(?:-offset
 const colour = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab)\(/i;
 const classHelpers = new Set(["cn", "clsx", "classnames", "cva", "twMerge"]);
 
+const baseFill = /(?:^|\s)!?bg-(?!transparent(?:$|\s))\S/;
+
+// Static class text on a className value: string literals, the fixed parts of
+// template literals and string arguments to cn()/clsx(). Expressions inside
+// \${...} or ternaries are left alone so selected-state toggles stay allowed.
+function staticClassText(node) {
+  if (!node) return "";
+  if (node.type === "Literal") return typeof node.value === "string" ? node.value : "";
+  if (node.type === "JSXExpressionContainer") return staticClassText(node.expression);
+  if (node.type === "TemplateLiteral") return node.quasis.map((quasi) => quasi.value.raw).join(" ");
+  if (node.type === "CallExpression" && classHelpers.has(node.callee.name)) {
+    return node.arguments.map(staticClassText).join(" ");
+  }
+  return "";
+}
+
+function attribute(node, name) {
+  return node.attributes.find((item) => item.type === "JSXAttribute" && item.name.name === name);
+}
+
 export function moduleName(path) {
   const [root, section] = path.split("/");
   if (root === "components") {
@@ -120,6 +140,17 @@ export const uiDriftRules = {
         .flatMap((token) => token.value.split(/[\s"`'{}]+/));
       if (classes.includes("fixed") && classes.includes("inset-0")) {
         context.report({ node, messageId: "violation" });
+      }
+    },
+  })),
+  "ghost-override": rule("Pick a Button variant instead of filling a ghost Button.", (context) => ({
+    JSXOpeningElement(node) {
+      if (node.name.type !== "JSXIdentifier" || !/Button$/.test(node.name.name)) return;
+      const variant = attribute(node, "variant")?.value;
+      if (variant?.type !== "Literal" || variant.value !== "ghost") return;
+      const className = attribute(node, "className")?.value;
+      if (baseFill.test(staticClassText(className))) {
+        context.report({ node: className, messageId: "violation" });
       }
     },
   })),

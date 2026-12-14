@@ -50,13 +50,13 @@ const ACTIVE_STATUSES = new Set<KaizenStatus>([
 
 const STATUS_BAR: Record<KaizenStatus, string> = {
   DRAFT: "bg-muted-foreground",
-  PENDING_HOD_PRE_REVIEW: "bg-warning",
-  RETURNED_FOR_REVISION: "bg-warning",
+  PENDING_HOD_PRE_REVIEW: "bg-warning-mark",
+  RETURNED_FOR_REVISION: "bg-warning-mark",
   REJECTED: "bg-danger",
   MOVED_TO_SGA: "bg-info",
   IN_IMPLEMENTATION: "bg-primary",
   PENDING_VERIFICATION: "bg-info",
-  RETURNED_FOR_REWORK: "bg-warning",
+  RETURNED_FOR_REWORK: "bg-warning-mark",
   VERIFIED_CLOSED: "bg-success",
 };
 

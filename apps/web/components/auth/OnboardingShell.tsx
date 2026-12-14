@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
 export const inputClass =
-  "w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-gemba-navy focus:ring-3 focus:ring-gemba-navy/10 disabled:bg-muted";
+  "w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/30 disabled:bg-muted";
 export const buttonClass =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-gemba-navy px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-gemba-navy-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gemba-navy disabled:cursor-not-allowed disabled:opacity-50";
 export const secondaryButtonClass =

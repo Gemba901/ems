@@ -1,13 +1,16 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { measurementValueIssue } from './planning-measurements';
 import {
   calendarPeriods,
+  planningCalendarIssues,
   MAX_TARGET_PERIODS,
   resolveAssignmentCalendar,
   TARGET_PERIOD_LIMIT_MESSAGE,
 } from './planning-calendar';
 import type {
   ActionLink,
+  ActionMilestone,
   ApprovedParentGoal,
   ApprovedVersion,
   Assignment,
@@ -177,6 +180,8 @@ export const FREQUENCIES: Frequency[] = [
   'FORTNIGHTLY',
   'TWICE_MONTHLY',
   'MONTHLY',
+  'EVERY_TWO_MONTHS',
+  'CUSTOM',
   'QUARTERLY',
   'HALF_YEARLY',
   'YEARLY',
@@ -933,6 +938,33 @@ export function itemDefaults(kind: ItemKind): Record<string, unknown> {
     sources: [],
   };
 }
+export function cleanActionMilestones(
+  input: unknown,
+  existing?: ActionMilestone[],
+): ActionMilestone[] {
+  if (input === undefined)
+    return existing?.length
+      ? existing
+      : [{ id: randomUUID(), title: 'Complete action', weight: 100 }];
+  if (!Array.isArray(input) || !input.length || input.length > 100)
+    throw new BadRequestException('Add one or more milestones with a total weight of 100%.');
+  const available = new Set(existing?.map((row) => row.id));
+  const milestones = input.map((row: unknown) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row))
+      throw new BadRequestException('Each milestone needs a name and weight.');
+    const { id, title, weight } = row as Record<string, unknown>;
+    const name = cleanText(title, 350);
+    if (!name || typeof weight !== 'number' || !Number.isInteger(weight) || weight < 1 || weight > 100)
+      throw new BadRequestException('Give each milestone a name and a whole-number weight from 1 to 100%.');
+    // A copied action gets new step identities. An edit may retain only its own IDs.
+    if (existing && id !== undefined && (typeof id !== 'string' || !available.delete(id)))
+      throw new BadRequestException('An existing milestone must belong to this action and appear only once.');
+    return { id: existing && typeof id === 'string' ? id : randomUUID(), title: name, weight };
+  });
+  if (milestones.reduce((sum, row) => sum + row.weight, 0) !== 100)
+    throw new BadRequestException('Milestone weights must add up to 100%.');
+  return milestones;
+}
 export function cleanItem(
   kind: ItemKind,
   input: Record<string, unknown>,
@@ -1143,6 +1175,9 @@ export function cleanItem(
     );
     const calendar = resolveAssignmentCalendar(refs.calendar, input.calendar);
     if (calendar) data.calendar = calendar;
+    if (calendar?.area02 && !calendar.frequencies?.includes(data.reviewFrequency as Frequency) &&
+      calendar.area02.reviewFrequency !== data.reviewFrequency)
+      throw new BadRequestException('Choose a review frequency supported by the approved calendar.');
     data.targets = calendarPeriods(
       String(data.startDate),
       String(data.endDate),
@@ -1419,12 +1454,14 @@ export function assignmentReadinessIssues(
       ['SAME', 'VARIED'].includes(assignment.targetMode),
       `${assignment.code}: select a target method.`,
     );
-    const expected = calendarPeriods(
-      assignment.startDate,
-      assignment.endDate,
-      assignment.updateFrequency,
-      assignment.calendar,
-    );
+    if (document.data.calendar?.area02 && !assignment.calendar?.area02)
+      errors.push(`${assignment.code}: select an approved Area 02 calendar and regenerate its reporting periods.`);
+    let expected: TargetPeriod[] = [];
+    try {
+      expected = calendarPeriods(assignment.startDate, assignment.endDate, assignment.updateFrequency, assignment.calendar);
+    } catch (error) {
+      errors.push(`${assignment.code}: ${error instanceof Error ? error.message : 'Check the reporting calendar.'}`);
+    }
     need(
       expected.length &&
         assignment.targets.length === expected.length &&
@@ -1491,6 +1528,7 @@ export function validatePlan(
   state: PlanningState,
   refs: PlanningReferences,
   today: string,
+  goalId?: string,
 ): string[] {
   const data = document.data,
     errors: string[] = [];
@@ -1509,7 +1547,8 @@ export function validatePlan(
         `${label}: dates must stay within the plan period.`,
       );
   };
-  errors.push(...planSetupIssues(document, state, refs));
+  if (!goalId)
+    errors.push(...planSetupIssues(document, state, refs), ...planningCalendarIssues(document, refs));
   if (document.kind === 'SWOT') {
     for (const pillar of PILLAR_CODES)
       need(
@@ -1647,6 +1686,7 @@ export function validatePlan(
   }
   need(data.goals.length, 'Add at least one goal or role contribution.');
   for (const goal of data.goals) {
+    if (goalId && goal.id !== goalId) continue;
     for (const [label, value] of [
       ['Baseline', goal.baseline],
       ['Target', goal.target],
@@ -1750,9 +1790,10 @@ export function validatePlan(
       );
     }
   }
-  errors.push(...assignmentReadinessIssues(document, state, refs));
+  errors.push(...assignmentReadinessIssues(document, state, refs, goalId));
   const seenLinks = new Set<string>();
   for (const link of data.actionLinks || []) {
+    if (goalId && link.goalId !== goalId) continue;
     const key = `${link.documentId}/${link.actionId}`;
     need(
       !seenLinks.has(key),
@@ -1762,6 +1803,7 @@ export function validatePlan(
     errors.push(...actionLinkIssues(document, link, state, today));
   }
   for (const action of data.actions) {
+    if (goalId && action.goalId !== goalId) continue;
     const contribution = data.goals.find((g) => g.id === action.goalId);
     need(
       action.title && contribution,

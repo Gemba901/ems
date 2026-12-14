@@ -427,15 +427,6 @@ export class EmployeeService {
         };
     }
 
-    // admin updates their org's theme color
-    async updateCompanyTheme(organizationId: string, primaryColor: string) {
-        return this.prisma.organization.update({
-            where: { id: organizationId },
-            data: { primaryColor },
-            select: { id: true, primaryColor: true },
-        });
-    }
-
     // update an employee's role within their organization
     async updateEmployeeRole(id: string, roleId: number, organizationId: string) {
         const employee = await this.prisma.employee.findFirst({ where: { id, organizationId } });

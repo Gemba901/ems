@@ -114,10 +114,10 @@ export function RoleAccess({
                 >
                   Cancel
                 </Button>
-                <Button variant="ghost"
+                <Button variant="default"
                   onClick={handleRoleSave}
                   disabled={saving}
-                  className="flex-1 py-1.5 text-xs bg-info text-info-foreground rounded-lg hover:bg-info disabled:opacity-50 h-auto whitespace-normal"
+                  className="flex-1 py-1.5 text-xs rounded-lg disabled:opacity-50 h-auto whitespace-normal"
                 >
                   {saving ? "..." : "Save"}
                 </Button>
@@ -171,10 +171,10 @@ export function RoleAccess({
                 >
                   Cancel
                 </Button>
-                <Button variant="ghost"
+                <Button variant="default"
                   onClick={handleDeptSave}
                   disabled={saving}
-                  className="flex-1 py-1.5 text-xs bg-info text-info-foreground rounded-lg hover:bg-info disabled:opacity-50 h-auto whitespace-normal"
+                  className="flex-1 py-1.5 text-xs rounded-lg disabled:opacity-50 h-auto whitespace-normal"
                 >
                   {saving ? "..." : "Save"}
                 </Button>

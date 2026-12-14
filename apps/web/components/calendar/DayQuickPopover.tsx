@@ -53,10 +53,10 @@ export function DayQuickPopover({
         </div>
 
         <div className="border-t border-border p-4">
-          <Button variant="ghost"
+          <Button variant="default"
             type="button"
             onClick={() => { onCreate(); onClose(); }}
-            className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold "
           >
             <Plus className="h-4 w-4" /> Add to this day
           </Button>

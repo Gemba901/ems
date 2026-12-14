@@ -131,10 +131,10 @@ const ImplementationSection = forwardRef<SgaSectionHandle, SgaSectionProps>(func
               <div key={url} className="relative rounded-lg overflow-hidden border border-border bg-muted aspect-square">
                 <TenantImage src={url} alt={`After ${i + 1}`} className="w-full h-full object-cover" />
                 {editable && (
-                  <Button variant="ghost"
+                  <Button variant="secondary"
                     type="button"
                     onClick={() => removeFile(i)}
-                    className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-overlay/60 hover:bg-overlay/80 flex items-center justify-center text-primary-foreground transition-colors"
+                    className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full flex items-center justify-center "
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>

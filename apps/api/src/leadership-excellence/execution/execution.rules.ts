@@ -9,8 +9,11 @@ import type { KpiDefinition } from '../performance-planning/planning.types';
 import { matchesSupportPerson } from './execution-support';
 import { measurementValueIssue } from '../performance-planning/planning-measurements';
 import type {
+  ExecutionAction,
+  ExecutionActionUpdate,
   ExecutionCommand,
   ExecutionHistory,
+  ExecutionMilestoneUpdate,
   ExecutionResult,
   ExecutionState,
   ExecutionSupportRequest,
@@ -103,6 +106,150 @@ const acknowledgeSupport = (
   if (request.status === 'OPEN') request.status = 'IN_PROGRESS';
   request.history.push(event);
 };
+
+function updateWeightedAction(
+  action: ExecutionAction,
+  current: ExecutionActionUpdate,
+  command: ExecutionCommand,
+  view: ExecutionView,
+) {
+  const { payload } = command;
+  const reviewing =
+    command.action === 'CHECK_MILESTONE' || command.action === 'CHECK_ACTION';
+  if (!(reviewing ? action.canCheck : action.canUpdate))
+    throw new ForbiddenException(
+      reviewing
+        ? 'A separate authorised department checker must review this evidence.'
+        : 'Only the assigned action owner can update this action.',
+    );
+  if (
+    payload.planningRevision !== undefined &&
+    payload.planningRevision !== view.planningRevision
+  )
+    throw new ConflictException(
+      'The planning records changed. Reopen this action before continuing.',
+    );
+  if (payload.progress !== undefined || command.action === 'CHECK_ACTION')
+    throw new BadRequestException(
+      'Action progress is calculated from verified milestones. Review each submitted milestone separately.',
+    );
+  if (current.status === 'COMPLETED')
+    throw new ConflictException('This action has already been completed.');
+
+  const steps = action.action.milestones!;
+  const updates = current.milestones || [];
+  const allSubmitted = () =>
+    steps.every((step) =>
+      updates.some(
+        (row) => row.milestoneId === step.id && row.status !== 'RETURNED',
+      ),
+    );
+  const note = text(payload.note);
+  let event: ExecutionHistory;
+  if (command.action === 'UPDATE_ACTION') {
+    if (payload.status !== 'BLOCKED' && payload.status !== 'IN_PROGRESS')
+      throw new BadRequestException(
+        'Start or block the action, or submit evidence for a milestone.',
+      );
+    if (allSubmitted())
+      throw new ConflictException(
+        'All remaining milestones are awaiting review.',
+      );
+    const delayReason =
+      payload.status === 'BLOCKED' ? text(payload.delayReason) : '';
+    if (payload.status === 'BLOCKED' && !delayReason)
+      throw new BadRequestException('Describe what is blocking this action.');
+    current.status = payload.status;
+    current.delayReason = delayReason;
+    event = history(view, current.status, delayReason || note);
+  } else {
+    const step = steps.find((entry) => entry.id === payload.milestoneId);
+    if (!step)
+      throw new BadRequestException(
+        'Choose a milestone belonging to this action.',
+      );
+    const prior = updates.find((entry) => entry.milestoneId === step.id);
+    let next: ExecutionMilestoneUpdate;
+    if (command.action === 'SUBMIT_MILESTONE') {
+      if (prior && prior.status !== 'RETURNED')
+        throw new ConflictException(
+          'This milestone has already been submitted or verified.',
+        );
+      const evidence = text(payload.evidence);
+      if (!evidence)
+        throw new BadRequestException(
+          'Provide completion evidence for this milestone.',
+        );
+      event = history(
+        view,
+        'Milestone submitted',
+        `${step.title}: ${evidence}`,
+      );
+      next = {
+        milestoneId: step.id,
+        status: 'SUBMITTED',
+        evidence,
+        submittedAt: event.at,
+        submittedBy: event.by,
+        reviewedAt: null,
+        reviewedBy: null,
+        reviewNote: '',
+      };
+      current.evidence = evidence;
+    } else {
+      if (!prior || prior.status !== 'SUBMITTED')
+        throw new ConflictException(
+          'Only a submitted milestone can be reviewed.',
+        );
+      if (prior.submittedBy === view.actor.userId)
+        throw new ForbiddenException(
+          'Your submission must be checked by a different person.',
+        );
+      if (payload.decision !== 'VERIFY' && payload.decision !== 'RETURN')
+        throw new BadRequestException(
+          'Choose verify or return for correction.',
+        );
+      if (payload.decision === 'RETURN' && !note)
+        throw new BadRequestException('Explain what needs to be corrected.');
+      const verified = payload.decision === 'VERIFY';
+      event = history(
+        view,
+        verified ? 'Milestone verified' : 'Milestone returned',
+        note ? `${step.title}: ${note}` : step.title,
+      );
+      next = {
+        ...prior,
+        status: verified ? 'VERIFIED' : 'RETURNED',
+        reviewedAt: event.at,
+        reviewedBy: event.by,
+        reviewNote: note,
+      };
+    }
+    if (prior) updates[updates.indexOf(prior)] = next;
+    else updates.push(next);
+    const statuses = new Map(
+      updates.map((entry) => [entry.milestoneId, entry.status]),
+    );
+    const verifiedSteps = steps.filter(
+      (entry) => statuses.get(entry.id) === 'VERIFIED',
+    );
+    current.progress = verifiedSteps.reduce(
+      (sum, entry) => sum + entry.weight,
+      0,
+    );
+    if (verifiedSteps.length === steps.length) current.status = 'COMPLETED';
+    // PENDING_CHECK sends a legacy whole-action check to Area 05. Each weighted
+    // step is reviewed independently in Area 04, while the action is in progress.
+    else if (current.status !== 'BLOCKED' || allSubmitted())
+      current.status = 'IN_PROGRESS';
+    if (current.status !== 'BLOCKED') current.delayReason = '';
+  }
+  current.milestones = updates;
+  current.note = note;
+  current.updatedAt = event.at;
+  current.updatedBy = event.by;
+  current.history.push(event);
+}
 
 /** Mutates a transaction-local clone only: a failed batch leaves every row unchanged. */
 export function applyExecutionCommand(
@@ -258,32 +405,41 @@ export function applyExecutionCommand(
     }
     return;
   }
-  if (command.action === 'UPDATE_ACTION' || command.action === 'CHECK_ACTION') {
+  if (
+    command.action === 'UPDATE_ACTION' ||
+    command.action === 'CHECK_ACTION' ||
+    command.action === 'SUBMIT_MILESTONE' ||
+    command.action === 'CHECK_MILESTONE'
+  ) {
     const action = view.actions.find((a) => a.key === payload.actionKey);
     if (!action)
       throw new NotFoundException(
         'This approved delivery action is not available to you.',
       );
-    let current = state.actionUpdates.find((a) => a.actionKey === action.key);
-    // Continue existing Area 03 progress rather than resetting a shared action.
-    if (!current) {
-      current = structuredClone(
-        view.actionUpdates.find((a) => a.actionKey === action.key) || {
-          actionKey: action.key,
-          status: 'NOT_STARTED',
-          progress: 0,
-          note: '',
-          evidence: '',
-          delayReason: '',
-          updatedAt: '',
-          updatedBy: '',
-          history: [],
-        },
-      );
-      state.actionUpdates.push(current);
-    }
-    const note = text(payload.note);
-    if (command.action === 'CHECK_ACTION') {
+    const existingIndex = state.actionUpdates.findIndex(
+      (a) => a.actionKey === action.key,
+    );
+    // The projection carries legacy history and separates earlier manual credit.
+    const current: ExecutionActionUpdate = structuredClone(
+      view.actionUpdates.find((a) => a.actionKey === action.key) || {
+        actionKey: action.key,
+        status: 'NOT_STARTED',
+        progress: 0,
+        note: '',
+        evidence: '',
+        delayReason: '',
+        updatedAt: '',
+        updatedBy: '',
+        history: [],
+      },
+    );
+    if (action.action.milestones?.length) {
+      updateWeightedAction(action, current, command, view);
+    } else {
+      if (command.action !== 'CHECK_ACTION')
+        throw new ConflictException(
+          'This earlier action is completed or awaiting its original completion check.',
+        );
       if (!action.canCheck)
         throw new ForbiddenException(
           'Only the authorised department checker can confirm this action.',
@@ -294,52 +450,26 @@ export function applyExecutionCommand(
         );
       if (!['COMPLETE', 'RETURN'].includes(String(payload.decision)))
         throw new BadRequestException('Choose complete or return.');
+      const note = text(payload.note);
       if (payload.decision === 'RETURN' && !note)
         throw new BadRequestException('Explain what needs to be corrected.');
-      current.status =
-        payload.decision === 'COMPLETE' ? 'COMPLETED' : 'IN_PROGRESS';
-      if (payload.decision === 'COMPLETE') current.progress = 100;
-    } else {
-      if (!action.canUpdate)
-        throw new ForbiddenException(
-          'Only the single assigned action owner can update this action.',
-        );
-      if (['COMPLETED', 'PENDING_CHECK'].includes(current.status))
-        throw new ConflictException(
-          'This action is completed or awaiting its completion check.',
-        );
-      if (
-        !['IN_PROGRESS', 'BLOCKED', 'PENDING_CHECK'].includes(
-          String(payload.status),
-        )
-      )
-        throw new BadRequestException(
-          'Choose in progress, blocked or ready for completion check.',
-        );
-      const progress = number(payload.progress);
-      if (progress == null || progress < 0 || progress > 100)
-        throw new BadRequestException('Progress must be between 0 and 100.');
-      const evidence = text(payload.evidence),
-        delayReason = text(payload.delayReason);
-      if (payload.status === 'BLOCKED' && !delayReason)
-        throw new BadRequestException('Describe what is blocking this action.');
-      if (
-        payload.status === 'PENDING_CHECK' &&
-        (!evidence || !note || progress !== 100)
-      )
-        throw new BadRequestException(
-          'Enter 100% progress, a completion note and evidence before requesting the check.',
-        );
-      current.status = payload.status as typeof current.status;
-      current.progress = progress;
-      current.evidence = evidence;
-      current.delayReason = delayReason;
+      if (payload.decision === 'COMPLETE') {
+        current.status = 'COMPLETED';
+        current.progress = 100;
+      } else {
+        current.status = 'IN_PROGRESS';
+        current.legacyReportedProgress ??= current.progress;
+        current.progress = 0;
+        current.milestones = [];
+      }
+      const event = history(view, current.status, note);
+      current.note = note;
+      current.updatedAt = event.at;
+      current.updatedBy = view.actor.userId;
+      current.history.push(event);
     }
-    const event = history(view, current.status, note);
-    current.note = note;
-    current.updatedAt = event.at;
-    current.updatedBy = view.actor.userId;
-    current.history.push(event);
+    if (existingIndex < 0) state.actionUpdates.push(current);
+    else state.actionUpdates[existingIndex] = current;
     return;
   }
   if (command.action === 'CREATE_SUPPORT') {

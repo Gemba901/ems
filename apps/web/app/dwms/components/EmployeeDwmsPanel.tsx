@@ -66,12 +66,12 @@ function Pagination({
       </p>
       <div className="flex items-center gap-2">
         <Button
-          variant="ghost"
+          variant="outline"
           type="button"
           aria-label="Previous page"
           disabled={value.page <= 1}
           onClick={() => onChange(value.page - 1)}
-          className="rounded-lg border border-border bg-card p-2 text-muted-foreground disabled:opacity-40"
+          className="rounded-lg p-2 text-muted-foreground disabled:opacity-40"
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -79,12 +79,12 @@ function Pagination({
           Page {value.page} of {value.totalPages}
         </span>
         <Button
-          variant="ghost"
+          variant="outline"
           type="button"
           aria-label="Next page"
           disabled={value.page >= value.totalPages}
           onClick={() => onChange(value.page + 1)}
-          className="rounded-lg border border-border bg-card p-2 text-muted-foreground disabled:opacity-40"
+          className="rounded-lg p-2 text-muted-foreground disabled:opacity-40"
         >
           <ChevronRight className="h-4 w-4" />
         </Button>

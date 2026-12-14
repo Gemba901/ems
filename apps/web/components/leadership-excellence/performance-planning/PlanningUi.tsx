@@ -22,7 +22,7 @@ const buttonStyles = {
   secondary: "bg-primary/10 text-primary hover:bg-primary/10",
   ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
   destructive:
-    "bg-danger-subtle text-danger hover:bg-danger-subtle focus-visible:border-danger focus-visible:ring-danger/20",
+    "bg-danger-subtle text-danger hover:bg-danger-subtle/70 focus-visible:border-danger focus-visible:ring-danger/20",
   link: "text-primary hover:text-primary",
   // Kit variant with no local override; the shared Button styling applies.
   "destructive-solid": "",
@@ -93,15 +93,12 @@ export const categories = {
     ink: "text-danger",
   },
 };
-export const frequencies = [
-  ["DAILY", "Daily"],
-  ["WEEKLY", "Weekly"],
-  ["FORTNIGHTLY", "Every two weeks (14 days)"],
-  ["TWICE_MONTHLY", "Twice monthly"],
-  ["MONTHLY", "Monthly"],
-  ["QUARTERLY", "Quarterly"],
-  ["HALF_YEARLY", "Half-yearly"],
-  ["YEARLY", "Yearly"],
+export { planningFrequencies as frequencies } from "@/services/leadership-excellence/performance-planning/calendar-options";
+export const goalDirections: [string, string][] = [
+  ["HIGHER", "Higher is better"],
+  ["LOWER", "Lower is better"],
+  ["MAINTAIN_MIN", "Maintain at least"],
+  ["MAINTAIN_MAX", "Maintain at most"],
 ];
 export const responseLabels: Record<string, string> = {
   "": "Not decided",

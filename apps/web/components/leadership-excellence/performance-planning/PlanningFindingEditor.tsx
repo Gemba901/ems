@@ -31,6 +31,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 type Fields = Record<string, unknown>;
 type FindingBlock = {
@@ -91,6 +92,7 @@ export function PlanningFindingEditor({
   onClose: () => void;
   onSaved?: (id: string, continueToGoal: boolean) => void;
 }) {
+  const confirm = useConfirm();
   const { data, run, busy } = usePlanning();
   const [revision, setRevision] = useState(data.revision);
   const [blocks, setBlocks] = useState(() => [block("finding-1", initial)]);
@@ -117,8 +119,9 @@ export function PlanningFindingEditor({
     );
   const editable =
     !!permission?.canEdit && document.status === "DRAFT" && !reviewed;
-  const close = () => {
-    if (!dirty || window.confirm("Discard your unsaved findings?")) onClose();
+  const close = async () => {
+    if (!dirty || (await confirm(discardChanges("Your findings haven't been saved."))))
+      onClose();
   };
   const update = (key: string, name: string, value: unknown) => {
     setDirty(true);
@@ -482,9 +485,13 @@ export function PlanningFindingEditor({
             disabled={busy}
             onClick={async () => {
               if (
-                !window.confirm(
-                  "Delete this unreviewed finding? Linked records cannot be deleted.",
-                )
+                !(await confirm({
+                  title: "Delete this finding?",
+                  description:
+                    "Delete this unreviewed finding? Linked records cannot be deleted.",
+                  confirmLabel: "Delete",
+                  destructive: true,
+                }))
               )
                 return;
               try {

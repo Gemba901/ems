@@ -65,7 +65,7 @@ function PersonCard({ person, index, onFocus, colour, focused = false }: { perso
     <Avatar person={person} onDark={focused} />
     <span className="min-w-0 flex-1">
       <span className="flex items-center gap-1.5"><span className={`truncate text-sm font-semibold ${focused ? "text-primary-foreground" : "text-foreground"}`}>{person.name}</span>
-        {flagged && <span title="Reporting needs attention" className="h-2 w-2 shrink-0 rounded-full bg-warning" />}</span>
+        {flagged && <span title="Reporting needs attention" className="h-2 w-2 shrink-0 rounded-full bg-warning-mark" />}</span>
       <span className={`block truncate text-xs ${focused ? "text-primary-foreground" : "text-muted-foreground"}`}>{person.jobTitle ?? "No job title"}</span>
       <span className={`block truncate text-xs ${focused ? "text-primary-foreground" : "text-primary"}`}>{person.department?.name ?? "No department"}</span>
     </span>
@@ -205,7 +205,7 @@ export function OrgChartV2() {
 
           {peers.length > 0 && (team.length > 0 || !manager) && <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <span>{manager ? <>Also reporting to {manager.name}:</> : <>Also at the top:</>}</span>
-            {peers.slice(0, 8).map(p => <Button variant="ghost" key={p.id} type="button" onClick={() => focusOn(p.id)} className="rounded-full border border-border bg-card px-2.5 py-0.5 text-primary hover:bg-primary/10 h-auto whitespace-normal">{p.name}</Button>)}
+            {peers.slice(0, 8).map(p => <Button variant="outline" key={p.id} type="button" onClick={() => focusOn(p.id)} className="rounded-full px-2.5 py-0.5 text-primary hover:bg-primary/10 h-auto whitespace-normal">{p.name}</Button>)}
             {peers.length > 8 && <span className="text-xs text-muted-foreground">+{peers.length - 8} more</span>}
           </p>}
 
@@ -226,8 +226,8 @@ export function OrgChartV2() {
                   {theirs.length > 0 ? <div className="mt-2 rounded-lg border-l-2 border-primary/50 bg-primary/5 p-2">
                     <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{p.name.split(" ")[0]}’s team · {theirs.length}</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {theirs.slice(0, 12).map(m => <Button variant="ghost" key={m.id} type="button" onClick={() => focusOn(m.id)} title={[m.jobTitle, m.department?.name].filter(Boolean).join(" · ")}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pl-0.5 pr-2.5 text-xs text-foreground hover:border-primary/50 h-auto whitespace-normal"><Avatar person={m} size="sm" />{m.name}</Button>)}
+                      {theirs.slice(0, 12).map(m => <Button variant="outline" key={m.id} type="button" onClick={() => focusOn(m.id)} title={[m.jobTitle, m.department?.name].filter(Boolean).join(" · ")}
+                        className="inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs text-foreground hover:border-primary/50 h-auto whitespace-normal"><Avatar person={m} size="sm" />{m.name}</Button>)}
                       {theirs.length > 12 && <Button variant="ghost" type="button" onClick={() => focusOn(p.id)} className="text-xs font-semibold text-primary hover:underline h-auto whitespace-normal">+{theirs.length - 12} more</Button>}
                     </div>
                   </div> : <p className="mt-1.5 px-1 text-xs text-muted-foreground">No team</p>}
@@ -239,7 +239,7 @@ export function OrgChartV2() {
   return <div className="space-y-4">
     {index.unconnected.length > 0 && <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning-subtle px-4 py-2.5 text-sm text-warning">
       <span><strong>Reporting gaps:</strong> {index.unconnected.length} {index.unconnected.length === 1 ? "person isn’t" : "people aren’t"} connected to the chart (no manager, manager not found or has left, or a loop).</span>
-      <Button variant="ghost" type="button" aria-expanded={showGaps} onClick={() => setShowGaps(v => !v)} className="ml-auto rounded-lg border border-primary/50 bg-card px-3 py-1.5 text-sm font-semibold text-primary h-auto whitespace-normal">{showGaps ? "Hide them" : "Show them"}</Button>
+      <Button variant="outline" type="button" aria-expanded={showGaps} onClick={() => setShowGaps(v => !v)} className="ml-auto rounded-lg border-primary/50 px-3 py-1.5 text-sm font-semibold text-primary h-auto whitespace-normal">{showGaps ? "Hide them" : "Show them"}</Button>
     </div>}
     {showGaps && <section aria-label="Not connected" className="rounded-xl border-2 border-dashed border-warning/50 bg-warning-subtle/50 p-3">
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -273,7 +273,7 @@ export function OrgChartV2() {
     </div>
     {departmentLeads.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Top of {departments.find(([id]) => id === department)?.[1]}:</span>
-      {departmentLeads.slice(0, 12).map(p => <Button variant="ghost" key={p.id} type="button" onClick={() => focusOn(p.id)} className="rounded-full border border-primary/30 bg-card px-3 py-1 text-primary hover:bg-primary/10 h-auto whitespace-normal">{p.name}</Button>)}
+      {departmentLeads.slice(0, 12).map(p => <Button variant="outline" key={p.id} type="button" onClick={() => focusOn(p.id)} className="rounded-full border-primary/30 px-3 py-1 text-primary hover:bg-primary/10 h-auto whitespace-normal">{p.name}</Button>)}
       {departmentLeads.length > 12 && <span className="text-xs text-muted-foreground">+{departmentLeads.length - 12} more</span>}
     </div>}
     <p className="text-xs text-muted-foreground">{summary.people} people · {summary.layers} layers · on average {summary.average} direct reports per manager. Source: {data.source} · Loaded {new Date(data.refreshedAt).toLocaleString()}.</p>
@@ -305,9 +305,9 @@ export function OrgChartV2() {
           <ul>
             {outlineRows(index, listOpen).map(({ person, depth }) => { const size = index.teamOf(person.id).length, isOpen = listOpen.has(person.id); return <li key={person.id}
               className={`flex items-center gap-2 rounded-lg py-1.5 pr-2 ${person.id === focused.id ? "bg-primary/10" : ""}`} style={{ paddingLeft: 8 + depth * 22 }}>
-              {size ? <Button variant="ghost" type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${person.name}’s team of ${size}`}
+              {size ? <Button variant="secondary" type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${person.name}’s team of ${size}`}
                 onClick={() => toggleRow(person.id, isOpen)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary whitespace-normal">{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</Button>
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-primary whitespace-normal">{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</Button>
                 : <span className="w-7 shrink-0" />}
               <Avatar person={person} size="sm" />
               <Button variant="ghost" type="button" onClick={() => update({ focus: person.id }, true)} className="min-w-0 truncate text-left text-sm h-auto">
@@ -548,7 +548,7 @@ function ChartCanvas({ index, people, open, summarised, focusPath, recent, opene
                         <Avatar person={person} onDark={focused} />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5"><span className={`truncate text-sm font-semibold ${focused ? "text-primary-foreground" : "text-foreground"}`}>{person.name}</span>
-                            {flagged && <span title="Reporting needs attention" className="h-2 w-2 shrink-0 rounded-full bg-warning" />}</span>
+                            {flagged && <span title="Reporting needs attention" className="h-2 w-2 shrink-0 rounded-full bg-warning-mark" />}</span>
                           <span className={`block truncate text-xs ${focused ? "text-primary-foreground" : "text-muted-foreground"}`}>{person.jobTitle ?? "No job title"}</span>
                           <span className={`block truncate text-xs ${focused ? "text-primary-foreground" : "text-primary"}`}>{person.department?.name ?? "No department"}</span>
                         </span>
@@ -556,15 +556,15 @@ function ChartCanvas({ index, people, open, summarised, focusPath, recent, opene
                     </Button>}
                 {top && mode === "FULL" && <span className="absolute -top-2.5 right-2"><TopBadge person={person} /></span>}
                 {/* A team shown as a strip ("12 people ▸") in the department's colour; click to see its people. */}
-                {summary !== undefined && <Button variant="ghost" type="button" onClick={() => onExpandSummary(person.id)} aria-label={`Show ${person.name}’s team of ${summary}`}
+                {summary !== undefined && <Button variant="outline" type="button" onClick={() => onExpandSummary(person.id)} aria-label={`Show ${person.name}’s team of ${summary}`}
                   title={`${person.name}’s team: ${summary} people`}
-                  className={`h-auto whitespace-normal absolute inset-x-1 rounded-b-lg border-2 border-t-0 bg-card font-semibold text-foreground hover:bg-muted ${mode === "BLOCK" ? "" : mode === "FULL" ? "text-xs" : "text-xl"}`}
+                  className={`h-auto whitespace-normal absolute inset-x-1 rounded-b-lg border-2 border-t-0 font-semibold text-foreground ${mode === "BLOCK" ? "" : mode === "FULL" ? "text-xs" : "text-xl"}`}
                   style={{ top: CARD.height, height: SUMMARY_STRIP - 4, borderColor: colourOf(person),
                     background: mode === "BLOCK" ? `repeating-linear-gradient(135deg, ${colourOf(person)}, ${colourOf(person)} 8px, var(--color-card) 8px, var(--color-card) 14px)` : undefined }}>
                   {mode !== "BLOCK" && <>{summary} people ▸</>}</Button>}
-                {teamSize > 0 && summary === undefined && mode !== "BLOCK" && <Button variant="ghost" type="button" onClick={() => onToggle(person.id, isOpen)} aria-expanded={isOpen}
+                {teamSize > 0 && summary === undefined && mode !== "BLOCK" && <Button variant="secondary" type="button" onClick={() => onToggle(person.id, isOpen)} aria-expanded={isOpen}
                   aria-label={`${isOpen ? "Hide" : "Show"} ${person.name}’s team of ${teamSize}`}
-                  className={`h-auto whitespace-normal absolute left-1/2 -translate-x-1/2 rounded-full border border-primary/30 bg-primary/10 font-semibold text-primary hover:bg-primary/10 ${mode === "FULL" ? "-bottom-3 px-2.5 py-0.5 text-xs" : "-bottom-4 px-3 py-0 text-xl"}`}>
+                  className={`h-auto whitespace-normal absolute left-1/2 -translate-x-1/2 rounded-full border border-primary/30 font-semibold text-primary ${mode === "FULL" ? "-bottom-3 px-2.5 py-0.5 text-xs" : "-bottom-4 px-3 py-0 text-xl"}`}>
                   {isOpen ? `− ${teamSize}` : `+${teamSize}`}</Button>}
               </div>;
             })}
@@ -580,12 +580,12 @@ function ChartCanvas({ index, people, open, summarised, focusPath, recent, opene
                 <Button variant="ghost" type="button" aria-label="Hide details" onClick={() => setShowDetails(false)} className="rounded p-1 text-muted-foreground hover:bg-muted h-auto whitespace-normal"><X className="h-4 w-4" /></Button></div>
               {details}
             </div>
-          : <Button variant="ghost" type="button" onClick={() => setShowDetails(true)} className="rounded-lg border-2 border-input bg-card px-3 py-1.5 text-sm font-semibold text-foreground shadow-lg hover:bg-muted h-auto whitespace-normal">Details</Button>}
+          : <Button variant="outline" type="button" onClick={() => setShowDetails(true)} className="rounded-lg border-2 px-3 py-1.5 text-sm font-semibold text-foreground shadow-lg h-auto whitespace-normal">Details</Button>}
       </div>
 
       {/* The branch view is below; offered, never forced. */}
-      {!branchVisible && <Button variant="ghost" data-chart-overlay type="button" onClick={onGoToBranch}
-        className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-1.5 rounded-lg border-2 border-primary/50 bg-card px-3 py-1.5 text-sm font-semibold text-primary shadow-lg hover:bg-primary/10 h-auto whitespace-normal">
+      {!branchVisible && <Button variant="outline" data-chart-overlay type="button" onClick={onGoToBranch}
+        className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-1.5 rounded-lg border-2 border-primary/50 px-3 py-1.5 text-sm font-semibold text-primary shadow-lg hover:bg-primary/10 h-auto whitespace-normal">
         {branchAbove ? <>Branch above <ArrowUp className="h-4 w-4" /></> : <>Branch below <ArrowDown className="h-4 w-4" /></>}</Button>}
 
       {/* What the colours mean. */}

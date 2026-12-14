@@ -1017,7 +1017,7 @@ export default function ActivityForm({ onCreated }: ActivityFormProps) {
           >
             <Download className="h-4 w-4" /> Download template
           </Button>
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-muted px-4 py-8 text-center text-sm text-muted-foreground hover:bg-muted">
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-muted px-4 py-8 text-center text-sm text-muted-foreground hover:bg-muted/70">
             <Upload className="h-5 w-5" />
             <span className="font-semibold">
               {importing ? "Importing..." : "Choose XLSX / CSV file"}

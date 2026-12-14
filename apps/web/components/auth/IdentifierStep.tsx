@@ -8,6 +8,7 @@ import { COUNTRY_CODES } from "@/lib/countries";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface IdentifierStepProps {
   onSuccess: (data: {
@@ -130,60 +131,41 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
 
       <form onSubmit={handleSubmit} className="space-y-5">
 
-        {/* Mode toggle */}
-        <div className="flex rounded-lg border border-border p-1 gap-1 bg-muted">
-          <Button variant="ghost"
-            type="button"
-            onClick={() => switchMode("code")}
-            className={`h-auto whitespace-normal flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-all ${
-              mode === "code"
-                ? "bg-card text-info shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Hash className="h-3.5 w-3.5" />
-            Emp Code
-          </Button>
-          <Button variant="ghost"
-            type="button"
-            onClick={() => switchMode("phone")}
-            className={`h-auto whitespace-normal flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-all ${
-              mode === "phone"
-                ? "bg-card text-info shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Phone className="h-3.5 w-3.5" />
-            Phone
-          </Button>
-          <Button variant="ghost"
-            type="button"
-            onClick={() => switchMode("email")}
-            className={`h-auto whitespace-normal flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-all ${
-              mode === "email"
-                ? "bg-card text-info shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Mail className="h-3.5 w-3.5" />
-            Email
-          </Button>
-        </div>
+        {/* Sign-in method */}
+        <Tabs value={mode} onValueChange={(value) => switchMode(value as Mode)}>
+          <TabsList aria-label="Sign in with" className="h-10 w-full border border-border bg-muted p-1">
+            <TabsTrigger value="code" className="px-2.5 data-active:text-primary">
+              <Hash className="size-3.5" aria-hidden="true" />
+              Employee code
+            </TabsTrigger>
+            <TabsTrigger value="phone" className="px-2.5 data-active:text-primary">
+              <Phone className="size-3.5" aria-hidden="true" />
+              Phone
+            </TabsTrigger>
+            <TabsTrigger value="email" className="px-2.5 data-active:text-primary">
+              <Mail className="size-3.5" aria-hidden="true" />
+              Email
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {/* Input */}
         <div className="space-y-1.5">
-          <div className={`flex rounded-lg border transition-all focus-within:ring-2 ${
+          {/* One border and one 1px focus ring for the whole field, prefix included. */}
+          <div className={`flex h-11 rounded-lg border bg-card transition-colors focus-within:ring-1 ${
             error
-              ? "border-danger/50 focus-within:ring-danger/20 focus-within:border-danger"
-              : "border-border focus-within:ring-ring/20 focus-within:border-ring"
+              ? "border-danger/50 focus-within:border-danger focus-within:ring-danger/30"
+              : "border-border focus-within:border-ring focus-within:ring-ring/30"
           }`}>
 
             {mode === "phone" && (
-              <div className="relative shrink-0">
-                <Button variant="ghost"
+              <div className="relative h-full shrink-0">
+                <Button variant="secondary"
                   type="button"
+                  aria-label={`Country code +${selected.code}`}
+                  aria-expanded={showCodes}
                   onClick={() => setShowCodes(v => !v)}
-                  className="flex items-center gap-1 px-2.5 py-3 bg-muted rounded-l-lg border-r border-border text-sm font-medium text-foreground hover:bg-muted transition-colors h-full whitespace-nowrap"
+                  className="h-full gap-1 rounded-none rounded-l-[calc(var(--radius-lg)-1px)] border-r border-border px-2.5 text-sm font-medium whitespace-nowrap focus-visible:ring-0 focus-visible:bg-muted"
                 >
                   <span className="text-base leading-none">{selected.flag}</span>
                   <span className="text-muted-foreground text-xs">+{selected.code}</span>
@@ -234,7 +216,8 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
                 mode === "email" ? "e.g. jane@company.com" :
                 "e.g. EMP-0042"
               }
-              className="flex-1 min-w-0 px-3 py-3 bg-card text-sm outline-none placeholder:text-muted-foreground font-mono rounded-lg"
+              aria-invalid={!!error}
+              className="h-full flex-1 rounded-lg border-0 bg-transparent px-3 font-mono text-sm shadow-none focus-visible:border-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
             />
           </div>
 
@@ -259,10 +242,10 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
           </motion.div>
         )}
 
-        <Button variant="ghost"
+        <Button variant="default"
           type="submit"
           disabled={loading || !identifier.trim()}
-          className="w-full bg-info hover:bg-info text-info-foreground py-3 rounded-lg text-sm font-medium transition-all shadow-sm disabled:opacity-70 flex items-center justify-center h-auto whitespace-normal"
+          className="w-full py-3 rounded-lg text-sm font-medium shadow-sm disabled:opacity-70 flex items-center justify-center h-auto whitespace-normal"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
         </Button>
@@ -271,7 +254,7 @@ export function IdentifierStep({ onSuccess }: IdentifierStepProps) {
 
       <div className="mt-8 pt-6 border-t border-border flex items-center justify-center text-[10px] text-muted-foreground font-mono space-x-2 tracking-widest uppercase">
         <span>Gemba PMS</span>
-        <span className="text-primary-foreground">|</span>
+        <span className="text-border" aria-hidden="true">|</span>
         <span>Enterprise Management</span>
       </div>
     </motion.div>

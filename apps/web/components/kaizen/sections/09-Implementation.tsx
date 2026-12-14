@@ -149,11 +149,11 @@ const ImplementationSection = forwardRef<KaizenSectionHandle, KaizenSectionProps
               <div key={url} className="relative rounded-lg overflow-hidden border border-border bg-muted aspect-square">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <TenantImage src={url} alt={`After ${i + 1}`} className="w-full h-full object-cover" />
-                <Button variant="ghost"
+                <Button variant="secondary"
                   type="button"
                   onClick={() => removePhoto(i)}
                   aria-label={`Remove after photo ${i + 1}`}
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-overlay/60 hover:bg-overlay/80 flex items-center justify-center text-primary-foreground transition-colors"
+                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full flex items-center justify-center "
                 >
                   <X className="h-3.5 w-3.5" />
                 </Button>

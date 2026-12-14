@@ -89,10 +89,10 @@ export default function PreviousAlertPicker({
       >
         <p>{error}</p>
         <Button
-          variant="ghost"
+          variant="outline"
           type="button"
           onClick={onRetry}
-          className="min-h-11 rounded-xl border border-danger bg-card px-4 py-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
+          className="min-h-11 rounded-xl border-danger px-4 py-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
         >
           Try again
         </Button>

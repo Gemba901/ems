@@ -1,5 +1,6 @@
 "use client";
 
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/patterns/ErrorState";
@@ -53,19 +54,15 @@ function ActionList() {
         }
       />
 
-      <div role="group" aria-label="Action views" className="flex flex-wrap gap-2">
-        {VIEWS.map((v) => (
-          <Button
-            key={v.value}
-            type="button"
-            aria-pressed={view === v.value}
-            variant={view === v.value ? "default" : "outline"}
-            onClick={() => setView(v.value)}
-          >
-            {v.label}
-          </Button>
-        ))}
-      </div>
+      <Tabs value={view} onValueChange={(value) => setView(value as typeof view)}>
+        <TabsList variant="line" aria-label="Action views" className="h-auto flex-wrap justify-start">
+          {VIEWS.map((v) => (
+            <TabsTrigger key={v.value} value={v.value} className="flex-none px-3">
+              {v.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <FilterBar value={filters} onChange={setFilters} ownerLabel="Action owner">
         <label className="space-y-1 text-xs font-medium text-muted-foreground">

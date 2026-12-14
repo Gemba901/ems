@@ -1,5 +1,6 @@
 "use client";
 
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/patterns/LoadingState";
 import { ErrorState } from "@/components/patterns/ErrorState";
@@ -591,18 +592,18 @@ function HomeContent() {
             </div>
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
               <Button
-                variant="ghost"
+                variant="outline"
                 type="button"
                 onClick={() => router.push("/dwms/actions/new?mode=ALERT")}
-                className="inline-flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-full border border-danger bg-card px-4 py-2 text-xs font-bold text-danger shadow-sm transition hover:border-danger hover:bg-danger-subtle sm:w-auto"
+                className="inline-flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-full border-danger px-4 py-2 text-xs font-bold text-danger shadow-sm hover:border-danger hover:bg-danger-subtle sm:w-auto"
               >
                 <span>Raise Alert</span>
               </Button>
               <Button
-                variant="ghost"
+                variant="default"
                 type="button"
                 onClick={() => router.push("/dwms/actions/new?mode=TASK")}
-                className="inline-flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-full border border-transparent bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary/90 sm:w-auto"
+                className="inline-flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold shadow-sm sm:w-auto"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>Assign a Task</span>
@@ -611,33 +612,29 @@ function HomeContent() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="group"
-              aria-label="Task time range"
-              className="flex rounded-xl border border-border bg-card p-1"
+            <Tabs
+              value={taskView === "CALENDAR" ? null : taskView}
+              onValueChange={(value) => handleTaskViewChange(value as HomeTaskView)}
             >
-              {[
-                { key: "TODAY", label: "Today" },
-                { key: "WEEK", label: "Week" },
-                { key: "MONTH", label: "Month" },
-              ].map((view) => {
-                const active = taskView === view.key;
-                return (
-                  <Button
-                    variant="ghost"
+              <TabsList
+                aria-label="Task time range"
+                className="h-auto rounded-xl border border-border bg-card p-1"
+              >
+                {[
+                  { key: "TODAY", label: "Today" },
+                  { key: "WEEK", label: "Week" },
+                  { key: "MONTH", label: "Month" },
+                ].map((view) => (
+                  <TabsTrigger
                     key={view.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      handleTaskViewChange(view.key as HomeTaskView)
-                    }
-                    className={`min-h-10 rounded-lg px-4 text-xs font-semibold transition ${active ? "bg-info-subtle text-info" : "text-muted-foreground hover:bg-muted"}`}
+                    value={view.key}
+                    className="min-h-10 rounded-lg px-4 text-xs font-semibold text-muted-foreground hover:bg-muted data-active:bg-info-subtle data-active:text-info data-active:shadow-none"
                   >
                     {view.label}
-                  </Button>
-                );
-              })}
-            </div>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
 
             <div role="group" aria-label="Task display" className="flex rounded-xl border border-border bg-card p-1">
               <Button variant="ghost" type="button" aria-pressed={taskView !== "CALENDAR"} onClick={() => { if (taskView === "CALENDAR") handleTaskViewChange(lastListView); }} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${taskView !== "CALENDAR" ? "bg-info-subtle text-info" : "text-muted-foreground hover:bg-muted"}`}><List className="h-4 w-4" aria-hidden="true" />List</Button>

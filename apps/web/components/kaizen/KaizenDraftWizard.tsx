@@ -191,10 +191,10 @@ export default function KaizenDraftWizard({
         {/* Each step has its own short walkthrough, shown the first time the step is opened. */}
         <ModuleTour key={step} tourId={`kaizen-create-step-${step}`} steps={KAIZEN_CREATE_TOURS[step - 1]} />
         <div className="flex justify-end -mb-2">
-          <Button variant="ghost"
+          <Button variant="outline"
             type="button"
             onClick={() => startTour(`kaizen-create-step-${step}`)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground "
           >
             <Compass className="h-3.5 w-3.5" /> Show me how
           </Button>
@@ -437,7 +437,7 @@ export default function KaizenDraftWizard({
                     type="button"
                     onClick={() => remove.mutate()}
                     disabled={remove.isPending}
-                    className="flex items-center gap-1.5 bg-danger hover:bg-danger disabled:opacity-50 text-primary-foreground px-3 py-1.5 rounded-lg text-xs font-semibold"
+                    className="flex items-center gap-1.5 bg-danger hover:bg-danger/90 disabled:opacity-50 text-primary-foreground px-3 py-1.5 rounded-lg text-xs font-semibold"
                   >
                     {remove.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                     Yes, delete

@@ -5,6 +5,7 @@ import "./globals.css";
 import { ToastProvider } from "@/contexts/toast.context";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/contexts/QueryProvider";
+import { ConfirmProvider } from "@/components/patterns/ConfirmProvider";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -54,8 +55,10 @@ export default function RootLayout({
         <QueryProvider>
           <SessionBoundary>
             <ToastProvider>
-              {children}
-              <Toaster />
+              <ConfirmProvider>
+                {children}
+                <Toaster />
+              </ConfirmProvider>
             </ToastProvider>
           </SessionBoundary>
         </QueryProvider>

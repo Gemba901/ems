@@ -65,11 +65,11 @@ export function EventChip({
   }
 
   return (
-    <Button variant="ghost"
+    <Button variant="outline"
       type="button"
       onClick={onClick}
       style={orgColor ? { borderColor: orgColor } : undefined}
-      className={`h-auto min-w-0 whitespace-normal flex w-full items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-left transition-colors hover:brightness-95 ${orgColor ? "" : c.border}`}
+      className={`h-auto min-w-0 whitespace-normal flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:brightness-95 ${orgColor ? "" : c.border}`}
     >
       <span style={orgColor ? { backgroundColor: orgColor } : undefined} className={`h-2 w-2 rounded-full shrink-0 ${orgColor ? "" : c.dot}`} />
       <div className="min-w-0 flex-1">

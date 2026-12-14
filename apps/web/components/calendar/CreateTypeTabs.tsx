@@ -51,7 +51,7 @@ export function CreateTypeTabs({
           type="button"
           onClick={() => onSelect(t.key)}
           className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-            active === t.key ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted"
+            active === t.key ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/70"
           }`}
         >
           {t.label}

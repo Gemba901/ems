@@ -204,21 +204,21 @@ function ActivityIngestionDetailContent() {
         <div className="grid grid-cols-2 gap-2 sm:flex">
           {ingestion && ingestion.failedRows > 0 && (
             <Button
-              variant="ghost"
+              variant="outline"
               type="button"
               onClick={() => downloadFailedRows(ingestion.fileName, rows)}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-muted sm:rounded-full sm:px-4"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-foreground shadow-sm sm:rounded-full sm:px-4"
             >
               <Download className="h-4 w-4" />
               Failed rows
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="outline"
             type="button"
             disabled={loading}
             onClick={() => setRefreshKey((value) => value + 1)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-muted disabled:opacity-50 sm:rounded-full sm:px-4"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-foreground shadow-sm disabled:opacity-50 sm:rounded-full sm:px-4"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh

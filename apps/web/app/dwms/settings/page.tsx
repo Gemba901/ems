@@ -393,11 +393,11 @@ function DwmsSettingsContent() {
                 </SectionCard>
                 <div className="flex justify-stretch pt-1 sm:justify-end">
                   <Button
-                    variant="ghost"
+                    variant="default"
                     type="button"
                     onClick={() => void handleSave()}
                     disabled={!canEdit || saving}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-info px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:rounded-2xl"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:rounded-2xl"
                   >
                     {saving ? "Saving..." : "Save RTM settings"}
                   </Button>

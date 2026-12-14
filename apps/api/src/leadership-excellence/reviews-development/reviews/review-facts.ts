@@ -184,10 +184,26 @@ export function buildSnapshot(input: {
   };
 }
 
-/** Compare two snapshots, ignoring when they were read. */
+/** Same value with object keys in sorted order, at every level. */
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (!value || typeof value !== 'object') return value;
+  const source = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(source)
+      .sort()
+      .map((key) => [key, sortKeys(source[key])]),
+  );
+}
+
+/**
+ * Compare two snapshots, ignoring when they were read. Keys are sorted because
+ * Postgres jsonb does not keep insertion order: a snapshot read back from the
+ * database must still match the same facts built fresh in memory.
+ */
 export function fingerprint(snapshot: unknown): string {
   if (!snapshot || typeof snapshot !== 'object') return '';
   const rest: Record<string, unknown> = { ...snapshot };
   delete rest.at;
-  return JSON.stringify(rest);
+  return JSON.stringify(sortKeys(rest));
 }

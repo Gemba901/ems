@@ -1,4 +1,4 @@
-# Local development stack: Postgres + API + web, with hot reload.
+# Local development stack: Postgres + Garage (file uploads) + API + web, with hot reload.
 # Production images are apps/*/Dockerfile; this file is not used in deploys.
 #
 #   docker compose up            # first run installs deps, builds db, migrates, seeds
@@ -45,6 +45,49 @@ services:
       timeout: 5s
       retries: 30
 
+  # S3-compatible storage for uploads, like Garage on the VPS. Single-node mode
+  # creates the layout, the dev key and the bucket on first start. The browser
+  # and the API both use http://garage.localhost:3900: browsers send *.localhost
+  # to this machine, and the network alias does the same inside Docker.
+  # The key below is a fixed dev-only value (see apps/api/.env.example).
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: GK000000000000000000000001
+      GARAGE_DEFAULT_SECRET_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      GARAGE_DEFAULT_BUCKET: gemba-uploads-dev
+    volumes:
+      - ./infra/garage/garage.dev.toml:/etc/garage.toml:ro
+      - garage_data:/var/lib/garage
+    ports:
+      - "127.0.0.1:3900:3900"
+    networks:
+      default:
+        aliases:
+          - garage.localhost
+
+  # One-off: lets the browser PUT files to the bucket from http://localhost:3000.
+  # Retries while Garage finishes creating the bucket, then exits.
+  garage-cors:
+    image: amazon/aws-cli:2.36.9
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        for i in $$(seq 1 30); do
+        aws s3api put-bucket-cors --endpoint-url http://garage.localhost:3900
+        --bucket gemba-uploads-dev --cors-configuration file:///cors.json
+        && echo "CORS set on gemba-uploads-dev" && exit 0;
+        sleep 1; done; echo "Could not set CORS on gemba-uploads-dev"; exit 1
+    environment:
+      AWS_ACCESS_KEY_ID: GK000000000000000000000001
+      AWS_SECRET_ACCESS_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      AWS_DEFAULT_REGION: garage
+    volumes:
+      - ./infra/garage/cors.json:/cors.json:ro
+    depends_on:
+      - garage
+
   setup:
     <<: *node
     command: >
@@ -79,6 +122,8 @@ services:
     depends_on:
       setup:
         condition: service_completed_successfully
+      garage:
+        condition: service_started
 
   web:
     <<: *node
@@ -96,6 +141,7 @@ services:
 
 volumes:
   pgdata:
+  garage_data:
   root_modules:
   api_modules:
   web_modules:

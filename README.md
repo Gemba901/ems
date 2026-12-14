@@ -108,7 +108,8 @@ docker compose up        # http://localhost:3000 (web), :5000 (API), Postgres on
 Log in at http://localhost:3000 with `admin@gemba.local` / `Admin@12345` (local only).
 
 - The first run installs dependencies, builds `packages/db`, applies all migrations and seeds the `gemba-pms` workspace with one SUPER_ADMIN (`packages/db/prisma/dev-seed.sql`; skipped if the database already has data). Expect several minutes and ~4 GB of RAM.
-- Settings come from `apps/api/.env.example` and `apps/web/.env.example`. Your own `apps/api/.env` / `apps/web/.env.local`, if present, override them — add AWS/SES/Anthropic keys there to enable uploads, email and the AI assistant. Compose always overrides `DATABASE_URL`, so containers never touch RDS.
+- Settings come from `apps/api/.env.example` and `apps/web/.env.example`. Your own `apps/api/.env` / `apps/web/.env.local`, if present, override them — add SES/Anthropic keys there to enable email and the AI assistant.
+- Uploads go to a local Garage container (S3-compatible, started by `docker compose up`). If your own `apps/api/.env` predates it, copy the `S3_*` lines from `apps/api/.env.example` into it. Running the API outside Docker? Start storage alone with `docker compose up -d garage garage-cors`. Details: `docs/garage-uploads.md` → Local development. Compose always overrides `DATABASE_URL`, so containers never touch RDS.
 - Linux users whose `id -u` is not 1000: `printf "DEV_UID=$(id -u)\nDEV_GID=$(id -g)\n" > .env && docker compose build`.
 - Keep your existing local data: `pg_dump -Fc -h localhost -U <user> <db> | docker compose exec -T postgres pg_restore -U gemba -d gemba_dev --clean --if-exists --no-owner`, then `docker compose run --rm setup`.
 - After changing `pnpm-lock.yaml` or adding a migration: `docker compose run --rm setup`

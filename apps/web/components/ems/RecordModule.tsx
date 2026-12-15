@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +35,7 @@ import {
 import { canViewDepartments } from "./organisation-navigation";
 import { useEmsHome, useLifecycleCrumb } from "./EmsBreadcrumbs";
 import { BackToMyProfile } from "./BackToMyProfile";
+import { peekPlace, useRememberPlace, useRestorePlace } from "@/lib/profile-place";
 import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
 import { employeeModuleHref, lifecycleModule } from "./lifecycle-modules";
@@ -777,13 +778,17 @@ function ModulePeopleList({ slug }: { slug: string }) {
   const from = `${pathname}${listQuery(state)}#${PEOPLE_SECTION}`;
   const query = useQuery({ queryKey: ["ems-module-people", slug], queryFn: () => EmsLifecycleService.modulePeople(slug, token!), enabled: !!token });
   const data = query.data;
-  // "Back to the list" from a person arrives at #people: once the list has drawn, scroll down to it.
-  const scrolledToList = useRef(false);
+  // Opening a person from the list (or a dialog) remembers the exact spot; "Back to the list" returns to it.
+  const place = `list:${slug}`;
+  const leavesForPerson = useCallback((href: string) => href.startsWith("/ems/employees/") && href.includes(`/modules/${slug}`), [slug]);
+  useRememberPlace(place, leavesForPerson);
+  useRestorePlace(place, !!data);
+  // No remembered spot (e.g. the link opened in a new tab): go to the People list's top, once.
   useEffect(() => {
-    if (!data || scrolledToList.current || window.location.hash !== `#${PEOPLE_SECTION}`) return;
-    scrolledToList.current = true;
+    if (!data || peekPlace(place) || window.location.hash !== `#${PEOPLE_SECTION}`) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     requestAnimationFrame(() => document.getElementById(PEOPLE_SECTION)?.scrollIntoView({ block: "start" }));
-  }, [data]);
+  }, [data, place]);
   // Best match first while searching (BEES's people search); the chosen sort otherwise. Grouped by department keeps
   // its groups (best match first inside each would split them), so there the chosen order stays.
   const shown = useMemo(() => {

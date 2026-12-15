@@ -26,6 +26,6 @@ export class EmsOrgChartController {
   read(@Req() request: TenantRequest) {
     if (!request.tenant?.organizationId || !request.user?.userId || request.user.organizationId !== request.tenant.organizationId)
       throw new UnauthorizedException("Company context is required");
-    return this.chart.read(request.tenant.organizationId, request.user.roleLevel);
+    return this.chart.read(request.tenant.organizationId, request.user.roleLevel, request.user.userId);
   }
 }

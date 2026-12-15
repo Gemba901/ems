@@ -56,15 +56,20 @@ export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   CASUAL:    "Casual",
 };
 
+/** Completion groups are the employee life-cycle modules that hold details in BEES (see the API's lifecycle catalogue). */
 export type GroupKey =
-  | "IDENTITY" | "WORK_ALLOCATION" | "ROLE_RESPONSIBILITY" | "CONTACT" | "SKILL";
+  | "onboarding" | "recruitment-joining" | "personal-contact-address" | "family-emergency-guarantor"
+  | "employment-organisation-job" | "identity-statutory-licences" | "education-skills" | "training-development";
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
-  IDENTITY:           "Employee Basic Identity",
-  WORK_ALLOCATION:    "Work Allocation",
-  ROLE_RESPONSIBILITY: "Role & Responsibility",
-  CONTACT:            "Contact",
-  SKILL:              "Skill",
+  "onboarding":                  "Onboarding Details",
+  "recruitment-joining":         "Recruitment & Hiring",
+  "personal-contact-address":    "Bio-data & Contacts",
+  "family-emergency-guarantor":  "Family & Emergency Contacts",
+  "employment-organisation-job": "Position & Contract",
+  "identity-statutory-licences": "Identity & Compliance",
+  "education-skills":            "Qualifications & Skills",
+  "training-development":        "Learning & Development",
 };
 
 export const EMPLOYMENT_STATUS_LABELS: Record<EmploymentStatus, string> = {
@@ -194,6 +199,8 @@ export interface CompletionResult {
   overall: number;
   groups: Record<GroupKey, number>;
   lowestGroup?: GroupKey;
+  /** How many of onboarding's required details are missing (not on every response). */
+  requiredMissing?: number;
 }
 
 export type EmployeeListSort = 'BEST_MATCH' | 'NAME_ASC' | 'NAME_DESC' | 'IMPORT_NEWEST' | 'IMPORT_OLDEST';

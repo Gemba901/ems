@@ -175,6 +175,7 @@ export class EmsRegistrationService implements OnModuleDestroy {
       const selected = run.recordIds.filter(id => !run!.completedIds.includes(id)).slice(0, 20);
       await this.ems.registerOnboardingRecords(run.organizationId, run.batchId, role, {
         recordIds: selected,
+        actorId: run.actorId,
         authorize: tx => this.authorize(tx, owned),
         checkpoint: (tx, id, outcome) => this.checkpoint(tx, owned, id, outcome),
       });

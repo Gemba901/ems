@@ -77,11 +77,11 @@ describe("Org chart HTTP permissions", () => {
       );
   it("allows ordinary employees within their company", async () => {
     await send().expect(200);
-    expect(read).toHaveBeenCalledWith("org-one", Role.EMPLOYEE);
+    expect(read).toHaveBeenCalledWith("org-one", Role.EMPLOYEE, "u");
   });
   it("uses the current membership role after an HR token has been downgraded", async () => {
     const response = await send("org-one", Role.HR).expect(200);
-    expect(read).toHaveBeenCalledWith("org-one", Role.EMPLOYEE);
+    expect(read).toHaveBeenCalledWith("org-one", Role.EMPLOYEE, "u");
     expect(response.headers["cache-control"]).toBe("private, no-store");
   });
   it("rejects a valid other-company token", async () => {

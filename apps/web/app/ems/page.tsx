@@ -179,6 +179,9 @@ export default function EmsDashboardPage() {
                       <p className="text-[11px] text-muted-foreground">Employee record completeness across your organization</p>
                     </div>
                   </div>
+                  <Link href="/ems/lifecycle/completeness" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Who&apos;s missing what
+                  </Link>
                 </div>
 
                 <div className="px-5 py-5 space-y-4">
@@ -227,11 +230,13 @@ export default function EmsDashboardPage() {
               {/* ── Group Completeness ────────────────────────────────────── */}
               {(() => {
                 const GROUP_ICONS: Record<string, LucideIcon> = {
-                  IDENTITY: User, WORK_ALLOCATION: Briefcase, ROLE_RESPONSIBILITY: FileText, CONTACT: Phone, SKILL: TrendingUp,
+                  "onboarding": ClipboardList, "recruitment-joining": Briefcase, "personal-contact-address": User,
+                  "family-emergency-guarantor": Phone, "employment-organisation-job": Briefcase,
+                  "identity-statutory-licences": FileText, "education-skills": TrendingUp, "training-development": TrendingUp,
                 };
                 return (
                   <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-                    <CardHeader icon={BarChart3} title="Data Completeness by Group" />
+                    <CardHeader icon={BarChart3} title="Record completeness by life-cycle module" />
                     <div className="p-5 space-y-3.5">
                       {dashboard.groupSummary.map((g) => {
                         const Icon = GROUP_ICONS[g.key] ?? ClipboardList;

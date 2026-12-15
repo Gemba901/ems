@@ -9,6 +9,8 @@ export type DepartmentHodChoices = {
   hodOptions: ReportingOption[]; hodVersion: string;
 };
 
+const json = (token: string) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
+
 async function read<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await apiClient(`/api/ems/organisation/departments${path}`, init, token);
   const value = await response.json().catch(() => ({}));
@@ -31,4 +33,13 @@ export const EmsOrganisationService = {
     read<DepartmentHodChoices>(`/${encodeURIComponent(id)}/hod`, token,
       // The same headers EmsService sends with its HOD saves.
       { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(change) }),
+  /** Add, rename and delete departments (Super Admin, Admin and HR). */
+  createDepartment: (name: string, token: string) =>
+    read<{ id: string; name: string }>('', token, { method: 'POST', headers: json(token), body: JSON.stringify({ name }) }),
+  renameDepartment: (id: string, name: string, token: string) =>
+    read<{ id: string; name: string; importRecordsUpdated: number }>(`/${encodeURIComponent(id)}`, token,
+      { method: 'PATCH', headers: json(token), body: JSON.stringify({ name }) }),
+  deleteCheck: (id: string, token: string) => read<{ name: string; reasons: string[] }>(`/${encodeURIComponent(id)}/delete-check`, token),
+  deleteDepartment: (id: string, token: string) =>
+    read<{ id: string; name: string }>(`/${encodeURIComponent(id)}`, token, { method: 'DELETE', headers: json(token) }),
 };

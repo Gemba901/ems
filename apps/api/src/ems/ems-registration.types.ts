@@ -4,6 +4,8 @@ import { Role } from 'src/common/enum/role.enum';
 export type RegistrationOutcome = 'registered' | 'failed' | 'awaitingAdmin' | 'skipped';
 export interface RegistrationRunHooks {
   recordIds: string[];
+  /** The person who started registration, kept on each record it registers. */
+  actorId?: string;
   /** Called after the org lock, inside every write transaction. Must fence old workers. */
   authorize(tx: Prisma.TransactionClient): Promise<Role>;
   checkpoint(tx: Prisma.TransactionClient, recordId: string, outcome: RegistrationOutcome): Promise<void>;

@@ -1,5 +1,5 @@
 import { Role } from "src/common/enum/role.enum";
-import { canReadCompanyEmployment } from "./chart-visibility";
+import { canReadCompanyEmployment, reportingIssuesScope } from "./chart-visibility";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "src/prisma/prisma.service";
 import { tenantTransaction } from "src/prisma/tenant-transaction";
@@ -9,8 +9,9 @@ const bodies = new Set(["BOARD", "COMMITTEE", "MANAGEMENT_COMMITTEE", "OWNER"]);
 @Injectable()
 export class EmsOrgChartService {
   constructor(private readonly db: PrismaService) {}
-  async read(organizationId: string, role?: Role) {
+  async read(organizationId: string, role?: Role, userId?: string) {
     const employmentDetails = canReadCompanyEmployment(role);
+    const issuesScope = reportingIssuesScope(role);
     return tenantTransaction(this.db, organizationId, async (tx) => {
       // Explicit allowlist: no contacts, identity documents, family, access roles or credentials.
       const rows = await tx.employee.findMany({
@@ -73,10 +74,21 @@ export class EmsOrgChartService {
       unavailable.forEach((employeeId) =>
         result.issues.push({ employeeId, kind: "MANAGER_UNAVAILABLE" }),
       );
+      // Reporting issues: everyone's for HR, Admin and Executives; a HOD's own department; nobody else's.
+      let ownDepartment: string | null = null;
+      if (issuesScope === "department" && userId) {
+        const own = await tx.employee.findFirst({ where: { organizationId, userId }, select: { departmentId: true } });
+        ownDepartment = own?.departmentId ?? null;
+      }
+      if (issuesScope !== "all") {
+        const inDepartment = new Set(rows.filter((p) => ownDepartment && p.departmentId === ownDepartment).map((p) => p.id));
+        result.issues = result.issues.filter((issue) => inDepartment.has(issue.employeeId));
+      }
       return {
         ...result,
-        people: result.people.map(p => ({...p, active: p.status === "ACTIVE" || p.status === "PROBATION", status: employmentDetails ? p.status : null})),
-        capabilities: { employmentDetails, inactivePeople: employmentDetails },
+        // Staff see who people are, not their employee code or employment status.
+        people: result.people.map(p => ({...p, active: p.status === "ACTIVE" || p.status === "PROBATION", status: employmentDetails ? p.status : null, employeeCode: employmentDetails ? p.employeeCode : null})),
+        capabilities: { employmentDetails, inactivePeople: employmentDetails, reportingIssues: ownDepartment || issuesScope === "all" ? issuesScope : "none" },
         source: "EMS registered employees",
         refreshedAt: new Date().toISOString(),
       };

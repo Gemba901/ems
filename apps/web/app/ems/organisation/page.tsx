@@ -11,6 +11,7 @@ import { Role } from "@/types/role";
 import { EmsOrganisationService } from "@/services/ems-organisation.service";
 import { BranchLabel, branchShade, HodLine, HodName, IssueList, OrganisationHeader, Pill } from "@/components/ems/OrganisationParts";
 import { DepartmentHodDialog } from "@/components/ems/DepartmentHodDialog";
+import { AddDepartmentButton } from "@/components/ems/DepartmentActions";
 import { coloursForGroups } from "@/components/ems/branch-colours";
 import {
   activeOnly, DEFAULT_PAGE_STATE, departmentIssues, departmentMatches, departmentsCsv, departmentSummary, filterDepartments, groupByBranch, hasSeveralBranches,
@@ -25,7 +26,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 const field = "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring";
 const secondary = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50";
-const linkButton = "text-sm font-medium text-primary hover:underline";
+// A text link that acts (Choose HOD, Change): the kit's link button without its padding, so it lines up with the text around it.
+const linkButton = "h-auto p-0 text-sm font-medium whitespace-normal";
 /** Every box on the page: an edge that stands off the grey background (darker outline + a light shadow). */
 const box = "rounded-xl border border-border bg-card shadow-sm";
 const SETUP = "/ems/onboarding/departments?returnTo=%2Fems%2Forganisation";
@@ -142,6 +144,7 @@ function Departments() {
       <Button variant="ghost" type="button" className={`${secondary} h-auto whitespace-normal`} onClick={() => void directory.refetch()} disabled={directory.isFetching}>
         <RefreshCw size={15} className={directory.isFetching ? "animate-spin" : ""} /> Refresh</Button>
       {data && rows.length > 0 && <Button variant="ghost" type="button" className={`${secondary} h-auto whitespace-normal`} onClick={exportCsv}><Download size={15} /> Export CSV</Button>}
+      {canChoose && <AddDepartmentButton onDone={setFeedback} />}
       {isAdmin && <Link href={SETUP} className={secondary}>Set up departments</Link>}
     </>} />
 
@@ -211,7 +214,7 @@ function HodCell({ row, ctx }: { row: DepartmentDirectoryRow; ctx: Ctx }) {
       </div>)}
     </div>}
     {missing.length > 0 && (ctx.canChoose
-      ? <Button variant="ghost" type="button" className={`${linkButton} h-auto whitespace-normal`} onClick={() => ctx.choose(row, missing[0].key)}>
+      ? <Button variant="link" type="button" className={linkButton} onClick={() => ctx.choose(row, missing[0].key)}>
         {shown.length && ctx.multi ? `Choose HOD for ${missing.length} more ${missing.length === 1 ? "branch" : "branches"}` : "Choose HOD"}</Button>
       : !shown.length && <span className="text-xs text-muted-foreground">—</span>)}
   </div>;
@@ -264,7 +267,7 @@ function ByBranch({ rows, ctx }: { rows: DepartmentDirectoryRow[]; ctx: Ctx }) {
         {group.entries.map(({ department, branch }) => <li key={department.id} className="grid gap-3 px-4 py-3 hover:bg-muted/80 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-center">
           <Link href={departmentHref(department.id, ctx.from, branch.key)} className="font-medium text-foreground hover:text-primary hover:underline">{department.name}</Link>
           <div className="flex flex-wrap items-center gap-3"><HodLine hod={branch.hod} compact />
-            {ctx.canChoose && branch.hod.state === "NOT_RECORDED" && <Button variant="ghost" type="button" className={`${linkButton} h-auto whitespace-normal`} onClick={() => ctx.choose(department, branch.key)}>Choose HOD</Button>}</div>
+            {ctx.canChoose && branch.hod.state === "NOT_RECORDED" && <Button variant="link" type="button" className={linkButton} onClick={() => ctx.choose(department, branch.key)}>Choose HOD</Button>}</div>
           <Counts value={branch} />
         </li>)}
       </ul>
@@ -325,7 +328,7 @@ function Hods({ rows, ctx, state, update }: { rows: DepartmentDirectoryRow[]; ct
               <td className="px-4 py-3">{branch.hod.state === "ASSIGNED" ? <span className="text-xs font-semibold text-success">Confirmed</span> : <HodLine hod={{ ...branch.hod, person: null }} />}</td>
               <td className="px-4 py-3"><Link href={departmentHref(department.id, ctx.from, branch.key)} className="text-primary hover:underline">{branch.total}</Link></td>
               {ctx.canChoose && <td className="px-4 py-3">{(editing || branch.hod.state === "NOT_RECORDED") &&
-                <Button variant="ghost" type="button" className={`${linkButton} h-auto whitespace-normal`} onClick={() => ctx.choose(department, branch.key)}>{branch.hod.state === "NOT_RECORDED" ? "Choose HOD" : "Change"}</Button>}</td>}
+                <Button variant="link" type="button" className={linkButton} onClick={() => ctx.choose(department, branch.key)}>{branch.hod.state === "NOT_RECORDED" ? "Choose HOD" : "Change"}</Button>}</td>}
             </tr>)}
           </tbody>
         </Table></div>
@@ -375,7 +378,7 @@ function HodCard({ department, branch, ctx, heading, tinted, editing }: { depart
     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-sm">
       <Link href={href} className="text-primary hover:underline">{branch.total} {branch.total === 1 ? "person" : "people"}</Link>
       {person && branch.hod.state !== "ASSIGNED" && <HodLine hod={{ ...branch.hod, person: null }} />}
-      {ctx.canChoose && (missing || editing) && <Button variant="ghost" type="button" className={`${linkButton} h-auto whitespace-normal`} onClick={() => ctx.choose(department, branch.key)}>{missing ? "Choose HOD" : "Change"}</Button>}
+      {ctx.canChoose && (missing || editing) && <Button variant="link" type="button" className={linkButton} onClick={() => ctx.choose(department, branch.key)}>{missing ? "Choose HOD" : "Change"}</Button>}
     </div>
   </li>;
 }

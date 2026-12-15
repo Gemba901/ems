@@ -1,8 +1,8 @@
-// Position = department + job title, matched ignoring case and spacing. Used to find the JD for a person and everyone in a position.
+// Position = department + job title, matched ignoring case, spacing and punctuation. Used to find the JD for a person and everyone in a position.
 
-/** "Sales  Manager", "sales manager" and "SalesManager" are the same position title. */
+/** "Sales  Manager", "Sales-Manager", "sales manager." and "SalesManager" are the same position title. Letters and digits in any script count. */
 export function positionKey(jobTitle: string | null | undefined): string {
-  return (jobTitle ?? '').toLowerCase().replace(/\s+/g, '');
+  return (jobTitle ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 /** The title as HR typed it, tidied for display: trimmed, single spaces. */

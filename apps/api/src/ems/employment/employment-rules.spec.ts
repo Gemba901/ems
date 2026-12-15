@@ -32,6 +32,15 @@ describe('positionKey', () => {
     expect(positionKey(null)).toBe('');
     expect(displayJobTitle('  Sales   Manager ')).toBe('Sales Manager');
   });
+  it('ignores punctuation, so imported variants share one position', () => {
+    const key = positionKey('Sales Manager');
+    for (const variant of ['Sales-Manager', 'Sales_Manager', 'sales/manager', 'Sales Manager.', '(Sales) Manager', 'Sales – Manager']) {
+      expect(positionKey(variant)).toBe(key);
+    }
+    expect(positionKey('Technician 2')).not.toBe(positionKey('Technician 3'));
+    expect(positionKey('Ingénieur')).toBe('ingénieur');
+    expect(positionKey(' - ')).toBe('');
+  });
   it('needs the same department and a title', () => {
     const position = { departmentId: 'd1', positionKey: 'salesmanager' };
     expect(holdsPosition({ departmentId: 'd1', jobTitle: 'Sales Manager' }, position)).toBe(true);

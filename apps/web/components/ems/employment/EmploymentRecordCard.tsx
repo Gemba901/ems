@@ -1,5 +1,6 @@
 "use client";
-// One person's Module 4 details: 4.1 contract, 4.2 organisation & reporting, 4.3 role, level, grade & JD.
+// One person's Module 4 details: contract, organisation & reporting, and role, level, grade & JD.
+// Section titles carry no workbook numbering; staff never see it.
 // Edit buttons follow the record's `can` flags; the server enforces the same rules.
 
 import { useState, type FormEvent } from "react";
@@ -52,7 +53,7 @@ function EmploymentRecordSections({ record, self }: { record: EmploymentRecord; 
   return (
     <div className="space-y-section">
       <SectionCard
-        title="4.1 Employment & contract"
+        title="Employment & contract"
         description={self ? "Your contract dates, as HR holds them." : "Contract dates. Renewal status is worked out from the end date."}
         actions={can.editContract && (
           <Button variant="outline" size="sm" onClick={() => setEditing("contract")}><Pencil aria-hidden /> Edit</Button>
@@ -73,7 +74,7 @@ function EmploymentRecordSections({ record, self }: { record: EmploymentRecord; 
       </SectionCard>
 
       <SectionCard
-        title="4.2 Organisation & reporting"
+        title="Organisation & reporting"
         description="Department, who they report to, and every change with the date it took effect."
         actions={(can.changeManager || can.changeDepartment) && (
           <Button variant="outline" size="sm" onClick={() => setEditing("reporting")}><ArrowRightLeft aria-hidden /> Change</Button>
@@ -90,7 +91,7 @@ function EmploymentRecordSections({ record, self }: { record: EmploymentRecord; 
       </SectionCard>
 
       <SectionCard
-        title="4.3 Role, level, grade & job description"
+        title="Role, level, grade & job description"
         description="The position is the department and job title; it has one job description, kept in versions."
         actions={(can.editJobTitle || can.editLevelGrade) && (
           <Button variant="outline" size="sm" onClick={() => setEditing("role")}><Pencil aria-hidden /> Edit</Button>

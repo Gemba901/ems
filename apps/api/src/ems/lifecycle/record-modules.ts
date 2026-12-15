@@ -105,8 +105,8 @@ const RECORD_MODULES_LIST: RecordModule[] = [
   {
     slug: 'personal-contact-address',
     number: 2,
-    title: 'Personal, contact & address',
-    shortTitle: 'Personal & contact',
+    title: 'Bio-data & Contacts',
+    shortTitle: 'Bio-data & Contacts',
     sections: [
       { code: '2.1', title: 'Personal information' },
       { code: '2.2', title: 'Contact information' },
@@ -144,8 +144,8 @@ const CONTACTED = { key: 'guarantorHrContacted', in: ['YES'] } as const;
 RECORD_MODULES_LIST.push({
   slug: 'family-emergency-guarantor',
   number: 3,
-  title: 'Family, emergency & guarantor',
-  shortTitle: 'Family & emergency',
+  title: 'Family & Emergency Contacts',
+  shortTitle: 'Family & Emergency Contacts',
   sections: [
     { code: '3.1', title: 'Family & dependants' },
     // HODs see their department's next of kin and emergency contacts (and nothing else of Module 3).

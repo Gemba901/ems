@@ -47,7 +47,7 @@ export default function AccountLinkInvitation({ token }: { token: string }) {
   };
   const strong = password.length >= 12 && password.length <= 200 && [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(rule => rule.test(password)).length >= 3;
   const canAccept = lookup?.valid && lookup.verified && consent && (lookup.hasPassword ? !!password : strong && password === confirm);
-  const button = "rounded-lg bg-info px-4 py-3 text-sm font-semibold text-info-foreground hover:bg-info disabled:opacity-50";
+  const button = "rounded-lg bg-info px-4 py-3 text-sm font-semibold text-info-foreground hover:bg-info/90 disabled:opacity-50";
   return <main className="flex min-h-screen items-center justify-center bg-primary px-4 py-8">
     <section className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-7 shadow-lg" aria-labelledby="account-link-heading">
       <p className="text-xs font-semibold uppercase tracking-widest text-warning">BEES · Account access</p>

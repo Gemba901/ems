@@ -155,7 +155,7 @@ function AlertDetailPage() {
               <p className="text-xs font-semibold text-warning">Not Acknowledged</p>
               {isResponsible && <div className="mt-2 space-y-2">
                 <Textarea aria-label={`Acknowledgment note for raise ${index + 1}`} value={notes[item.id] ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))} disabled={Boolean(savingId)} rows={3} placeholder="Write your acknowledgment note..." className="w-full rounded-lg border border-border p-3 text-sm" />
-                <Button variant="ghost" type="button" disabled={!notes[item.id]?.trim() || Boolean(savingId)} onClick={() => void acknowledge(item.id)} className="min-h-11 w-full rounded-xl bg-info px-4 py-2 text-sm font-semibold text-info-foreground disabled:opacity-50 sm:w-auto">{savingId === item.id ? "Saving..." : "Acknowledge"}</Button>
+                <Button variant="default" type="button" disabled={!notes[item.id]?.trim() || Boolean(savingId)} onClick={() => void acknowledge(item.id)} className="min-h-11 w-full rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:w-auto">{savingId === item.id ? "Saving..." : "Acknowledge"}</Button>
               </div>}
             </div> : <p className="mt-3 text-xs text-muted-foreground">No acknowledgment required.</p>}
           </li>)}
@@ -204,14 +204,14 @@ function ImprovementSection({ alert, ownerName, canKaizen, canSga, raising, savi
         A draft {raising === "kaizen" ? "Kaizen" : "SGA"} is created for {ownerName}, prefilled from this {kind}. They complete it in the {raising === "kaizen" ? "Kaizen" : "SGA"} module.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button variant="ghost" type="button" disabled={saving} onClick={() => onConfirm(raising)} className="min-h-11 rounded-xl bg-info px-4 py-2 text-sm font-semibold text-info-foreground disabled:opacity-50">{saving ? "Raising..." : `Raise ${raising === "kaizen" ? "Kaizen" : "SGA"}`}</Button>
+        <Button variant="default" type="button" disabled={saving} onClick={() => onConfirm(raising)} className="min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50">{saving ? "Raising..." : `Raise ${raising === "kaizen" ? "Kaizen" : "SGA"}`}</Button>
         <Button variant="ghost" type="button" disabled={saving} onClick={() => onPick(null)} className="min-h-11 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground">Cancel</Button>
       </div>
     </div> : <>
       <p className="mt-2 text-sm text-muted-foreground">If this keeps happening, raise an improvement to remove the cause: a Kaizen for a small fix, or an SGA when it needs a team.</p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        {canKaizen && <Button variant="ghost" type="button" onClick={() => onPick("kaizen")} className="min-h-11 rounded-xl border border-success bg-success-subtle px-4 py-2 text-sm font-semibold text-success hover:bg-success-subtle">Raise Kaizen</Button>}
-        {canSga && <Button variant="ghost" type="button" onClick={() => onPick("sga")} className="min-h-11 rounded-xl border border-info bg-info-subtle px-4 py-2 text-sm font-semibold text-info hover:bg-info-subtle">Raise SGA</Button>}
+        {canKaizen && <Button variant="secondary" type="button" onClick={() => onPick("kaizen")} className="min-h-11 rounded-xl border border-success px-4 py-2 text-sm font-semibold text-success ">Raise Kaizen</Button>}
+        {canSga && <Button variant="secondary" type="button" onClick={() => onPick("sga")} className="min-h-11 rounded-xl border border-info px-4 py-2 text-sm font-semibold text-info ">Raise SGA</Button>}
       </div>
     </>}
   </SectionCard>;

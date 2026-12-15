@@ -62,7 +62,7 @@ export default function OnboardingDuplicateReview({ review, batchId, recordId, r
   return <section data-editor-field="duplicateReview" tabIndex={-1} aria-label="Duplicate-person review"
     className="min-w-0 space-y-3 rounded-lg border border-warning/50 bg-warning-subtle p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <h3 className="text-sm font-semibold text-warning">{hard ? 'Identity conflict' : review.reviewed ? 'Different person confirmed' : 'Possible duplicate person'}</h3>
-    <p className="text-xs text-warning">{hard ? 'Employee code or personal mobile conflicts with another record.' : review.reviewed ? 'Your different-person confirmation is saved.' : 'Check the matches before confirming this is a different person.'}</p>
+    <p className="text-xs text-warning">{hard ? 'Employee code or personal mobile conflicts with another record.' : review.reviewed ? `Confirmed as a different person from ${review.possibleMatches.length === 1 ? 'the match' : `all ${review.possibleMatches.length} matches`} below, on this record or theirs. Undo removes ${review.possibleMatches.length === 1 ? 'it' : 'them all'}.` : 'Check the matches before confirming this is a different person.'}</p>
     <details key={review.token}>
       <summary className="cursor-pointer text-xs font-semibold text-warning">Review {review.hardConflicts.length + review.possibleMatches.length} {review.hardConflicts.length + review.possibleMatches.length === 1 ? 'match' : 'matches'}</summary>
       <p className="mt-2 text-xs text-warning">{hard
@@ -77,8 +77,8 @@ export default function OnboardingDuplicateReview({ review, batchId, recordId, r
         <Checkbox checked={checked} disabled={dirty || disabled || pending} onCheckedChange={(checked) => setChecked(checked)} className="mt-1 shrink-0" />
         <span>I checked every match. This record is a different person.</span>
       </label>
-      <Button variant="ghost" type="button" disabled={!checked || dirty || disabled || pending} onClick={confirm}
-        className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary disabled:opacity-50 h-auto whitespace-normal">{pending ? 'Confirming…' : 'Confirm different person'}</Button>
+      <Button variant="default" type="button" disabled={!checked || dirty || disabled || pending} onClick={confirm}
+        className="rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">{pending ? 'Confirming…' : 'Confirm different person'}</Button>
     </>}
     </details>
     {review.reviewed && !hard && <Button variant="ghost" type="button" onClick={undo} disabled={dirty || disabled || pending}

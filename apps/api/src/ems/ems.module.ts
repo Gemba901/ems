@@ -1,5 +1,7 @@
+import { EmsDirectoryModule } from './directory/ems-directory.module';
 import { EmsRegistrationService } from './ems-registration.service';
 import { EmsDepartmentDirectoryController } from './ems-department-directory.controller';
+import { EmsAccessController } from './ems-access.controller';
 import { EmsAccountLinksService } from './ems-account-links';
 import { TenancyModule } from 'src/tenancy/tenancy.module';
 import { ConfigModule } from '@nestjs/config';
@@ -19,8 +21,32 @@ import { EmsLifecycleController } from './lifecycle/lifecycle.controller';
 import { EmsRecordModulesService } from './lifecycle/record-modules.service';
 
 @Module({
-  imports: [TenancyModule, ConfigModule, PrismaModule, DwmsModule, NotificationsModule, RateLimitModule, EmsOrgChartModule],
-  providers: [EmsRegistrationService, EmsService, EmsInvitationsService, EmsAccountLinksService, ModuleGuard, EmsLifecycleService, EmsRecordModulesService],
-  controllers: [EmsController, EmsInvitationsController, EmsDepartmentDirectoryController, EmsLifecycleController],
+  imports: [
+    EmsDirectoryModule,
+    TenancyModule,
+    ConfigModule,
+    PrismaModule,
+    DwmsModule,
+    NotificationsModule,
+    RateLimitModule,
+    EmsOrgChartModule,
+  ],
+  providers: [
+    EmsRegistrationService,
+    EmsService,
+    EmsInvitationsService,
+    EmsAccountLinksService,
+    ModuleGuard,
+    EmsLifecycleService,
+    EmsRecordModulesService,
+  ],
+  controllers: [
+    EmsController,
+    EmsInvitationsController,
+    EmsDepartmentDirectoryController,
+    EmsAccessController,
+    EmsLifecycleController,
+  ],
+  exports: [EmsDirectoryModule],
 })
 export class EmsModule {}

@@ -20,6 +20,7 @@ import {
   type ResultInput,
 } from "@/services/leadership-excellence/execution/helpers";
 import { useExecution } from "./ExecutionProvider";
+import { executionPeriodSource } from "@/services/leadership-excellence/source-navigation";
 import { useExecutionScope } from "./ExecutionFrame";
 import { ExecutionHistoryModal, ExecutionStatus, Metric } from "./ExecutionUi";
 import {
@@ -38,13 +39,15 @@ import { Table } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Button as UiButton } from "@/components/ui/button";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 const PATH = "/leadership-excellence/execution/results-entry";
 const frequencyName = (value: string) =>
   frequencies.find(([key]) => key === value)?.[1] || value;
 export function ExecutionResults() {
   const { assignments, scope, cycle } = useExecutionScope();
-  const key = useSearchParams().get("assignment");
+  const search = useSearchParams();
+  const key = search.get("assignment");
   const selected = assignments.find((a) => a.key === key);
   if (key && !selected)
     return (
@@ -64,7 +67,7 @@ export function ExecutionResults() {
       </Empty>
     );
   return selected ? (
-    <KpiDetail key={selected.key} entry={selected} />
+    <KpiDetail key={`${selected.key}/${search.get("period") || ""}/${search.get("result") || ""}`} entry={selected} />
   ) : (
     <KpiRegister />
   );
@@ -175,9 +178,14 @@ function KpiRegister() {
 }
 
 function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
+  const confirm = useConfirm();
   const { data, run, busy, refresh, setUnsaved } = useExecution();
   const { assignments, scope, cycle } = useExecutionScope();
   const router = useRouter();
+  const search = useSearchParams();
+  const requestedPeriod = search.get("period");
+  const requestedResult = search.get("result");
+  const [dismissedHistory, setDismissedHistory] = useState("");
   const [month, setMonth] = useState("all");
   const [inputs, setInputs] = useState<Record<string, ResultInput>>({});
   const [selected, setSelected] = useState<string[]>([]);
@@ -204,6 +212,18 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
   }, [dirty]);
   const results = data.results.filter((r) => r.assignmentKey === entry.key);
   const byPeriod = new Map(results.map((r) => [r.periodId, r]));
+  const source = executionPeriodSource(entry, results, requestedPeriod, requestedResult, search.get("start"), search.get("end"));
+  const sourcePeriod = source?.period;
+  const sourceResult = source?.result;
+  const validSource = !!source;
+  const historyKey = `${requestedPeriod || ""}/${requestedResult || ""}`;
+  const linkedHistory = sourcePeriod && search.get("history") === "1" && dismissedHistory !== historyKey
+    ? { title: `History · ${sourcePeriod.label || sourcePeriod.start}`, history: sourceResult?.history || [] }
+    : null;
+  useEffect(() => {
+    if (!requestedPeriod || !validSource) return;
+    document.getElementById(`execution-period-${encodeURIComponent(requestedPeriod)}`)?.scrollIntoView({ block: "center" });
+  }, [requestedPeriod, validSource]);
   const periods = entry.periods.filter(
     (p) => month === "all" || p.start.slice(0, 7) === month,
   );
@@ -294,12 +314,15 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
       );
     }
   }
-  function switchVersion(value: string) {
+  async function switchVersion(value: string) {
     if (
       dirty &&
-      !window.confirm(
-        "You have unsaved entries. Leave this version without saving them?",
-      )
+      !(await confirm(
+        discardChanges(
+          "You have unsaved entries. Leave this version without saving them?",
+          "Leave",
+        ),
+      ))
     )
       return;
     router.push(
@@ -314,10 +337,33 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
         : "Calculated from combined source figures";
   return (
     <section className="space-y-5" data-testid="execution-kpi-detail">
+      {source?.historical && source.result && (
+        <section className={`${card} border-primary/20 bg-accent/30`} aria-label="Historical result source">
+          <h3 className="font-semibold">Historical result source · Approved v{entry.version}</h3>
+          <p className="mt-1 text-sm">{source.period.start} to {source.period.end}</p>
+          <p className="mt-2 text-sm">Verified actual: <strong>{displayNumber(source.result.official?.actual ?? (source.result.status === "VERIFIED" ? source.result.actual : null))} {entry.definition.unit}</strong></p>
+          <p className="mt-2 text-sm">Source figures: {displayNumber(source.result.official ? source.result.official.inputA : source.result.inputA)}{entry.definition.formula !== "DIRECT" ? ` / ${displayNumber(source.result.official ? source.result.official.inputB : source.result.inputB)}` : ""}</p>
+          {source.result.status !== "VERIFIED" && <p className="mt-2 text-sm">Current entry: {displayNumber(source.result.actual)} · {source.result.status}. {source.result.official ? "The previous verified value remains official." : "This entry is not official until it is verified."}</p>}
+          <p className="mt-2 whitespace-pre-wrap text-sm">Evidence: {source.result.evidence || "Not provided"}</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{source.result.note}</p>
+          <p className="mt-2 text-xs text-muted-foreground">This archived observation is read-only. It does not inherit a newer reporting period or target.</p>
+          <UiButton type="button" variant="link" className="mt-3 h-auto p-0" onClick={() => setHistory({ title: `History · ${source.period.label}`, history: source.result!.history })}>Open correction history</UiButton>
+        </section>
+      )}
+      {requestedPeriod && !validSource && (
+        <p role="alert" className="rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm text-warning">
+          The requested result or reporting period is not available for this approved assignment version.
+        </p>
+      )}
       <Button
         variant="ghost"
-        onClick={() => {
-          if (!dirty || window.confirm("Leave without saving your entries?"))
+        onClick={async () => {
+          if (
+            !dirty ||
+            (await confirm(
+              discardChanges("Leave without saving your entries?", "Leave"),
+            ))
+          )
             router.push(
               `${PATH}?scope=${scope}&cycle=${encodeURIComponent(cycle)}`,
             );
@@ -569,7 +615,8 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
               return (
                 <tr
                   key={period.id}
-                  className="border-t border-border align-top"
+                  id={`execution-period-${encodeURIComponent(period.id)}`}
+                  className={`border-t border-border align-top ${validSource && period.id === requestedPeriod ? "bg-accent" : ""}`}
                   data-testid="execution-result-row"
                 >
                   <td className="p-3">
@@ -759,8 +806,8 @@ function KpiDetail({ entry }: { entry: ExecutionAssignment }) {
           </div>
         </div>
       )}
-      {history && (
-        <ExecutionHistoryModal {...history} onClose={() => setHistory(null)} />
+      {(history || linkedHistory) && (
+        <ExecutionHistoryModal {...(history || linkedHistory)!} onClose={() => { setHistory(null); setDismissedHistory(historyKey); }} />
       )}
       {paste && (
         <PasteModal

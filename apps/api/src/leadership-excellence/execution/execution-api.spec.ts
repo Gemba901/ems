@@ -398,7 +398,7 @@ describe('Area 04 execution workspace and commands', () => {
     expect(outsider.body.actions).toEqual([]);
   });
 
-  it('keeps action progress and completion checks working through existing commands', async () => {
+  it('starts an untouched older action with one verification step and retains earlier pending completion checks', async () => {
     const plans = structuredClone(h.documents);
     const updated = await request(app.getHttpServer())
       .post(root + '/commands')
@@ -409,8 +409,7 @@ describe('Area 04 execution workspace and commands', () => {
         payload: {
           actionKey: 'plan/action/untouched',
           status: 'IN_PROGRESS',
-          progress: 25,
-          note: 'First setup checks complete',
+          note: 'Starting setup checks',
         },
       })
       .expect(201);
@@ -419,7 +418,14 @@ describe('Area 04 execution workspace and commands', () => {
         (row: { actionKey: string }) =>
           row.actionKey === 'plan/action/untouched',
       ),
-    ).toMatchObject({ status: 'IN_PROGRESS', progress: 25 });
+    ).toMatchObject({ status: 'IN_PROGRESS', progress: 0, milestones: [] });
+    expect(
+      updated.body.actions.find((row: { key: string }) =>
+        row.key.endsWith('/untouched'),
+      ).action.milestones,
+    ).toEqual([
+      { id: '__completion__', title: 'Complete action', weight: 100 },
+    ]);
     const checked = await request(app.getHttpServer())
       .post(root + '/commands')
       .send({
@@ -437,8 +443,254 @@ describe('Area 04 execution workspace and commands', () => {
         (row: { actionKey: string }) => row.actionKey === 'plan/action/action',
       ),
     ).toMatchObject({ status: 'COMPLETED', progress: 100 });
+    const defaultStep = {
+      actionKey: 'plan/action/untouched',
+      milestoneId: '__completion__',
+    };
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .set('x-test-user', 'owner')
+      .send({
+        expectedRevision: 10,
+        action: 'SUBMIT_MILESTONE',
+        payload: { ...defaultStep, evidence: 'Signed setup checklist' },
+      })
+      .expect(201);
+    const reloaded = await request(app.getHttpServer())
+      .get(root + '/workspace')
+      .expect(200);
+    expect(
+      reloaded.body.actionUpdates.find(
+        (row: { actionKey: string }) => row.actionKey === defaultStep.actionKey,
+      ),
+    ).toMatchObject({ status: 'IN_PROGRESS', progress: 0 });
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .send({
+        expectedRevision: 11,
+        action: 'CHECK_MILESTONE',
+        payload: { ...defaultStep, decision: 'VERIFY' },
+      })
+      .expect(201);
+    expect(
+      h
+        .rows()
+        .get('org-a')!
+        .state.actionUpdates.find(
+          (row) => row.actionKey === defaultStep.actionKey,
+        ),
+    ).toMatchObject({ status: 'COMPLETED', progress: 100 });
     expect(h.rows().get('org-a')!.state.results[0].status).toBe('SUBMITTED');
     expect(h.documents).toEqual(plans);
+  });
+
+  it('only credits verified step weights, retains returned evidence history and completes on final verification', async () => {
+    const key = 'plan/action/untouched';
+    const steps = [
+      { id: 'setup', title: 'Setup', weight: 20 },
+      { id: 'pilot', title: 'Pilot', weight: 30 },
+      { id: 'rollout', title: 'Rollout', weight: 50 },
+    ];
+    for (const snapshot of h.documents[0].versions) {
+      snapshot.data.actions.find((row) => row.id === 'untouched')!.milestones =
+        steps;
+    }
+    const send = (
+      actor: string,
+      action: string,
+      payload: Record<string, unknown>,
+    ) =>
+      request(app.getHttpServer())
+        .post(root + '/commands')
+        .set('x-test-user', actor)
+        .send({
+          expectedRevision: h.rows().get('org-a')!.revision,
+          action,
+          payload: { actionKey: key, planningRevision: 12, ...payload },
+        });
+    const submit = (milestoneId: string, evidence: string) =>
+      send('owner', 'SUBMIT_MILESTONE', { milestoneId, evidence });
+    const review = (milestoneId: string, decision: string, note?: string) =>
+      send('hod', 'CHECK_MILESTONE', { milestoneId, decision, note });
+    const update = () =>
+      h
+        .rows()
+        .get('org-a')!
+        .state.actionUpdates.find((row) => row.actionKey === key);
+    const kpi = structuredClone(h.rows().get('org-a')!.state.results);
+    await send('owner', 'UPDATE_ACTION', {
+      status: 'IN_PROGRESS',
+      progress: 100,
+    }).expect(400);
+    await send('owner', 'SUBMIT_MILESTONE', {
+      milestoneId: 'setup',
+      evidence: 'file',
+      planningRevision: 11,
+    }).expect(409);
+    await submit('unplanned', 'Evidence').expect(400);
+    await submit('setup', ' ').expect(400);
+    await send('hod', 'SUBMIT_MILESTONE', {
+      milestoneId: 'setup',
+      evidence: 'file',
+    }).expect(403);
+    await submit('setup', 'Draft checklist').expect(201);
+    expect(update()).toMatchObject({ progress: 0, status: 'IN_PROGRESS' });
+    await submit('setup', 'Repeated submission').expect(409);
+    await send('owner', 'CHECK_MILESTONE', {
+      milestoneId: 'setup',
+      decision: 'VERIFY',
+    }).expect(403);
+    await review('setup', 'RETURN').expect(400);
+    await review('setup', 'RETURN', 'Missing signature').expect(201);
+    expect(update()?.milestones?.[0]).toMatchObject({
+      status: 'RETURNED',
+      reviewNote: 'Missing signature',
+    });
+    await submit('setup', 'Signed checklist').expect(201);
+    await review('setup', 'VERIFY').expect(201);
+    expect(update()).toMatchObject({ progress: 20, status: 'IN_PROGRESS' });
+    await review('setup', 'VERIFY').expect(409);
+    await send('owner', 'UPDATE_ACTION', {
+      status: 'BLOCKED',
+      delayReason: 'Waiting for pilot slot',
+    }).expect(201);
+    expect(update()).toMatchObject({ status: 'BLOCKED', progress: 20 });
+    await send('owner', 'UPDATE_ACTION', { status: 'IN_PROGRESS' }).expect(201);
+    await submit('pilot', 'Signed pilot run').expect(201);
+    await submit('rollout', 'All shifts signed').expect(201);
+    expect(update()).toMatchObject({ progress: 20, status: 'IN_PROGRESS' });
+    await send('hod', 'CHECK_ACTION', { decision: 'COMPLETE' }).expect(400);
+    await review('pilot', 'VERIFY').expect(201);
+    expect(update()).toMatchObject({ progress: 50, status: 'IN_PROGRESS' });
+    await review('rollout', 'VERIFY').expect(201);
+    expect(update()).toMatchObject({ progress: 100, status: 'COMPLETED' });
+    expect(update()?.history.map((e) => e.detail)).toEqual(
+      expect.arrayContaining([
+        'Setup: Draft checklist',
+        'Setup: Missing signature',
+        'Setup: Signed checklist',
+      ]),
+    );
+    expect(h.rows().get('org-a')!.state.results).toEqual(kpi);
+  });
+
+  it('keeps a legacy manual reading separate from verified progress throughout the single-step workflow', async () => {
+    const key = 'plan/action/blocked';
+    const stored = () =>
+      h
+        .rows()
+        .get('org-a')!
+        .state.actionUpdates.find((row) => row.actionKey === key)!;
+    stored().progress = 35;
+    const visible = async () => {
+      const res = await request(app.getHttpServer())
+        .get(root + '/workspace')
+        .expect(200);
+      return res.body.actionUpdates.find(
+        (row: { actionKey: string }) => row.actionKey === key,
+      );
+    };
+    expect(await visible()).toMatchObject({
+      status: 'BLOCKED',
+      progress: 0,
+      legacyReportedProgress: 35,
+    });
+    expect(stored().progress).toBe(35);
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .set('x-test-user', 'owner')
+      .send({
+        expectedRevision: 8,
+        action: 'UPDATE_ACTION',
+        payload: { actionKey: key, status: 'IN_PROGRESS', progress: 80 },
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .set('x-test-user', 'owner')
+      .send({
+        expectedRevision: 8,
+        action: 'UPDATE_ACTION',
+        payload: {
+          actionKey: key,
+          status: 'PENDING_CHECK',
+          note: 'done',
+          evidence: 'file',
+        },
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .set('x-test-user', 'owner')
+      .send({
+        expectedRevision: 8,
+        action: 'SUBMIT_MILESTONE',
+        payload: {
+          actionKey: key,
+          milestoneId: '__completion__',
+          evidence: 'Signed checklist',
+        },
+      })
+      .expect(201);
+    expect(stored()).toMatchObject({ progress: 0, legacyReportedProgress: 35 });
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .send({
+        expectedRevision: 9,
+        action: 'CHECK_MILESTONE',
+        payload: {
+          actionKey: key,
+          milestoneId: '__completion__',
+          decision: 'VERIFY',
+        },
+      })
+      .expect(201);
+    expect(await visible()).toMatchObject({
+      progress: 100,
+      legacyReportedProgress: 35,
+      status: 'COMPLETED',
+    });
+  });
+
+  it('routes a returned legacy completion check into the milestone workflow', async () => {
+    const key = 'plan/action/action';
+    const response = await request(app.getHttpServer())
+      .post(root + '/commands')
+      .send({
+        expectedRevision: 8,
+        action: 'CHECK_ACTION',
+        payload: {
+          actionKey: key,
+          decision: 'RETURN',
+          note: 'Missing signature',
+        },
+      })
+      .expect(201);
+    expect(
+      response.body.actionUpdates.find(
+        (row: { actionKey: string }) => row.actionKey === key,
+      ),
+    ).toMatchObject({
+      status: 'IN_PROGRESS',
+      progress: 0,
+      legacyReportedProgress: 100,
+      milestones: [],
+    });
+    expect(
+      response.body.actions.find((row: { key: string }) => row.key === key)
+        .action.milestones,
+    ).toEqual([
+      { id: '__completion__', title: 'Complete action', weight: 100 },
+    ]);
+    await request(app.getHttpServer())
+      .post(root + '/commands')
+      .set('x-test-user', 'owner')
+      .send({
+        expectedRevision: 9,
+        action: 'UPDATE_ACTION',
+        payload: { actionKey: key, status: 'PENDING_CHECK', progress: 100 },
+      })
+      .expect(400);
   });
 
   it('retains the existing verifier-scoped submissions queue', async () => {

@@ -114,10 +114,10 @@ export function VisitMonthPlanPanel({ orgs, token, year, month }: VisitMonthPlan
               <Plus className="h-3 w-3 text-muted-foreground" />
             </Button>
           </div>
-          <Button variant="ghost"
+          <Button variant="default"
             onClick={handleSavePlan}
             disabled={upsertMutation.isPending || (!isDirty && !isNew)}
-            className="flex items-center gap-1 bg-primary hover:bg-primary/90 disabled:opacity-40 text-primary-foreground px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+            className="flex items-center gap-1 disabled:opacity-40 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
           >
             {upsertMutation.isPending
               ? <Loader2 className="h-3 w-3 animate-spin" />
@@ -238,10 +238,10 @@ function SlotRow({
           {/* Save / status */}
           <div className="flex items-center gap-2">
             {dirty && (
-              <Button variant="ghost"
+              <Button variant="default"
                 onClick={handleSave}
                 disabled={saving}
-                className="h-auto min-w-0 whitespace-normal flex items-center gap-1 bg-success hover:bg-success disabled:opacity-50 text-success-foreground px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors"
+                className="h-auto min-w-0 whitespace-normal flex items-center gap-1 disabled:opacity-50 px-2.5 py-1 rounded-lg text-[10px] font-semibold"
               >
                 {saving ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Save className="h-2.5 w-2.5" />}
                 Save

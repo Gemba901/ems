@@ -99,17 +99,17 @@ export default function OverviewDashboard({ overviewData, onSelectDepartment, on
               ? Math.min(100, Math.max(0, value))
               : maxDepartmentValue > 0 ? Math.min(100, (value / maxDepartmentValue) * 100) : 0;
             const barColor = value == null || !Number.isFinite(value) ? 'bg-muted' : percentage
-              ? value != null && value >= 80 ? 'bg-success' : value != null && value >= 50 ? 'bg-warning' : 'bg-danger'
+              ? value != null && value >= 80 ? 'bg-success' : value != null && value >= 50 ? 'bg-warning-mark' : 'bg-danger'
               : 'bg-info';
 
             return (
               <Button
-                variant="ghost"
+                variant="outline"
                 key={department.id}
                 type="button"
                 onClick={() => onSelectDepartment(department.id)}
                 aria-label={`View ${department.name} department performance`}
-                className="group flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
+                className="group flex min-w-0 flex-col gap-2 rounded-xl p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
               >
                 <span className="flex items-start justify-between gap-3 text-xs font-semibold">
                   <span className="break-words transition group-hover:text-primary">{department.name}</span>
@@ -160,7 +160,7 @@ export default function OverviewDashboard({ overviewData, onSelectDepartment, on
               const selectable = canSelectEmployee(employee.id);
               return (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   key={employee.id}
                   type="button"
                   disabled={!selectable}
@@ -170,7 +170,7 @@ export default function OverviewDashboard({ overviewData, onSelectDepartment, on
                   aria-label={selectable
                     ? `View ${employee.name}'s employee performance`
                     : `${employee.name}'s employee performance is not available`}
-                  className={`flex w-full flex-col gap-4 rounded-2xl border border-border bg-card p-3.5 text-left transition-colors sm:flex-row sm:items-center sm:justify-between ${selectable ? 'hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info' : 'cursor-default'}`}
+                  className={`flex w-full flex-col gap-4 rounded-2xl p-3.5 text-left sm:flex-row sm:items-center sm:justify-between ${selectable ? 'hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info' : 'cursor-default'}`}
                 >
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground">

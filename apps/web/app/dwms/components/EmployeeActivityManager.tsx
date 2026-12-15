@@ -248,8 +248,8 @@ export default function EmployeeActivityManager({
                             }}
                             className={`inline-flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
                               status === "ACTIVE"
-                                ? "bg-muted text-foreground hover:bg-muted"
-                                : "bg-info text-info-foreground hover:bg-info"
+                                ? "bg-muted text-foreground hover:bg-muted/70"
+                                : "bg-info text-info-foreground hover:bg-info/90"
                             }`}
                           >
                             {isUpdating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -276,20 +276,20 @@ export default function EmployeeActivityManager({
             </p>
             <div className="flex items-center gap-2">
               <Button
-                variant="ghost"
+                variant="outline"
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage(Math.max(1, currentPage - 1))}
-                className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
               >
                 Previous
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
-                className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-40"
               >
                 Next
               </Button>
@@ -319,11 +319,11 @@ export default function EmployeeActivityManager({
                 Cancel
               </Button>
               <Button
-                variant="ghost"
+                variant="destructive-solid"
                 type="button"
                 disabled={statusMutation.isPending}
                 onClick={() => updateStatus(pendingDeactivation, "INACTIVE")}
-                className="inline-flex items-center gap-2 rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-danger-foreground hover:bg-danger/90 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
               >
                 {statusMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Deactivate

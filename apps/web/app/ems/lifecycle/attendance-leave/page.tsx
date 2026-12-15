@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { LEAVE_TYPE_LABELS } from "@/services/leave.service";
 import { useLeaveAttendance } from "@/components/ems/useLeaveAttendance";
 import { MyTeam } from "@/components/ems/MyTeam";
-import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
+import { useEmsHome, useLifecycleCrumb } from "@/components/ems/EmsBreadcrumbs";
 import { rememberReturn } from "@/hooks/useReturnLink";
 import { dateRange, personName, shortDate, type ViewScope } from "@/components/ems/leave-attendance-summary";
 
@@ -43,6 +43,7 @@ function LinkButton({ href, children, primary = false }: { href: string; childre
 export default function AttendanceLeavePage() {
   const data = useLeaveAttendance();
   const emsHome = useEmsHome();
+  const lifecycleCrumb = useLifecycleCrumb();
   const { view, hasLeave, hasWork, attendance } = data;
   const own = view === "own";
   const dash = data.loading ? "…" : "—";
@@ -80,9 +81,9 @@ export default function AttendanceLeavePage() {
     <ProtectedRoute>
       <DashboardPageTemplate
         header={{
-          title: "Attendance & leave",
+          title: "Attendance & Leave",
           description: DESCRIPTIONS[view],
-          breadcrumbs: [{ label: "EMS", href: emsHome }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Attendance & leave" }],
+          breadcrumbs: [{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: "Attendance & Leave" }],
           actions: hasLeave || hasWork ? actions : undefined,
         }}
         stats={[...leaveStats, ...attendanceStats]}

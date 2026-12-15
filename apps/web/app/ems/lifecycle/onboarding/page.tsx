@@ -14,12 +14,13 @@ import { canViewDepartments } from "@/components/ems/organisation-navigation";
 import { useLifecycleOverview } from "@/components/ems/LifecycleOverview";
 import { MyOnboardingDetails } from "@/components/ems/LifecycleRecord";
 import { longDate } from "@/components/ems/lifecycle-record";
-import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
+import { useEmsHome, useLifecycleCrumb } from "@/components/ems/EmsBreadcrumbs";
 
 /** EMS / Employee life cycle / Onboarding ("EMS" leads to the Dashboard for HR, My profile for everyone else). */
 function useBreadcrumbs() {
   const home = useEmsHome();
-  return [{ label: "EMS", href: home }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Onboarding" }];
+  const lifecycle = useLifecycleCrumb();
+  return [{ label: "EMS", href: home }, lifecycle, { label: "Onboarding Details" }];
 }
 
 function LinkButton({ href, children, primary = false }: { href: string; children: ReactNode; primary?: boolean }) {
@@ -38,7 +39,7 @@ function MyOnboarding() {
   return (
     <div className="space-y-section">
       <PageHeader
-        title="My onboarding information"
+        title="My onboarding details"
         description="The details BEES needs to register you: where each one came from, and what's still missing."
         breadcrumbs={breadcrumbs}
       />
@@ -56,7 +57,7 @@ function HrOnboarding() {
   return (
     <DashboardPageTemplate
       header={{
-        title: "Onboarding",
+        title: "Onboarding Details",
         description: "How current staff records were set up, and what still needs HR's attention.",
         breadcrumbs,
         actions: <>

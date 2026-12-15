@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useAuthStore } from "@/store/auth.store";
-import { emsNavigation } from "./ems-navigation";
+import { emsNavigation, lifecycleLabel } from "./ems-navigation";
 
 export interface Crumb { label: string; href?: string }
 
@@ -10,6 +10,12 @@ export interface Crumb { label: string; href?: string }
 export function useEmsHome() {
   const role = useAuthStore((state) => state.user?.roleLevel);
   return emsNavigation(role, () => false).homeHref;
+}
+
+/** The life-cycle crumb: "Employee life cycle" for HR and Admin, "My records" for everyone else. */
+export function useLifecycleCrumb(): Crumb {
+  const role = useAuthStore((state) => state.user?.roleLevel);
+  return { label: lifecycleLabel(role), href: "/ems/lifecycle" };
 }
 
 /**

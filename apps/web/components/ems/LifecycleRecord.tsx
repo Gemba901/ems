@@ -16,6 +16,7 @@ import {
   type RecordViewer,
 } from "./lifecycle-record";
 import { LIFECYCLE_MODULES, employeeModuleHref, lifecycleModule, moduleAvailability } from "./lifecycle-modules";
+import { profileReturn, withReturn } from "./record-module";
 import { CompletionDonut } from "./CompletionDonut";
 
 /** Required onboarding details still missing: shown apart from the score so they stand out at any percentage. */
@@ -58,7 +59,7 @@ export function CompletionByModule({ completion, viewer, moduleHref, live }: {
         {moduleRows(completion).map((row) => (
           <li key={row.slug} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding information" : viewer === "hr" ? `Module ${row.number} · ${row.shortTitle}` : row.shortTitle}</span>
+              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding Details" : viewer === "hr" ? `Module ${row.number} · ${row.shortTitle}` : row.shortTitle}</span>
               <span className="flex items-center gap-2">
                 {moduleHref?.(row.slug) && (
                   <Link className="text-caption text-primary underline-offset-4 hover:underline" href={moduleHref(row.slug)!}>
@@ -293,9 +294,14 @@ export function EmployeeLifecycle({ employeeId }: { employeeId: string }) {
           <p className="text-body text-muted-foreground">Added to BEES on {longDate(setup.setUpOn)}, not from an import.</p>
         )}
       </SectionCard>
-      <SectionCard title="Record completeness by life-cycle module">
-        <CompletionByModule completion={completion} viewer="hr" moduleHref={(slug) => employeeModuleHref(employeeId, slug)} />
-      </SectionCard>
+      <div id="life-cycle" className="scroll-mt-24">
+        <SectionCard title="Record completeness by life-cycle module">
+          <CompletionByModule completion={completion} viewer="hr" moduleHref={(slug) => {
+            const href = employeeModuleHref(employeeId, slug);
+            return href && withReturn(href, profileReturn(employeeId, "life-cycle"));
+          }} />
+        </SectionCard>
+      </div>
       <SectionCard title="Onboarding details since the import">
         <RecordOriginList origin={origin} viewer="hr" />
       </SectionCard>

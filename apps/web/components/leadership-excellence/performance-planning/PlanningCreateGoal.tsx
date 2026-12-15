@@ -1,14 +1,19 @@
 "use client";
-import { planningPeriodLabel } from "@/services/leadership-excellence/performance-planning/planning-period";
+import {
+  planningPeriodBounds,
+  planningPeriodLabel,
+} from "@/services/leadership-excellence/performance-planning/planning-period";
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type {
   ItemKind,
   PlanKind,
+  PlanningCalendar,
   PlanningView,
 } from "@/services/leadership-excellence/performance-planning.service";
 import { usePlanning } from "./PlanningProvider";
+import { PlanningCalendarFields } from "./PlanningCalendarFields";
 import { Button, control, ErrorList, Field, Modal, Status } from "./PlanningUi";
 import { NativeSelect } from "@/components/ui/native-select";
 
@@ -55,6 +60,8 @@ export function PlanningCreateGoal({
     data.actor.role === "EMPLOYEE" ? data.actor.employeeId : "",
   );
   const [error, setError] = useState("");
+  const [calendar, setCalendar] = useState<PlanningCalendar>();
+  const period = planningPeriodBounds(cycle);
   const scopes = (
     kind === "DEPARTMENT"
       ? data.references.departments.map((d) => ({ ...d, departmentId: d.id }))
@@ -99,6 +106,9 @@ export function PlanningCreateGoal({
           kind,
           cycle,
           scopeId: kind === "COMPANY" ? "" : scopeId,
+          ...(calendar
+            ? { calendar: { id: calendar.id, version: calendar.version } }
+            : {}),
           title:
             kind === "COMPANY"
               ? `Company plan · ${planningPeriodLabel(cycle)}`
@@ -143,6 +153,7 @@ export function PlanningCreateGoal({
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as PlanKind);
+              setCalendar(undefined);
               setScopeId(
                 data.actor.role === "EMPLOYEE" ? data.actor.employeeId : "",
               );
@@ -174,6 +185,7 @@ export function PlanningCreateGoal({
               disabled={!scopes.length}
               onChange={(event) => {
                 setScopeId(event.target.value);
+                setCalendar(undefined);
                 setError("");
               }}
             >
@@ -187,6 +199,21 @@ export function PlanningCreateGoal({
               ))}
             </NativeSelect>
           </Field>
+        )}
+        {!existing && period && (kind === "COMPANY" || scope) && (
+          <PlanningCalendarFields
+            calendar={calendar}
+            context={{
+              kind,
+              departmentId: scope?.departmentId || undefined,
+              employeeId: kind === "INDIVIDUAL" ? scopeId : undefined,
+              ownerId: data.actor.employeeId || undefined,
+              ...period,
+            }}
+            people={data.references.people}
+            onChange={setCalendar}
+            disabled={busy}
+          />
         )}
         {existing && (
           <div className="rounded-lg border border-border bg-muted p-4 text-sm">

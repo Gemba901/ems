@@ -67,7 +67,7 @@ const MODULE_REGISTRY: Record<string, ModuleConfig> = {
   },
   EMS: {
     key: "EMS",
-    label: "Employee Master Data",
+    label: "Employee Management System",
     tagline: "Record Completeness",
     description: "Track how complete your employee records are, identify gaps, and ensure all staff data is accurate and up to date.",
     icon: ClipboardList,
@@ -213,8 +213,7 @@ export default function DashboardPage() {
     enabled: !!accessToken,
   });
   const activeModules = modules.data?.modules ?? [];
-  // EMS card temporarily hidden from the dashboard; the module itself stays enabled.
-  const enabledModules = activeModules.filter((key) => key !== "EMS").flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
+  const enabledModules = activeModules.flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
 
   return (
     <div className="mx-auto space-y-section pb-16">

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIFECYCLE_MODULES, lifecycleModule, moduleAvailability, moduleOwners, onboardingNumbers } from '../components/ems/lifecycle-modules';
-import { emsNavigation } from '../components/ems/ems-navigation';
+import { emsNavigation, lifecycleLabel } from '../components/ems/ems-navigation';
 
 test('the life cycle follows the workbook: Onboarding, then Modules 1 to 14', () => {
   assert.deepEqual(LIFECYCLE_MODULES.map(m => m.number), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
@@ -14,7 +14,7 @@ test('the life cycle follows the workbook: Onboarding, then Modules 1 to 14', ()
   assert.deepEqual(moduleOwners(lifecycleModule('recruitment-joining')!), ['HOD', 'HR', 'Manager']);
 });
 
-test('only Onboarding, Modules 2 and 3 and Attendance & leave open; the rest are "Coming" and never link', () => {
+test('only Onboarding Details, Modules 2 and 3 and Attendance & Leave open; the rest are "Coming" and never link', () => {
   const open = LIFECYCLE_MODULES.filter(stage => moduleAvailability(stage, () => true, true).status === 'available').map(s => s.slug);
   assert.deepEqual(open, ['onboarding', 'personal-contact-address', 'family-emergency-guarantor', 'attendance-leave']);
   assert.equal(moduleAvailability(lifecycleModule('family-emergency-guarantor')!, () => false, false).href, '/ems/lifecycle/family-emergency-guarantor');
@@ -58,10 +58,10 @@ test('HR, Admin and Super Admin get the full EMS menu', () => {
   }
 });
 
-test('everyone else gets the organisation chart, the life cycle and their own items', () => {
+test('everyone else gets the organisation chart, then My records with their own items', () => {
   for (const role of ['EMPLOYEE', 'HOD', 'MANAGEMENT']) {
     const nav = emsNavigation(role, key => key === 'CALENDAR');
-    assert.deepEqual(nav.groups.map(g => g.items.map(i => i.href)), [['/ems/organisation/chart', '/ems/lifecycle'], ['/ems/my-profile', '/calendar']]);
+    assert.deepEqual(nav.groups.map(g => g.items.map(i => i.href)), [['/ems/organisation/chart'], ['/ems/my-profile', '/ems/lifecycle', '/calendar']]);
     assert.equal(nav.homeHref, '/ems/my-profile');
   }
 });
@@ -69,4 +69,9 @@ test('everyone else gets the organisation chart, the life cycle and their own it
 test('My leave and Calendar only appear for switched-on modules; no role, no menu', () => {
   assert.deepEqual(keys('HR')[1], ['My', ['profile']]);
   assert.deepEqual(emsNavigation(null, () => true).groups, []);
+});
+
+test('the life-cycle hub is "Employee life cycle" to HR and Admin, "My records" to everyone else', () => {
+  for (const role of ['HR', 'ADMIN', 'SUPER_ADMIN']) assert.equal(lifecycleLabel(role), 'Employee life cycle');
+  for (const role of ['EMPLOYEE', 'HOD', 'MANAGEMENT']) assert.equal(lifecycleLabel(role), 'My records');
 });

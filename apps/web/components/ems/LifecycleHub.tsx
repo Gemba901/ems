@@ -19,6 +19,7 @@ import { LifecycleNumbers } from "./LifecycleNumbers";
 import { FlowLegend, LifecycleFlow } from "./LifecycleFlow";
 import { canSeeFlows } from "./lifecycle-flows";
 import { useEmsHome } from "./EmsBreadcrumbs";
+import { lifecycleLabel } from "./ems-navigation";
 import { CompletenessOverview, useLifecycleOverview } from "./LifecycleOverview";
 import { LoadingState } from "@/components/patterns/LoadingState";
 import { ErrorState } from "@/components/patterns/ErrorState";
@@ -100,11 +101,11 @@ export function LifecycleHub({ initialTab = "modules" }: { initialTab?: Lifecycl
     <ProtectedRoute>
       <div className="space-y-section">
         <PageHeader
-          breadcrumbs={[{ label: "EMS", href: emsHome }, { label: "Employee life cycle" }]}
-          title="Employee life cycle"
+          breadcrumbs={[{ label: "EMS", href: emsHome }, { label: lifecycleLabel(role) }]}
+          title={lifecycleLabel(role)}
           description={manager
             ? "Every stage of an employee's record, from joining to leaving. Modules in use show today's figures."
-            : "Your records across the employee life cycle."}
+            : "Your details in each part of your employment, from joining to leaving."}
         />
         {analytics ? (
           // HR, Admin and HODs: the modules and the record completeness figures on separate tabs.

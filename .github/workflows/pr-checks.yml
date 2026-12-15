@@ -48,3 +48,6 @@ jobs:
         continue-on-error: true
       - run: pnpm --filter web exec tsc --noEmit
       - run: pnpm --filter web build
+        env:
+          # The default ~2 GB heap is no longer enough for next build (Dec 2026); runners have 16 GB.
+          NODE_OPTIONS: --max-old-space-size=6144

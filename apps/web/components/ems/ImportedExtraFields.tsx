@@ -61,8 +61,8 @@ export default function ImportedExtraFields({ fields, onChange, disabled = false
         {config?.kind === 'date' && <span>Use YYYY-MM-DD.</span>}
         {suggestions.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5" data-date-suggestions>
           <span className="text-foreground">{suggestions.length > 1 ? 'Which date is it?' : 'Did you mean'}</span>
-          {suggestions.map(iso => <Button variant="ghost" key={iso} type="button" disabled={disabled} onClick={() => changeValue(f.column, iso)}
-            className="rounded-full border border-info/30 bg-info-subtle px-2 py-0.5 font-semibold text-info hover:bg-info-subtle disabled:opacity-50 h-auto whitespace-normal">{formatDateChoice(iso)}</Button>)}
+          {suggestions.map(iso => <Button variant="secondary" key={iso} type="button" disabled={disabled} onClick={() => changeValue(f.column, iso)}
+            className="rounded-full border border-info/30 px-2 py-0.5 font-semibold text-info disabled:opacity-50 h-auto whitespace-normal">{formatDateChoice(iso)}</Button>)}
         </span>}
         {config?.kind === 'skill' && <span>Use Level 1, Level 2, Level 3 or Level 4.</span>}
         {config?.kind === 'boolean' && <span>Use Yes or No.</span>}

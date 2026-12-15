@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { discardChanges, useConfirm } from "@/components/patterns/ConfirmProvider";
 
 const panel =
   "rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6";
@@ -40,7 +41,7 @@ const inputClass =
 const secondaryButton =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:opacity-60";
 
 type FormOptions = {
   pillars: Pillar[];
@@ -160,6 +161,7 @@ export function ObjectiveForm({ objectiveId }: { objectiveId?: string }) {
 }
 
 function ObjectiveDraftForm({ options }: { options: FormOptions }) {
+  const confirm = useConfirm();
   const { service, registerLeaveGuard, confirmLeave } =
     useStrategicObjectives();
   const router = useRouter();
@@ -195,11 +197,9 @@ function ObjectiveDraftForm({ options }: { options: FormOptions }) {
       registerLeaveGuard(() => {
         if (saved.current) return true;
         if (submitting.current) return false;
-        return (
-          !dirty || window.confirm("Discard your unsaved objective changes?")
-        );
+        return !dirty || confirm(discardChanges("Your changes to this objective haven't been saved."));
       }),
-    [dirty, registerLeaveGuard],
+    [confirm, dirty, registerLeaveGuard],
   );
   useEffect(() => {
     if (!dirty) return;
@@ -227,7 +227,7 @@ function ObjectiveDraftForm({ options }: { options: FormOptions }) {
     );
   }
   function cancel() {
-    if (confirmLeave()) router.push(routes.register);
+    void Promise.resolve(confirmLeave()).then((ok) => ok && router.push(routes.register));
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

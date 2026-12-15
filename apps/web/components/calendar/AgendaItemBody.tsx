@@ -116,17 +116,17 @@ export function AgendaItemBody({
 
             {e.myInvitationStatus === "PENDING" && (
               <div className="flex gap-2 border-t border-border pt-2">
-                <Button variant="ghost"
+                <Button variant="default"
                   onClick={() => respond("ACCEPTED")}
                   disabled={responding}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-success py-2 text-sm font-semibold text-success-foreground transition-colors hover:bg-success disabled:opacity-50"
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-semibold disabled:opacity-50"
                 >
                   {responding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Accept
                 </Button>
-                <Button variant="ghost"
+                <Button variant="destructive-solid"
                   onClick={() => respond("DECLINED")}
                   disabled={responding}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-danger py-2 text-sm font-semibold text-danger-foreground transition-colors hover:bg-danger disabled:opacity-50"
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-semibold disabled:opacity-50"
                 >
                   {responding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />} Decline
                 </Button>

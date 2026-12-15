@@ -122,7 +122,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'onboarding',
     number: 0,
-    title: 'Employee onboarding information',
+    title: 'Onboarding Details',
     workbookFieldCount: 25,
     sections: [
       { code: '1.1', title: 'Company & employee identity', owners: ['HR'] },
@@ -156,7 +156,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'recruitment-joining',
     number: 1,
-    title: 'Manpower requisition, recruitment, background & joining',
+    title: 'Recruitment & Hiring',
     workbookFieldCount: 36,
     sections: [
       {
@@ -185,7 +185,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'personal-contact-address',
     number: 2,
-    title: 'Personal, contact & address',
+    title: 'Bio-data & Contacts',
     workbookFieldCount: 16,
     sections: [
       {
@@ -217,7 +217,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'family-emergency-guarantor',
     number: 3,
-    title: 'Family, emergency & guarantor',
+    title: 'Family & Emergency Contacts',
     workbookFieldCount: 17,
     sections: [
       { code: '3.1', title: 'Family & dependants', owners: ['EMPLOYEE'] },
@@ -252,7 +252,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'employment-organisation-job',
     number: 4,
-    title: 'Employment, organisation & job control',
+    title: 'Position & Contract',
     workbookFieldCount: 20,
     sections: [
       { code: '4.1', title: 'Employment & contract', owners: ['HR'] },
@@ -280,7 +280,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'identity-statutory-licences',
     number: 5,
-    title: 'Identity, statutory, passport & licences',
+    title: 'Identity & Compliance',
     workbookFieldCount: 32,
     sections: [
       {
@@ -304,7 +304,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'education-skills',
     number: 6,
-    title: 'Education, skills & capability',
+    title: 'Qualifications & Skills',
     workbookFieldCount: 14,
     sections: [
       {
@@ -323,7 +323,7 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
   {
     slug: 'training-development',
     number: 8,
-    title: 'Training, development & succession',
+    title: 'Learning & Development',
     workbookFieldCount: 14,
     sections: [
       { code: '8.1', title: 'Training', owners: ['MANAGER', 'HR'] },

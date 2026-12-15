@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AccessTokenPayload } from '../../auth/access-token-payload';
@@ -8,14 +12,17 @@ import {
 } from '../common/contracts';
 import { StrategicDirectionService } from '../strategic-direction/strategic-direction.service';
 import { OrganisationFrameworkService } from '../organisation-framework/organisation-framework.service';
-import { PerformanceIntelligenceService } from '../performance-intelligence/performance-intelligence.service';
+import { PerformanceIntelligenceLibraryService } from '../performance-intelligence/library/performance-intelligence-library.service';
 import { WorkScheduleService, holidayCalendar } from '../../work/work-schedule';
 import { fromDbDate } from '../../work/work-date';
+import { PlanningArea02CalendarService } from './planning-area02-calendar.service';
 import { validatePlanningCalendar } from './planning-calendar';
 import type {
   ApprovedPlanningLibraryProvider,
   ApprovedPlanningPillarWeightsProvider,
   OrganisationPlanningProvider,
+  PlanningCalendarContext,
+  PlanningCalendarSelection,
 } from './planning-dependency.contracts';
 import type {
   PlanningActor,
@@ -30,8 +37,9 @@ export class PlanningReferencesService {
     private readonly db: PrismaService,
     private readonly directionProvider: StrategicDirectionService,
     private readonly organisationProvider: OrganisationFrameworkService,
-    private readonly libraryProvider: PerformanceIntelligenceService,
+    private readonly libraryProvider: PerformanceIntelligenceLibraryService,
     private readonly schedules: WorkScheduleService,
+    private readonly area02: PlanningArea02CalendarService,
   ) {}
 
   /** Only an explicit approved Area 01 publication can replace local allocations. */
@@ -121,16 +129,30 @@ export class PlanningReferencesService {
     validatePlanningCalendar(calendar);
     return calendar;
   }
+  /** Exact selections never fall back to Work Settings or a later publication. */
+  resolveCalendar(
+    user: AccessTokenPayload,
+    context: PlanningCalendarContext,
+    selection?: PlanningCalendarSelection,
+  ): Promise<PlanningCalendar | null> {
+    return this.area02.resolve(user.organizationId, context, selection);
+  }
+
   // Read-only EMS adapter: retain original IDs; never create department/person masters.
   async get(
     user: AccessTokenPayload,
+    context?: PlanningCalendarContext,
+    selection?: PlanningCalendarSelection,
+    /** An immutable snapshot previously stored by the server. */
+    trustedPinnedCalendar?: PlanningCalendar,
   ): Promise<{ references: PlanningReferences; actor: PlanningActor }> {
     const [
       departments,
       employees,
       direction,
       pillarWeights,
-      calendar,
+      fallbackCalendar,
+      publishedCalendars,
       positions,
       library,
       account,
@@ -172,6 +194,7 @@ export class PlanningReferencesService {
       ).getApproved?.(user.organizationId) ?? Promise.resolve(null),
       this.getPillarWeights(user.organizationId),
       this.getCalendar(user.organizationId),
+      context ? this.area02.listApproved(user.organizationId) : [],
       (
         this.organisationProvider as Partial<OrganisationPlanningProvider>
       ).getPlanningPositions?.(user.organizationId) ?? Promise.resolve(null),
@@ -208,6 +231,57 @@ export class PlanningReferencesService {
         }
         team.memberIds.push(employee.id);
       }
+    let calendar: PlanningCalendar | undefined = context
+      ? undefined
+      : fallbackCalendar;
+    let calendars: PlanningCalendar[] = publishedCalendars;
+    let calendarResolution: PlanningReferences['calendarResolution'];
+    let responsibilityDefaults: PlanningReferences['responsibilityDefaults'];
+    if (context) {
+      try {
+        calendars = await this.area02.applicable(
+          user.organizationId,
+          context,
+          publishedCalendars,
+        );
+      } catch (error) {
+        // A retired employee or department does not invalidate a saved publication.
+        if (!trustedPinnedCalendar || !(error instanceof BadRequestException))
+          throw error;
+        calendars = [];
+      }
+      try {
+        const selected = trustedPinnedCalendar
+          ? structuredClone(trustedPinnedCalendar)
+          : await this.area02.resolve(
+              user.organizationId,
+              context,
+              selection,
+              publishedCalendars,
+            );
+        if (selected) {
+          calendar = selected;
+          calendarResolution = { status: 'ASSIGNED' };
+          if (selected.area02)
+            responsibilityDefaults = await this.area02.responsibilityDefaults(
+              user.organizationId,
+              selected,
+              context,
+              people,
+            );
+          if (
+            !calendars.some(
+              (item) =>
+                item.id === selected.id && item.version === selected.version,
+            )
+          )
+            calendars.push(selected);
+        } else calendarResolution = { status: 'UNASSIGNED' };
+      } catch (error) {
+        if (selection || !(error instanceof ConflictException)) throw error;
+        calendarResolution = { status: 'CONFLICT', message: error.message };
+      }
+    }
     const me = people.find((p) => p.userId === user.userId);
     const approvedDirection = direction
       ? {
@@ -232,8 +306,11 @@ export class PlanningReferencesService {
         ...(pillarWeights ? { pillarWeights } : {}),
         direction: approvedDirection,
         positions: positions || [],
-        timeZone: calendar.timeZone,
-        calendar,
+        timeZone: calendar?.timeZone || fallbackCalendar.timeZone,
+        ...(calendar ? { calendar } : {}),
+        calendars,
+        ...(calendarResolution ? { calendarResolution } : {}),
+        ...(responsibilityDefaults ? { responsibilityDefaults } : {}),
         source: 'EMS (departments and people); teams grouped from EMS sections',
         refreshedAt: new Date().toISOString(),
         sourceUpdatedAt: employees.length
@@ -247,9 +324,11 @@ export class PlanningReferencesService {
           pillarWeights: pillarWeights ? 'APPROVED' : 'UNAVAILABLE',
           direction: approvedDirection ? 'AVAILABLE' : 'UNAVAILABLE',
           calendar:
-            calendar.source === 'AREA_02'
+            calendar?.source === 'AREA_02'
               ? 'APPROVED'
-              : 'WORK_SETTINGS_FALLBACK',
+              : calendar
+                ? 'WORK_SETTINGS_FALLBACK'
+                : 'UNAVAILABLE',
           positions: positions ? 'AVAILABLE' : 'UNAVAILABLE',
           library: library ? 'AVAILABLE' : 'LOCAL_CATALOGUE',
         },

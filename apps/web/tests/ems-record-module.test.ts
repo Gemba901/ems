@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { band, bestMatchFirst, searchRank, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, listQuery, listStateFrom, safeReturn, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
+import { band, bestMatchFirst, searchRank, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, historySummary, listQuery, listStateFrom, profileReturn, returnsToProfile, safeReturn, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
 import { employeeModuleHref } from '../components/ems/lifecycle-modules';
 import type { ModuleFieldView, ModuleSectionView } from '../services/ems-lifecycle.service';
 
@@ -175,4 +175,25 @@ test('people search: name, preferred name or code, every word, best match first'
   assert.equal(searchRank(people[3], 'planner'), null);
   // C: an empty box keeps the list's own order.
   assert.deepEqual(bestMatchFirst(people, '  '), people);
+});
+
+test('"Change it in …" on the profile comes back to the same section of Master Data', () => {
+  const back = profileReturn('e 1', 'contact');
+  assert.equal(back, '/ems/employees/e%201?tab=master-data#contact');
+  assert.equal(safeReturn(back), back);
+  assert.equal(returnsToProfile(back), true);
+  assert.equal(returnsToProfile('/ems/lifecycle/personal-contact-address?page=2'), false);
+  assert.equal(withReturn(employeeModuleHref('e1', 'personal-contact-address')!, profileReturn('e1')),
+    '/ems/employees/e1/modules/personal-contact-address?from=%2Fems%2Femployees%2Fe1%3Ftab%3Dmaster-data');
+  // Only our own profile address, with nothing extra after the section.
+  assert.equal(safeReturn('/ems/employees/e1?tab=master-data#contact/../x'), null);
+  assert.equal(safeReturn('/ems/employees/e1/modules/x?tab=master-data'), null);
+});
+
+test('the folded change history says how many changes, and the latest, in one line', () => {
+  const date = (iso: string) => iso.slice(0, 10);
+  assert.equal(historySummary([], date), 'No changes yet');
+  assert.equal(historySummary([{ changedByName: 'Jane Wanjiru', createdAt: '2026-12-03T09:00:00Z' }], date), '1 change · last 2026-12-03 by Jane Wanjiru');
+  assert.equal(historySummary([{ changedByName: null, createdAt: '2026-12-04T09:00:00Z' }, { changedByName: 'Jane', createdAt: '2026-12-03T09:00:00Z' }], date),
+    '2 changes · last 2026-12-04');
 });

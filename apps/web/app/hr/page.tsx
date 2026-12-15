@@ -220,11 +220,11 @@ function OnboardingPanel({ open, onClose, departments, accessToken, onSuccess }:
                                 <label htmlFor="hr-phone" className={labelCls}>Phone number <span className="text-destructive">*</span></label>
                                 <div className="flex rounded-xl overflow-visible border border-border bg-muted/50 focus-within:ring-2 focus-within:ring-ring/25 focus-within:border-ring transition-all">
                                     <div className="relative shrink-0">
-                                        <Button variant="ghost"
+                                        <Button variant="secondary"
                                             type="button"
                                             aria-label="Country calling code" aria-expanded={showCodes}
                                             onClick={() => setShowCodes((v) => !v)}
-                                            className="flex items-center gap-1.5 h-full px-3 text-sm font-medium text-muted-foreground bg-muted border-r border-border rounded-l-xl hover:bg-muted/60 transition-colors whitespace-nowrap"
+                                            className="flex items-center gap-1.5 h-full px-3 text-sm font-medium text-muted-foreground border-r border-border rounded-l-xl whitespace-nowrap"
                                         >
                                             <span>{selectedCountry.flag}</span>
                                             <span>+{selectedCountry.code}</span>

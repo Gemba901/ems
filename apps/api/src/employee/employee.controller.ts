@@ -211,16 +211,6 @@ export class EmployeeController {
     return this.employeeService.deleteEmployee(id, user.organizationId);
   }
 
-  // PATCH /employee/company/theme — admin updates their company's primary color
-  @Patch('company/theme')
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
-  async updateCompanyTheme(
-    @Body() body: { primaryColor: string },
-    @CurrentUser() user: { organizationId: string },
-  ) {
-    return this.employeeService.updateCompanyTheme(user.organizationId, body.primaryColor);
-  }
-
   // PATCH /employee/:id/role — change an employee's role within the org
   @Patch(':id/role')
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)

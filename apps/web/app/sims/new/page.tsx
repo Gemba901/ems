@@ -657,11 +657,11 @@ export default function NewSuggestionPage() {
                           className="w-full max-h-60 object-contain"
                         />
                         <Button
-                          variant="ghost"
+                          variant="secondary"
                           type="button"
                           onClick={removeImage}
                           aria-label="Remove supporting image"
-                          className="absolute top-2 right-2 h-7 w-7 rounded-full bg-overlay/60 hover:bg-overlay/80 flex items-center justify-center text-primary-foreground transition-colors"
+                          className="absolute top-2 right-2 h-7 w-7 rounded-full flex items-center justify-center"
                         >
                           <X className="h-3.5 w-3.5" />
                         </Button>

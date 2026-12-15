@@ -550,10 +550,10 @@ function PositionBox({ placed, ox, oy, mode, zoom, slot, selected, onPath, hit, 
         </>}
     </Button>
     {/* + / − also in the titles-only view, kept the same size on screen. */}
-    {childCount > 0 && <Button variant="ghost" type="button" onClick={onToggle} aria-expanded={isOpen}
+    {childCount > 0 && <Button variant="outline" type="button" onClick={onToggle} aria-expanded={isOpen}
       style={mode === "TITLE" ? { transform: `translateX(-50%) scale(${1 / zoom})`, transformOrigin: "50% 0" } : undefined}
       aria-label={group ? `${isOpen ? "Hide" : "Show"} the ${childCount} people in this role` : `${isOpen ? "Close" : "Open"} the ${childCount} ${childCount === 1 ? "position" : "positions"} reporting to ${p.title}`}
-      className="absolute -bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-semibold text-foreground shadow-xs hover:bg-muted h-auto whitespace-normal">
+      className="absolute -bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-xs font-semibold text-foreground shadow-xs h-auto whitespace-normal">
       {isOpen ? `− ${childCount}` : `+${childCount}`}{group && " people"}</Button>}
   </div>;
 }
@@ -800,14 +800,15 @@ function serviceLength(from: string | null) {
 
 /**
  * One employee's details, fetched when they're in focus and limited by the API to what this viewer may see.
- * Personal and sensitive details never reach LEX; their full record is in EMS ("View in EMS" once EMS is connected).
+ * Personal contact details stay in EMS. The shared EMS service supplies permitted work fields and profile links.
  */
 function EmployeeDetails({ employeeId }: { employeeId: string }) {
   const { accessToken, user } = useAuthStore();
   const query = useQuery({
-    queryKey: ["lex-person", user?.organizationId, employeeId],
+    queryKey: ["lex-person", user?.organizationId, user?.userId, user?.roleLevel, employeeId],
     queryFn: ({ signal }) => getPersonDetails(accessToken!, employeeId, signal),
-    enabled: !!accessToken, staleTime: 60_000,
+    enabled: !!accessToken && !!user?.organizationId && !!user?.userId,
+    staleTime: 0, gcTime: 0,
   });
   if (query.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading details…</p>;
   if (query.error) return <p role="alert" className="text-sm text-destructive">{(query.error as Error).message}</p>;
@@ -843,7 +844,7 @@ function EmployeeDetails({ employeeId }: { employeeId: string }) {
         {row("Can lead / be a member / take tasks", [d.role.canBeLeader, d.role.canBeMember, d.role.canBeAssignedTasks].map(v => v ? "Yes" : "No").join(" / "))}
       </>}
     </dl>
-    <p className="text-xs text-muted-foreground">{TIER_NOTE[d.tier]}{d.tier !== "BASIC" && " History (positions held, moves, manager changes) comes from EMS once it's connected."}</p>
+    <p className="text-xs text-muted-foreground">{TIER_NOTE[d.tier]}{d.tier !== "BASIC" && " Position and reporting history is not available yet."}</p>
   </div>;
 }
 
@@ -859,9 +860,9 @@ function LeftOffPeople({ checks }: { checks: PositionCheck[] }) {
     <p className="text-sm font-semibold text-foreground">People left off the chart ({people.length}) — to correct in EMS</p>
     {!people.length && <p className="text-sm text-muted-foreground">Nobody: everyone is connected.</p>}
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-      {people.map(person => <Button variant="ghost" key={person.id} type="button" onClick={() => setFocus(f => f === person.id ? null : person.id)} aria-pressed={focus === person.id}
-        className={cn("whitespace-normal", "flex min-h-16 flex-col items-start rounded-lg border bg-card px-3 py-2 text-left text-sm hover:bg-muted",
-          person.severity === "ERROR" ? "border-gemba-red" : "border-border", focus === person.id && "ring-3 ring-gemba-navy/40")}>
+      {people.map(person => <Button variant="outline" key={person.id} type="button" onClick={() => setFocus(f => f === person.id ? null : person.id)} aria-pressed={focus === person.id}
+        className={cn("whitespace-normal", "flex min-h-16 flex-col items-start rounded-lg px-3 py-2 text-left text-sm ",
+          person.severity === "ERROR" ? "border-gemba-red" : "", focus === person.id && "ring-3 ring-gemba-navy/40")}>
         <span className="font-semibold text-foreground">{person.name}</span>
         <span className="text-xs text-muted-foreground">{person.reason}</span>
       </Button>)}

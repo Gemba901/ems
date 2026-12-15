@@ -32,7 +32,7 @@ test('module rows take life-cycle titles; modules holding nothing in BEES are li
     { slug: 'onboarding', number: 0, filled: 19, total: 20, percent: 95, gaps: [], inBees: 20, workbookFieldCount: 25 },
     { slug: 'identity-statutory-licences', number: 5, filled: 0, total: 1, percent: 0, gaps: [], inBees: 1, workbookFieldCount: 32 },
   ] };
-  assert.deepEqual(moduleRows(completion).map((row) => row.shortTitle), ['Onboarding', 'Identity & licences']);
+  assert.deepEqual(moduleRows(completion).map((row) => row.shortTitle), ['Onboarding Details', 'Identity & Compliance']);
   const uncounted = uncountedModules(completion).map((stage) => stage.slug);
   assert.ok(uncounted.includes('attendance-leave'));
   assert.ok(!uncounted.includes('onboarding'));

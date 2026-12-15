@@ -432,11 +432,11 @@ function NewOrgDrawer({ open, onClose, onCreated, token }: NewOrgDrawerProps) {
               onChange={handleLogoSelect}
             />
             <div className="flex flex-col gap-2">
-              <Button variant="ghost"
+              <Button variant="outline"
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={logoUploading}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {logoUploading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -548,11 +548,11 @@ function NewOrgDrawer({ open, onClose, onCreated, token }: NewOrgDrawerProps) {
           <Field label="Admin Phone" required>
             <div className="flex rounded-lg border border-border overflow-visible focus-within:ring-2 focus-within:ring-ring/20 focus-within:border-primary transition-all">
               <div className="relative shrink-0">
-                <Button variant="ghost"
+                <Button variant="secondary"
                   type="button"
                   aria-label="Country calling code" aria-expanded={showPhonePicker}
                   onClick={() => setShowPhonePicker(v => !v)}
-                  className="flex items-center gap-1 px-2.5 py-2.5 bg-muted border-r border-border text-sm font-medium text-foreground hover:bg-muted transition-colors h-full whitespace-nowrap rounded-l-lg"
+                  className="flex items-center gap-1 px-2.5 py-2.5 border-r border-border text-sm font-medium text-foreground h-full whitespace-nowrap rounded-l-lg"
                 >
                   <span className="text-base leading-none">{selectedCountry.flag}</span>
                   <span className="text-muted-foreground text-xs">+{selectedCountry.code}</span>
@@ -650,11 +650,11 @@ function NewOrgDrawer({ open, onClose, onCreated, token }: NewOrgDrawerProps) {
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border bg-muted/60">
 
           <div className="flex gap-2">
-            <Button variant="ghost"
+            <Button variant="outline"
               type="button"
               onClick={handleClose}
               disabled={submitting || logoUploading}
-              className="px-4 py-2 text-sm font-medium text-muted-foreground bg-card border border-border rounded-lg hover:bg-muted transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-sm font-medium text-muted-foreground rounded-lg disabled:opacity-50"
             >
               Cancel
             </Button>
@@ -670,7 +670,7 @@ function NewOrgDrawer({ open, onClose, onCreated, token }: NewOrgDrawerProps) {
                 !adminForm.email.trim() ||
                 !adminForm.phone.trim()
               }
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
               {submitting ? (
                 <>
@@ -702,7 +702,7 @@ const STATUS_CONFIG: Record<
   },
   SUSPENDED: {
     label: "Suspended",
-    dot: "bg-warning",
+    dot: "bg-warning-mark",
     badge: "bg-warning/10 text-warning border border-warning/20",
   },
   INACTIVE: {

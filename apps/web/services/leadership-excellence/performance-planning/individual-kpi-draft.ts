@@ -137,7 +137,14 @@ export function serializeAssignmentRows(rows: ProgrammeAssignmentDraftRow[]) {
         row.badNumbers?.upper,
         `${label}, upper limit`,
       ),
-      ...(calendar ? { calendar } : {}),
+      ...(calendar
+        ? {
+            calendar:
+              calendar.source === "AREA_02"
+                ? { id: calendar.id, version: calendar.version }
+                : calendar,
+          }
+        : {}),
       targets: assignmentDraftPeriods(row).map((period) => {
         const { badTarget, badUpper, ...saved } = period;
         return {

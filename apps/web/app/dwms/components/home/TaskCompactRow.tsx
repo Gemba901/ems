@@ -23,7 +23,7 @@ type Props = {
 
 const PRIORITY_DOT: Record<string, string> = {
   CRITICAL: "bg-danger",
-  HIGH: "bg-warning",
+  HIGH: "bg-warning-mark",
   MEDIUM: "bg-muted",
   LOW: "bg-muted",
 };
@@ -94,7 +94,7 @@ export default function TaskCompactRow({ task, onOpen, onStatusChange, onAcknowl
         {isAcknowledged ? (
           <>
             <Button
-              variant="ghost"
+              variant="outline"
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
@@ -102,7 +102,7 @@ export default function TaskCompactRow({ task, onOpen, onStatusChange, onAcknowl
               }}
               disabled={saving || options.length === 0}
               title={lockReason ?? undefined}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60"
             >
               {formatTaskStatus(task.status)}
               {options.length > 0 && <ChevronDown className="h-3 w-3 text-muted-foreground" />}
@@ -131,14 +131,14 @@ export default function TaskCompactRow({ task, onOpen, onStatusChange, onAcknowl
           </>
         ) : (
           <Button
-            variant="ghost"
+            variant="outline"
             type="button"
             onClick={(event) => {
               event.stopPropagation();
               onAcknowledgement(task.taskId);
             }}
             disabled={saving}
-            className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2 text-xs font-medium text-primary transition hover:bg-accent disabled:opacity-60"
+            className="inline-flex h-7 items-center rounded-md px-2 text-xs font-medium text-primary hover:bg-accent disabled:opacity-60"
           >
             {saving ? "Saving…" : "Acknowledge"}
           </Button>

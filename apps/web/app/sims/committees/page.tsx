@@ -24,7 +24,7 @@ const PAGE_SIZE = 15;
 
 const CATEGORY_CONFIG: Record<SuggestionCategory, { label: string; dot: string; text: string }> = {
   QUALITY:    { label: "Quality",    dot: "bg-info",    text: "text-info"    },
-  COST:       { label: "Cost",       dot: "bg-warning",   text: "text-warning"   },
+  COST:       { label: "Cost",       dot: "bg-warning-mark",   text: "text-warning"   },
   DELIVERY:   { label: "Delivery",   dot: "bg-success", text: "text-success" },
   SAFETY:     { label: "Safety",     dot: "bg-danger",     text: "text-danger"     },
   MORALE:     { label: "Morale",     dot: "bg-danger",    text: "text-danger"    },

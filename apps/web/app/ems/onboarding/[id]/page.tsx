@@ -3,7 +3,7 @@ import { useEmsRegistration } from '@/hooks/useEmsRegistration';
 import RegistrationProgressPanel from '@/components/ems/RegistrationProgressPanel';
 import { personFullName } from '@/components/ems/person-name';
 import { FIVE_S_LOCATION_LABELS, normaliseFiveSLocation } from "@/components/ems/five-s-location";
-import { ADMIN_REGISTRATION_MESSAGE, canRegisterOnboarding, registrationAccess } from '@/components/ems/onboarding-access';
+import { canRegisterOnboarding, registrationAccess } from '@/components/ems/onboarding-access';
 import ImportedExtraFields from "@/components/ems/ImportedExtraFields";
 import { REPORTING_BODIES, isReportingBody, reportingBodyLabel } from '@/components/ems/reporting-bodies';
 
@@ -15,6 +15,10 @@ import OnboardingStickyProgress from '@/components/ems/OnboardingStickyProgress'
 import OnboardingChainNotice from '@/components/ems/OnboardingChainNotice';
 import {DUPLICATE_FILTERS, duplicateFilterState, chainRegistrationNotice, type DuplicateFilter} from '@/components/ems/onboarding-editor-controls';
 import OnboardingBatchProgress from '@/components/ems/OnboardingBatchProgress';
+import OnboardingValueFixes from '@/components/ems/OnboardingValueFixes';
+import { EmsAccessService } from '@/services/ems-access.service';
+import { VALUE_FIX_FIELD_LABELS, valueKey, type ValueFixField, type ValueFixGroup, type ValueFixRequest } from '@/components/ems/onboarding-value-fixes';
+import { ISSUE_GROUPS, findingInGroup, issueFilterFromParam, type IssueFilter } from '@/components/ems/onboarding-issue-groups';
 import { isChainFinding, waitingOnChain, needsDuplicateReview, summarizeBatchProgress } from '@/components/ems/onboarding-batch-progress';
 import { DepartmentHodEditor, PersonLinkPicker, PersonSuggestions, PersonSummary, RelieverEditor } from '@/components/ems/OnboardingPeopleLinks';
 
@@ -77,7 +81,7 @@ const EDITABLE_FIELDS: { key: Exclude<keyof UpdateOnboardingRecordPayload, "extr
   { key: "shift",                  label: "Shift" },
   { key: "employmentStatus",       label: "Employment status" },
   { key: "employmentType",         label: "Employment type" },
-  { key: "beesAccessLevel",        label: "Access level" },
+  { key: "beesAccessLevel",        label: "Suggested access" },
   { key: "hodName",                label: "HOD name" },
   { key: "hodDesignation",         label: "HOD job title" },
   { key: "reportingToName",        label: "Reporting to" },
@@ -101,7 +105,7 @@ const EDITOR_CHOICES: Partial<Record<keyof UpdateOnboardingRecordPayload, Record
   gender: {MALE: 'Male', FEMALE: 'Female', OTHER: 'Other'},
   employmentStatus: EMPLOYMENT_STATUS_LABELS,
   employmentType: EMPLOYMENT_TYPE_LABELS,
-  beesAccessLevel: {EMPLOYEE: 'Employee', SUPERVISOR: 'Supervisor', MANAGEMENT: 'Management', HOD: 'Head of department', HR: 'HR', ADMIN: 'Admin'},
+  beesAccessLevel: {EMPLOYEE: 'Employee', SUPERVISOR: 'Supervisor', MANAGEMENT: 'Executive', HOD: 'Head of department', HR: 'HR', ADMIN: 'Admin'},
 };
 const editorValueKey = (value?: string | null) => (value ?? '').replace(/[\n\r]+/g, ' ').replace(/\([^)]*\)/g, '')
   .replace(/\s*\/\s*/g, ' ').replace(/[^a-zA-Z0-9]+/g, '').toLowerCase();
@@ -121,7 +125,7 @@ function editorChoice(key: keyof UpdateOnboardingRecordPayload, value?: string |
   const normalised = editorValueKey(value);
   if (key === 'gender' && ['m', 'f'].includes(normalised)) return normalised === 'm' ? 'MALE' : 'FEMALE';
   if (key === 'beesAccessLevel') {
-    const aliases: Record<string, string> = {manager: 'MANAGEMENT', headofdepartment: 'HOD', humanresources: 'HR', administrator: 'ADMIN', systemadministrator: 'ADMIN'};
+    const aliases: Record<string, string> = {management: 'MANAGEMENT', executive: 'MANAGEMENT', exec: 'MANAGEMENT', seniormanagement: 'MANAGEMENT', director: 'MANAGEMENT', managingdirector: 'MANAGEMENT', md: 'MANAGEMENT', ceo: 'MANAGEMENT', headofdepartment: 'HOD', humanresources: 'HR', administrator: 'ADMIN', systemadministrator: 'ADMIN'};
     if (aliases[normalised]) return aliases[normalised];
   }
   return Object.keys(EDITOR_CHOICES[key] ?? {}).find(choice => editorValueKey(choice) === normalised) ?? '__imported__';
@@ -167,35 +171,25 @@ function editorFindings(record: OnboardingRecord, draft: UpdateOnboardingRecordP
       if (message && !editorNA(draft[key])) local(key, message);
     }
     for (const key of Object.keys(EDITOR_CHOICES) as Exclude<keyof UpdateOnboardingRecordPayload, "extraFields">[]) {
-      if (editorChoice(key, draft[key]) === '__imported__') local(key, 'Choose one of the listed values.');
+      if (editorChoice(key, draft[key]) !== '__imported__') continue;
+      // Suggested access is optional: an odd value only means no suggestion (they register as Employee).
+      if (key === 'beesAccessLevel') add(key, 'Not a recognised access level. They will register as Employee with no suggestion.', false, true);
+      else local(key, 'Choose one of the listed values.');
     }
   }
   return result;
 }
 
-type IssueType = '' | 'imported' | 'contact' | 'reporting' | 'duplicate' | 'identity' | 'work';
 type RecordSort = 'import' | 'fewest' | 'most' | 'name' | 'recent';
 type RecordFilters = { search: string; department: string; status: '' | OnboardingRecordStatus | 'WAITING' | 'NEEDS_REVIEW';
-  duplicate: DuplicateFilter; issue: IssueType; sort: RecordSort; reportingTarget: string; reportingLabel: string; scope: 'BRANCH' | 'DIRECT' };
+  duplicate: DuplicateFilter; issue: IssueFilter; sort: RecordSort; reportingTarget: string; reportingLabel: string; scope: 'BRANCH' | 'DIRECT';
+  /** "Show" in Values to sort out: only the waiting records with this odd value (not kept in the address). */
+  value?: { field: ValueFixField; key: string; label: string } };
 const EMPTY_FILTERS: RecordFilters = {search: '', department: '', status: '', duplicate: '', issue: '', sort: 'import', reportingTarget: '', reportingLabel: '', scope: 'BRANCH'};
-const ISSUE_TYPES: {value: IssueType; label: string}[] = [
-  {value: '', label: 'All issue types'}, {value: 'imported', label: 'Imported values (dates etc.)'}, {value: 'contact', label: 'Contact numbers & email'},
-  {value: 'reporting', label: 'Reporting, HOD & relievers'}, {value: 'duplicate', label: 'Possible duplicates'},
-  {value: 'identity', label: 'Names & employee code'}, {value: 'work', label: 'Work details'},
-];
 const RECORD_SORTS: {value: RecordSort; label: string}[] = [
   {value: 'import', label: 'Reporting order'}, {value: 'fewest', label: 'Fewest issues first'}, {value: 'most', label: 'Most issues first'},
   {value: 'name', label: 'Name A–Z'}, {value: 'recent', label: 'Recently changed'},
 ];
-/** Which kind of problem a finding is, for the Issue type filter. */
-function issueTypeOf(field: string, code?: string): Exclude<IssueType, ''> {
-  if (field === 'duplicateReview' || code === 'DUPLICATE_PERSON') return 'duplicate';
-  if (field === 'extraFields') return 'imported';
-  if (['mobileNumber', 'whatsappNumber', 'workEmail'].includes(field)) return 'contact';
-  if (/^(reportingTo|reportingTarget|hod|reliever)/.test(field)) return 'reporting';
-  if (['firstName', 'middleName', 'lastName', 'employeeCode'].includes(field)) return 'identity';
-  return 'work';
-}
 /** Issues that stop registration (warnings don't count). */
 const blockingCount = (record: OnboardingRecord) => (record.validationErrors ?? []).filter(finding => finding.severity !== 'warning').length;
 const fullName = (record: OnboardingRecord) => personFullName(record);
@@ -235,13 +229,13 @@ function filtersFromUrl(search: string): Partial<RecordFilters> {
   const status = params.get(FILTER_PARAMS.status);
   if (status && ['DRAFT', 'READY', 'NEEDS_FIXING', 'REGISTERED', 'EXCLUDED', 'WAITING', 'NEEDS_REVIEW'].includes(status)) found.status = status as RecordFilters['status'];
   const duplicate = params.get(FILTER_PARAMS.duplicate); if (duplicate && DUPLICATE_FILTERS.some(option => option.value === duplicate)) found.duplicate = duplicate as DuplicateFilter;
-  const issue = params.get(FILTER_PARAMS.issue); if (issue && ISSUE_TYPES.some(option => option.value === issue)) found.issue = issue as IssueType;
+  const issue = issueFilterFromParam(params.get(FILTER_PARAMS.issue)); if (issue) found.issue = issue;
   const sort = params.get(FILTER_PARAMS.sort); if (sort && RECORD_SORTS.some(option => option.value === sort)) found.sort = sort as RecordSort;
   return found;
 }
 const normaliseFilter = (value: string | null | undefined) => (value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
 const departmentKey = (value: string | null) => normaliseFilter(value) ? `department:${normaliseFilter(value)}` : 'MISSING';
-const hasFilters = (filters: RecordFilters) => !!(filters.search.trim() || filters.department || filters.status || filters.duplicate || filters.issue || filters.reportingTarget);
+const hasFilters = (filters: RecordFilters) => !!(filters.search.trim() || filters.department || filters.status || filters.duplicate || filters.issue || filters.reportingTarget || filters.value);
 
 // Use person IDs and known reporting edges. Never infer a link from matching names.
 function reportingFilterModel(batch?: OnboardingBatchDetail) {
@@ -310,7 +304,8 @@ function matchingRecordIds(batch: OnboardingBatchDetail | undefined, filters: Re
       && (!filters.department || filters.department === departmentKey(record.currentDepartment))
       && (!filters.status || filters.status === status)
       && (!filters.duplicate || duplicateFilterState(record) === filters.duplicate)
-      && (!filters.issue || (record.validationErrors ?? []).some(finding => issueTypeOf(finding.field, finding.code) === filters.issue))
+      && (!filters.issue || (record.validationErrors ?? []).some(finding => findingInGroup(finding, filters.issue)))
+      && (!filters.value || (!['REGISTERED', 'EXCLUDED'].includes(record.status) && valueKey(record[filters.value.field]) === filters.value.key))
       && (!selected || branch.has(model.canonical(`record:${record.id}`)));
   }).map(record => record.id));
 }
@@ -981,8 +976,8 @@ function RecordEditor({
             : currentIssues.length === 0 && issueList.length > 0 ? 'All changed · Save to check'
             : <>Next issue{position >= 0 ? ` · ${position + 1}/${issueList.length}` : ' ›'}</>}
         </Button>}
-        {!locked && <Button variant="ghost" type="button" onClick={() => void saveDraft()} disabled={saving || hodDirty} data-editor-save
-          className={`h-auto whitespace-normal inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-info text-info-foreground hover:bg-info focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 ${dirty ? '' : 'max-sm:hidden'}`}>
+        {!locked && <Button variant="default" type="button" onClick={() => void saveDraft()} disabled={saving || hodDirty} data-editor-save
+          className={`h-auto whitespace-normal inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 ${dirty ? '' : 'max-sm:hidden'}`}>
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
           <span className="max-sm:hidden">Save &amp; re-validate</span><span className="sm:hidden">Save</span>
         </Button>}
@@ -1115,18 +1110,17 @@ function RecordEditor({
             </label>
             {requiredHere && <span aria-hidden="true" className="text-[11px] font-semibold text-danger"> *</span>}
             {choices ? <NativeSelect {...props} value={selected}>
-              <option value="">{key === 'beesAccessLevel' ? 'Choose access level' : key === 'employmentStatus' ? 'Not provided — registers as Active' : 'Not provided'}</option>
+              <option value="">{key === 'beesAccessLevel' ? 'No suggestion (Employee)' : key === 'employmentStatus' ? 'Choose a status' : 'Not provided'}</option>
               {selected === '__imported__' && <option value="__imported__" disabled>Imported: {draft[key]} — not recognised</option>}
               {Object.entries(choices).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-              {!['beesAccessLevel', 'fiveSLocationCategory'].includes(key) && <option value="N/A">{key === 'employmentStatus' ? 'N/A — registers as Active' : 'Not applicable (N/A)'}</option>}
+              {!['beesAccessLevel', 'fiveSLocationCategory', 'employmentStatus'].includes(key) && <option value="N/A">Not applicable (N/A)</option>}
             </NativeSelect> : (key === 'currentDepartment' || key === 'jobDesignation') ? <OnboardingWorkField {...props}
               value={draft[key] ?? ''} label={label} options={workOptions[key]}
               onChangeValue={value => { setHighlightReview(false); setFeedback(null); setDraft(d => ({...d, [key]: value})); }} />
               : <Input {...props} type="text" value={draft[key] ?? ''} />}
             {key === 'beesAccessLevel' && <p id={`help-${record.id}-${key}`} className="mt-1 text-xs text-muted-foreground">
-              {!locked && registrationAccess(actorRole, draft.beesAccessLevel) === 'ADMIN_REQUIRED'
-                ? `${ADMIN_REGISTRATION_MESSAGE} You can save this choice for them.`
-                : 'Account permissions are separate from job title and HOD assignment. Supervisor uses Employee access.'}
+              Everyone registers as Employee. Anything higher is a suggestion an Admin approves after registration.
+              Account access is separate from job title and HOD assignment.
             </p>}
             {(key === 'firstName' || key === 'lastName') && <p id={`help-${record.id}-${key}`} className="mt-1 text-xs text-muted-foreground">At least 2 letters; spaces and punctuation do not count.</p>}
             {(key === 'currentDepartment' || key === 'jobDesignation') && <p id={`help-${record.id}-${key}`} className="mt-1 text-xs text-muted-foreground">
@@ -1384,6 +1378,24 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
     // Preserve the open draft. If it falls outside the filters, show it explicitly as an extra row.
     setFilters(next); setRevealedId(null); setPageNumber(1);
   };
+  // Values to sort out → Show: the list switches to that value's records and scrolls to it; Hide puts the earlier view back.
+  const [valueShow, setValueShow] = useState<{ previous: RecordFilters } | null>(null);
+  const scrollTo = (selector: string) => requestAnimationFrame(() =>
+    document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const showValue = (group: ValueFixGroup) => {
+    if (foregroundBusy) return;
+    const previous = valueShow?.previous ?? filters;
+    setValueShow({ previous });
+    changeFilters({ ...EMPTY_FILTERS, value: { field: group.field, key: group.key, label: group.value } });
+    scrollTo('[data-viewport-anchor="batch-filters"]');
+  };
+  const hideValue = (scroll = true) => {
+    if (!valueShow || foregroundBusy) return;
+    changeFilters(valueShow.previous); setValueShow(null);
+    if (scroll) scrollTo('[data-value-fixes]');
+  };
+  // Another filter replaced the value view: forget the saved view.
+  useEffect(() => { if (!filters.value && valueShow) setValueShow(null); }, [filters.value, valueShow]);
   const hideExtraRecords = () => {
     if (busy) return;
     if (openRow && !matchingIds.has(openRow)) {
@@ -1546,6 +1558,34 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
     onError: (error: Error, recordId) => failedAction('include', error, recordId),
   });
 
+  // "Treat as" / "Set blanks to Active": one value for every matching unregistered record, then the import is validated again.
+  const fixValues = useMutation({
+    onMutate: beginAction,
+    mutationFn: (vars: {fix: ValueFixRequest; count: number; label: string}) => EmsService.replaceOnboardingValues(id, vars.fix, accessToken!),
+    onSuccess: (updated, vars) => {
+      finishBatchAction(updated, `${vars.label} · ${vars.count} ${vars.count === 1 ? 'record' : 'records'}`);
+      // Those records no longer have the value: leave the value view.
+      if (filters.value && filters.value.field === vars.fix.field && !vars.fix.blanks && valueKey(vars.fix.from) === filters.value.key && valueShow) {
+        setFilters(valueShow.previous); setValueShow(null); setPageNumber(1);
+      }
+      if (vars.fix.remember) void queryClient.invalidateQueries({queryKey: ['ems-import-value-choices']});
+    },
+    onError: (error: Error) => failedAction('values', error),
+  });
+
+  // Remembered "Treat as" choices for this company, offered pre-selected in Values to sort out.
+  const valueChoices = useQuery({ queryKey: ['ems-import-value-choices', user?.organizationId], queryFn: () => EmsService.importValueChoices(accessToken!),
+    enabled: !!accessToken && canRegisterOnboarding(user?.roleLevel) });
+  const forgetChoice = useMutation({
+    mutationFn: (choice: {field: string; value: string}) => EmsService.forgetImportValueChoice(choice, accessToken!),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['ems-import-value-choices']}),
+  });
+  // People this import suggested for access above Employee, waiting for an Admin.
+  const accessSuggestions = useQuery({ queryKey: ['ems-access-suggestions', user?.organizationId, id],
+    queryFn: () => EmsAccessService.suggestions(accessToken!, id),
+    enabled: !!accessToken && canRegisterOnboarding(user?.roleLevel) && (batch?.records ?? []).some(r => r.status === 'REGISTERED') });
+  const suggestionsWaiting = accessSuggestions.data?.suggestions.length ?? 0;
+
   const registration = useEmsRegistration(id, accessToken, canRegisterOnboarding(user?.roleLevel));
   const register = registration.start;
 
@@ -1606,7 +1646,7 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
   const [hodBulkError, setHodBulkError] = useState<string | null>(null);
   const hodSuggestions = useMemo(() => suggestedHodConfirmations(batch), [batch]);
   const foregroundBusy = saveHod.isPending || undoDuplicate.isPending || confirmDuplicate.isPending || save.isPending || exclude.isPending || include.isPending ||
-    updateCountry.isPending || validate.isPending || hodBulkRunning;
+    updateCountry.isPending || validate.isPending || hodBulkRunning || fixValues.isPending;
   const busy = foregroundBusy || registration.busy;
   async function confirmSuggestedHods(keys: string[]) {
     setHodBulkRunning(true); setHodBulkError(null);
@@ -1773,20 +1813,20 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
             {progressOpen ? <ChevronDown aria-hidden="true" className="h-3 w-3 text-muted-foreground max-sm:hidden" /> : <ChevronRight aria-hidden="true" className="h-3 w-3 text-muted-foreground max-sm:hidden" />}
           </Button>}
           {batch && <OnboardingEdgeProgress overall={liveRegistrationTotals} progress={progress} />}
-          <Button variant="ghost"
+          <Button variant="default"
             onClick={() => validate.mutate()}
             disabled={busy || editorDirty || !batch || closed || countryUnsaved}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50 max-sm:hidden h-auto whitespace-normal"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50 max-sm:hidden h-auto whitespace-normal"
           >
             {validate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             Validate all
           </Button>
 
-          <Button variant="ghost"
+          <Button variant="default"
             onClick={() => { beginAction(); registration.stop.reset(); register.mutate(); }}
             disabled={registrationStartDisabled}
             title={adminRequiredReadyCount && !registerableReadyCount ? "An Admin must register the remaining Ready records" : readyCount === 0 ? "No records are ready to register" : undefined}
-            className={`h-auto whitespace-normal inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-success text-success-foreground hover:bg-success disabled:opacity-40 disabled:cursor-not-allowed max-sm:px-2.5 ${registerableReadyCount === 0 && !registration.buttonLabel ? 'max-sm:hidden' : ''}`}
+            className={`h-auto whitespace-normal inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed max-sm:px-2.5 ${registerableReadyCount === 0 && !registration.buttonLabel ? 'max-sm:hidden' : ''}`}
           >
             {registration.buttonLabel && !registration.disconnected ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
             {/* Phones: "Register 12", shown only when something is ready. */}
@@ -1873,9 +1913,9 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
                 <option value="">Choose a country</option>
                 {PHONE_COUNTRIES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
               </NativeSelect>
-              <Button variant="ghost" type="button" onClick={() => updateCountry.mutate(country)}
+              <Button variant="default" type="button" onClick={() => updateCountry.mutate(country)}
                 disabled={busy || editorDirty || closed || !country || !countryUnsaved}
-                className="rounded-lg bg-info px-4 py-2 text-sm font-semibold text-info-foreground disabled:opacity-50 h-auto whitespace-normal">
+                className="rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">
                 {updateCountry.isPending ? "Saving…" : "Save country & revalidate"}
               </Button>
             </div>
@@ -1907,6 +1947,18 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
         </div>
 
         {mutationError && <p role="alert" className="text-sm text-danger">{mutationError}</p>}
+
+        {batch && !closed && canRegisterOnboarding(user?.roleLevel) && <OnboardingValueFixes records={records} role={user?.roleLevel}
+          disabled={busy} dirty={editorDirty}
+          onApply={(fix, count, label) => fixValues.mutate({fix, count, label})}
+          shown={filters.value ? `${filters.value.field}:${filters.value.key}` : null}
+          onShow={group => filters.value && filters.value.field === group.field && filters.value.key === group.key ? hideValue() : showValue(group)}
+          remembered={valueChoices.data?.choices ?? []} onForget={choice => forgetChoice.mutate(choice)} />}
+
+        {suggestionsWaiting > 0 && <p data-access-suggestions className="rounded-lg border border-warning/50 bg-warning-subtle px-3 py-2 text-sm text-warning">
+          {suggestionsWaiting} {suggestionsWaiting === 1 ? 'person' : 'people'} from this import {suggestionsWaiting === 1 ? 'was' : 'were'} suggested for higher access.
+          They registered as Employee. <Link href={`/ems/access?batch=${encodeURIComponent(id)}`} className="font-semibold underline">Review access</Link>
+        </p>}
 
         {batch && <OnboardingHierarchyChart batch={batch} busy={foregroundBusy} dirty={editorDirty} onViewRecord={visitChartRecord} />}
 
@@ -1976,9 +2028,9 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
               </NativeSelect>
             </div>
             <div className="min-w-0 text-xs font-medium text-muted-foreground"><label htmlFor="onboarding-filter-issue">Issue type</label>
-              <NativeSelect id="onboarding-filter-issue" disabled={foregroundBusy} value={filters.issue} onChange={event => changeFilters({...filters, issue: event.target.value as IssueType})}
+              <NativeSelect id="onboarding-filter-issue" disabled={foregroundBusy} value={filters.issue} onChange={event => changeFilters({...filters, issue: event.target.value as IssueFilter})}
                 className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm font-normal text-foreground">
-                {ISSUE_TYPES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {ISSUE_GROUPS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </NativeSelect>
             </div>
             <div className="min-w-0 text-xs font-medium text-muted-foreground lg:hidden"><label htmlFor="onboarding-filter-sort">Sort</label>
@@ -2015,9 +2067,15 @@ export default function EmsOnboardingBatchPage({ params }: { params: Promise<{ i
             </fieldset>
             <p id="reporting-filter-help" className="text-xs text-muted-foreground">Full branch includes the selected person and their known descendants. Direct reports shows the next level. Only this import's records are listed.</p>
           </div>
+          {filters.value && <div className="flex min-w-0 flex-wrap gap-1.5" data-value-chip>
+            <Button variant="outline" type="button" disabled={foregroundBusy} onClick={() => hideValue()} aria-label="Stop showing only this value"
+              className="h-auto max-w-full whitespace-normal break-words rounded-full border border-warning/50 bg-warning-subtle px-2.5 py-1 text-left text-xs text-warning disabled:opacity-50">
+              Value: “{filters.value.label}” ({VALUE_FIX_FIELD_LABELS[filters.value.field]}) <span aria-hidden="true">×</span>
+            </Button>
+          </div>}
           {advancedFilterCount > 0 && <div aria-label="Active additional filters" className="flex min-w-0 flex-wrap gap-1.5">
-            {filters.reportingTarget && <Button variant="ghost" type="button" disabled={foregroundBusy} onClick={() => changeFilters({...filters, reportingTarget: '', reportingLabel: ''})}
-              aria-label="Remove reporting branch filter" className="max-w-full break-words rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-left text-xs text-primary disabled:opacity-50 h-auto whitespace-normal">
+            {filters.reportingTarget && <Button variant="secondary" type="button" disabled={foregroundBusy} onClick={() => changeFilters({...filters, reportingTarget: '', reportingLabel: ''})}
+              aria-label="Remove reporting branch filter" className="max-w-full break-words rounded-full border border-primary/30 px-2.5 py-1 text-left text-xs text-primary disabled:opacity-50 h-auto whitespace-normal">
               Branch: {isReportingBody(selectedTarget) ? reportingBodyLabel(selectedTarget) : filterModel.people.find(person => person.target === selectedTarget)?.label || filters.reportingLabel || 'Selected person'} · {filters.scope === 'DIRECT' ? 'Direct reports' : 'Full branch'} <span aria-hidden="true">×</span>
             </Button>}
           </div>}

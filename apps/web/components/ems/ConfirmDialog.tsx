@@ -33,22 +33,20 @@ export default function ConfirmDialog({
         <h2 id={titleId} className="text-base font-semibold text-foreground">{title}</h2>
         <p className="text-sm text-muted-foreground whitespace-pre-line">{message}</p>
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="ghost"
+          <Button variant="outline"
             ref={keepButton}
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="px-4 py-2 rounded-xl border border-border text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50 h-auto whitespace-normal"
+            className="px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal"
           >
             {keepLabel}
           </Button>
-          <Button variant="ghost"
+          <Button variant={tone === "danger" ? "destructive-solid" : "default"}
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`h-auto whitespace-normal px-4 py-2 rounded-xl text-sm font-semibold text-primary-foreground disabled:opacity-50 ${
-              tone === "danger" ? "bg-danger hover:bg-danger" : "bg-info hover:bg-info"
-            }`}
+            className="h-auto whitespace-normal px-4 py-2 rounded-xl text-sm font-semibold"
           >
             {busy ? "Working…" : confirmLabel}
           </Button>

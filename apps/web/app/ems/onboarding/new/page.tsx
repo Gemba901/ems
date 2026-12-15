@@ -13,7 +13,7 @@ import {
 } from "@/services/ems.service";
 import { ArrowLeft, Loader2, Upload, AlertCircle, FileSpreadsheet, CheckCircle2, Info, ArrowDown } from "lucide-react";
 import {
-  findHeaderRow, scoreHeaderRow, MAPPABLE_FIELDS, MapField, NameOrder, requiredFields, findMappingConflicts,
+  findHeaderRow, scoreHeaderRow, pickHeaderSheet, MAPPABLE_FIELDS, MapField, NameOrder, requiredFields, findMappingConflicts,
 } from "../column-map";
 import {
   importHeaderCells, initialImportMapping, buildImportRows, packImportRows,
@@ -284,7 +284,9 @@ export default function NewOnboardingImportPage() {
       const wb = XLSX.read(buffer, { type: "array", cellNF: true });
       setWorkbook(wb);
 
-      const first = wb.SheetNames[0];
+      // Open the sheet that has the headings (e.g. the template's employee sheet, not its Instructions); HR can still switch.
+      const first = pickHeaderSheet(wb.SheetNames.map(name => ({ name,
+        grid: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, blankrows: true, defval: "" }) }))) ?? wb.SheetNames[0];
       setSheetName(first);
       loadSheet(wb, first);
     } catch (e: any) {
@@ -491,7 +493,7 @@ export default function NewOnboardingImportPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4">
             <div><p className="text-sm font-semibold text-primary">First import for this organization?</p>
               <p className="text-xs text-primary">Set up the departments in your employee sheet before importing.</p></div>
-            <Link href="/ems/onboarding/departments" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary">Set up departments</Link>
+            <Link href="/ems/onboarding/departments" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Set up departments</Link>
           </div>
         )}
 
@@ -553,10 +555,10 @@ export default function NewOnboardingImportPage() {
                       />
                     </label>
                     <div className="flex flex-wrap items-center justify-center gap-3">
-                      <Button variant="ghost"
+                      <Button variant="default"
                         type="button"
                         onClick={() => document.getElementById("import-review")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary h-auto whitespace-normal"
+                        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold h-auto whitespace-normal"
                       >
                         Review columns & preview <ArrowDown className="h-4 w-4" />
                       </Button>
@@ -578,10 +580,10 @@ export default function NewOnboardingImportPage() {
                       <p className="text-sm font-semibold text-foreground">Spreadsheet to import</p>
                       <p className="text-xs text-muted-foreground">Drag your filled-in file here, or</p>
                     </div>
-                    <Button variant="ghost"
+                    <Button variant="default"
                       type="button"
                       onClick={() => fileInput.current?.click()}
-                      className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary h-auto whitespace-normal"
+                      className="rounded-xl px-5 py-2.5 text-sm font-semibold h-auto whitespace-normal"
                     >
                       Choose file
                     </Button>
@@ -1053,10 +1055,10 @@ export default function NewOnboardingImportPage() {
                 </div>
               )}
 
-              <Button variant="ghost"
+              <Button variant="default"
                 onClick={handleUpload}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-info text-info-foreground hover:bg-info disabled:opacity-50 h-auto whitespace-normal"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50 h-auto whitespace-normal"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                 Import {rows.length} rows
@@ -1074,10 +1076,10 @@ export default function NewOnboardingImportPage() {
                     Nothing is lost. Open the import and use <span className="font-semibold">Validate all</span> to check them again.
                     Don’t import this file again, or you’ll have two copies.
                   </p>
-                  <Button variant="ghost"
+                  <Button variant="default"
                     type="button"
                     onClick={() => router.push(`/ems/onboarding/${savedImport.id}`)}
-                    className="mt-2 rounded-lg bg-info px-3 py-1.5 text-xs font-semibold text-info-foreground hover:bg-info h-auto whitespace-normal"
+                    className="mt-2 rounded-lg px-3 py-1.5 text-xs font-semibold h-auto whitespace-normal"
                   >
                     Open the import
                   </Button>

@@ -429,6 +429,63 @@ describe('AlertsService follow-up actions', () => {
   });
 });
 
+describe('AlertsService intelligence read', () => {
+  const make = () => {
+    const fixture = setup();
+    const alert = {
+      id: 'active-alert',
+      organizationId: 'org-1',
+      assignmentId: 'kpi-1',
+      departmentId: 'dept-1',
+      ownerId: 'emp-owner',
+      escalatedToId: null,
+      status: 'OPEN',
+      openedAt: NOW,
+    };
+    fixture.alerts.push(
+      alert,
+      { ...alert, id: 'closed-alert', status: 'CLOSED' },
+      { ...alert, id: 'other-tenant-alert', organizationId: 'org-2' },
+    );
+    return fixture;
+  };
+
+  it('reads active records in the current tenant without syncing or loading event notes', async () => {
+    const { service, db, events } = make();
+    const sync = jest.spyOn(service, 'sync');
+    const rows = await service.listForIntelligence(user('u-ghost', Role.ADMIN));
+    expect(rows.map((row) => row.id)).toEqual(['active-alert']);
+    expect(db.lexMonitoringAlert.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', status: { not: 'CLOSED' } },
+      orderBy: { openedAt: 'desc' },
+    });
+    expect(sync).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.lexMonitoringAlert.create).not.toHaveBeenCalled();
+    expect(db.lexMonitoringAlert.update).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
+  it.each(['u-owner', 'u-manager', 'u-verifier'])(
+    'allows the scoped handler %s',
+    async (userId) => {
+      const { service } = make();
+      expect(
+        (await service.listForIntelligence(user(userId))).map((row) => row.id),
+      ).toEqual(['active-alert']);
+    },
+  );
+
+  it('does not expose alerts to unrelated employees or another department HOD', async () => {
+    const { service } = make();
+    expect(await service.listForIntelligence(user('u-stranger'))).toEqual([]);
+    expect(await service.listForIntelligence(user('u-hod2', Role.HOD))).toEqual(
+      [],
+    );
+    expect(await service.listForIntelligence(user('u-ghost'))).toEqual([]);
+  });
+});
+
 describe('AlertsService.list scope', () => {
   const ids = async (u: AccessTokenPayload, status?: string) => {
     const { service } = setup();

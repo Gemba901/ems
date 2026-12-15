@@ -293,7 +293,7 @@ function TaskDetails({
             <Button
               type="submit"
               disabled={savingComment || !comment.trim() || !token}
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-info px-4 text-xs font-semibold text-primary-foreground transition hover:bg-info disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-info px-4 text-xs font-semibold text-primary-foreground transition hover:bg-info/90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {savingComment ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

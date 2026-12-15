@@ -1,5 +1,6 @@
 "use client";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ErrorState } from "@/components/patterns/ErrorState";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { LoadingState } from "@/components/patterns/LoadingState";
@@ -54,21 +55,18 @@ function StandardsAndRoutines() {
         }
       />
 
-      <div role="group" aria-label="Standards and routines" className="flex gap-1 border-b border-border pb-2">
-        {(["standards", "routines"] as Tab[]).map((t) => (
-          <Button
-            key={t}
-            type="button"
-            variant={tab === t ? "secondary" : "ghost"}
-            aria-pressed={tab === t}
-            onClick={() => switchTab(t)}
-          >
-            {t === "standards" ? "Standards" : "Routines"}
-          </Button>
-        ))}
-      </div>
-
-      {tab === "standards" ? <StandardsTab areaId={areaId} setAreaId={setAreaId} /> : <RoutinesTab areaId={areaId} setAreaId={setAreaId} />}
+      <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)} className="gap-4">
+        <TabsList variant="line" aria-label="Standards and routines" className="w-full justify-start border-b border-border">
+          {(["standards", "routines"] as Tab[]).map((t) => (
+            <TabsTrigger key={t} value={t} className="flex-none px-3">
+              {t === "standards" ? "Standards" : "Routines"}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={tab}>
+          {tab === "standards" ? <StandardsTab areaId={areaId} setAreaId={setAreaId} /> : <RoutinesTab areaId={areaId} setAreaId={setAreaId} />}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

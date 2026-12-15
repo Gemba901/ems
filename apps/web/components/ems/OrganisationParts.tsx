@@ -107,7 +107,7 @@ function IssueItem({ issue, action, onBranch }: { issue: DepartmentIssue; action
   const shown = all || hidden <= 0 ? branches : branches.slice(0, SHOWN_BRANCHES);
   return <li className="text-sm">
     <div className="flex items-start gap-2">
-      <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${issue.kind === "EMPTY" ? "bg-muted-foreground" : "bg-warning"}`} />
+      <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${issue.kind === "EMPTY" ? "bg-muted-foreground" : "bg-warning-mark"}`} />
       {/* Text, branch links and the (i) flow as one line of text: no button padding, so commas sit tight and (i) always follows the words. */}
       <span className="min-w-0 text-foreground">
         {issue.lead && branches.length ? <>{issue.lead}{issue.kind === "NO_HOD" ? ":" : ""}{" "}

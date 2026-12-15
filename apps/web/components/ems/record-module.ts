@@ -258,9 +258,23 @@ export function withReturn(href: string, from: string, edit = false) {
   return `${path}?${params.toString()}`;
 }
 
-/** Only our own life-cycle pages, or a person's profile in Master Data, count as somewhere to go back to. */
+/**
+ * Only our own life-cycle pages (optionally at a section, e.g. #people), or a person's profile in Master Data, count
+ * as somewhere to go back to.
+ */
 export const safeReturn = (from: string | null | undefined) =>
-  from && (/^\/ems\/lifecycle\/[a-z-]+(\?[^#]*)?$/.test(from) || PROFILE_RETURN.test(from)) ? from : null;
+  from && (/^\/ems\/lifecycle\/[a-z-]+(\?[^#]*)?(#[a-z-]+)?$/.test(from) || PROFILE_RETURN.test(from)) ? from : null;
+
+/** The People list's section on a module page: "Back to the list" lands there, not at the top of the page. */
+export const PEOPLE_SECTION = "people";
+
+/** Adds who HR just left (`prev`) to the next person's address in a fill queue, so they can step back to them. */
+export function withPrevious(href: string, previousId: string) {
+  const [path, query = ""] = href.split("?");
+  const params = new URLSearchParams(query);
+  params.set("prev", previousId);
+  return `${path}?${params.toString()}`;
+}
 
 const PROFILE_RETURN = /^\/ems\/employees\/[^/?#]+\?tab=master-data(#[a-z-]+)?$/;
 

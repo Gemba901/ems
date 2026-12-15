@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { TenantImage } from "@/components/files/TenantImage";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { peekPlace, rememberPlace, takePlace } from "@/lib/profile-place";
 import { useToast } from "@/contexts/toast.context";
 import {
   EmsService, EmployeeProfile, CompletionResult, Reportee, PublicHoliday,
@@ -25,6 +26,9 @@ import { Loader2, Camera, Mail, Phone, Hash, CalendarDays } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Tab = "overview" | "profile" | "modules" | "analytics" | "leave" | "committees";
+const TABS: Tab[] = ["overview", "profile", "modules", "analytics", "leave", "committees"];
+/** The name My profile's remembered spot is kept under (see lib/profile-place.ts). */
+const MY_PROFILE = "my-profile";
 
 const GENDER_LABELS = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -531,12 +535,27 @@ export function MyProfileView({ modules, analytics, completeness, breadcrumbs }:
 } = {}) {
   const { accessToken } = useAuthStore();
   const { hasModule } = useOrgModules();
-  const [tab, setTab] = useState<Tab>("overview");
+  // Back from one of my records ("Back to my profile"): reopen the tab I was on, then scroll to where I was.
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = peekPlace(MY_PROFILE)?.tab;
+    return TABS.includes(saved as Tab) ? (saved as Tab) : "overview";
+  });
   const tabsAnchor = useRef<HTMLDivElement>(null);
+  const tabNow = useRef(tab);
+  // Opening a record from here ("Open Bio-data & Contacts"): remember the tab and the exact spot.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (link?.getAttribute("href")?.includes(`from=${MY_PROFILE}`)) rememberPlace(MY_PROFILE, window.scrollY, tabNow.current);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
 
   /** Once the tabs have stuck to the top, a new tab starts from its own top rather than mid-page. */
   function changeTab(next: Tab) {
     setTab(next);
+    tabNow.current = next;
     const anchor = tabsAnchor.current;
     if (anchor && anchor.getBoundingClientRect().top < 0 && window.matchMedia("(min-width: 1024px)").matches)
       requestAnimationFrame(() => window.scrollTo({ top: anchor.getBoundingClientRect().top + window.scrollY, behavior: "auto" }));
@@ -550,12 +569,23 @@ export function MyProfileView({ modules, analytics, completeness, breadcrumbs }:
 
   const employee = data?.employee ?? null;
   const completion = data?.completion ?? null;
+  const ready = !!employee && !!completion;
+  useEffect(() => {
+    if (!ready) return;
+    const saved = takePlace(MY_PROFILE);
+    if (!saved) return;
+    // Twice: cards that load a moment later push the page down.
+    const go = () => window.scrollTo({ top: saved.y });
+    requestAnimationFrame(go);
+    const later = window.setTimeout(go, 300);
+    return () => window.clearTimeout(later);
+  }, [ready]);
   const error = queryError instanceof Error ? queryError.message : null;
 
   const tabs = [
     { key: "overview" as const, label: "Overview", show: true },
     { key: "profile" as const, label: "Profile", show: true },
-    { key: "modules" as const, label: "Modules", show: !!modules },
+    { key: "modules" as const, label: "Records", show: !!modules },
     { key: "analytics" as const, label: "Analytics", show: !!analytics },
     { key: "leave" as const, label: "Leave", show: hasModule("LEAVE") },
     { key: "committees" as const, label: "Committees", show: (employee?.committeeMembers.length ?? 0) > 0 },

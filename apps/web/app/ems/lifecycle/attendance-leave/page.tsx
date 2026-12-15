@@ -80,9 +80,9 @@ export default function AttendanceLeavePage() {
     <ProtectedRoute>
       <DashboardPageTemplate
         header={{
-          title: "Attendance & leave",
+          title: "Attendance & Leave",
           description: DESCRIPTIONS[view],
-          breadcrumbs: [{ label: "EMS", href: emsHome }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Attendance & leave" }],
+          breadcrumbs: [{ label: "EMS", href: emsHome }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Attendance & Leave" }],
           actions: hasLeave || hasWork ? actions : undefined,
         }}
         stats={[...leaveStats, ...attendanceStats]}

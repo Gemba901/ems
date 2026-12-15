@@ -38,7 +38,7 @@ const section = (code: string, title: string, owners: string): LifecycleSection 
 
 export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
   {
-    slug: "onboarding", number: 0, title: "Employee onboarding information", shortTitle: "Onboarding",
+    slug: "onboarding", number: 0, title: "Onboarding Details", shortTitle: "Onboarding Details",
     purpose: "The minimum company and employee information needed to register each employee on BEES.",
     sections: [
       section("1.1", "Company & employee identity", "Company HR"),
@@ -49,8 +49,8 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     href: "/ems/lifecycle/onboarding", status: "available",
   },
   {
-    slug: "recruitment-joining", number: 1, title: "Manpower requisition, recruitment, background & joining",
-    shortTitle: "Recruitment & joining",
+    slug: "recruitment-joining", number: 1, title: "Recruitment & Hiring",
+    shortTitle: "Recruitment & Hiring",
     purpose: "Record how the employee was sourced, selected, checked, inducted and confirmed.",
     sections: [
       section("1.1", "Manpower requisition & requirement", "HOD / HR"),
@@ -61,7 +61,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "personal-contact-address", number: 2, title: "Personal, contact & address", shortTitle: "Personal & contact",
+    slug: "personal-contact-address", number: 2, title: "Bio-data & Contacts", shortTitle: "Bio-data & Contacts",
     purpose: "Maintain necessary personal identity, communication and address information.",
     sections: [
       section("2.1", "Personal information", "Employee / HR"),
@@ -71,7 +71,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "family-emergency-guarantor", number: 3, title: "Family, emergency & guarantor", shortTitle: "Family & emergency",
+    slug: "family-emergency-guarantor", number: 3, title: "Family & Emergency Contacts", shortTitle: "Family & Emergency Contacts",
     purpose: "Maintain family, next-of-kin, emergency and employee guarantor information.",
     sections: [
       section("3.1", "Family & dependants", "Employee"),
@@ -81,7 +81,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "employment-organisation-job", number: 4, title: "Employment, organisation & job control", shortTitle: "Employment & job",
+    slug: "employment-organisation-job", number: 4, title: "Position & Contract", shortTitle: "Position & Contract",
     purpose: "Control employment terms, organisation placement, authority, job description and work pattern.",
     sections: [
       section("4.1", "Employment & contract", "HR"),
@@ -91,7 +91,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "identity-statutory-licences", number: 5, title: "Identity, statutory, passport & licences", shortTitle: "Identity & licences",
+    slug: "identity-statutory-licences", number: 5, title: "Identity & Compliance", shortTitle: "Identity & Compliance",
     purpose: "Control legal identity, statutory registration, police clearance, permits and renewable licences.",
     sections: [
       section("5.1", "Identity & statutory", "Employee / HR"),
@@ -101,7 +101,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "education-skills", number: 6, title: "Education, skills & capability", shortTitle: "Education & skills",
+    slug: "education-skills", number: 6, title: "Qualifications & Skills", shortTitle: "Qualifications & Skills",
     purpose: "Record verified qualifications, essential skills and current capability.",
     sections: [
       section("6.1", "Education & professional qualification", "Employee / HR"),
@@ -110,7 +110,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "health-safety", number: 7, title: "Health, safety & well-being", shortTitle: "Health & safety",
+    slug: "health-safety", number: 7, title: "Health & Safety", shortTitle: "Health & Safety",
     purpose: "Maintain only the necessary fitness, safety, PPE and workplace restriction controls.",
     sections: [
       section("7.1", "Fitness for work", "Authorised HR / Medical"),
@@ -119,7 +119,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "training-development", number: 8, title: "Training, development & succession", shortTitle: "Training & development",
+    slug: "training-development", number: 8, title: "Learning & Development", shortTitle: "Learning & Development",
     purpose: "Track mandatory learning, development plans, career movement and succession readiness.",
     sections: [
       section("8.1", "Training", "Manager / HR"),
@@ -128,7 +128,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "attendance-leave", number: 9, title: "Attendance, leave & working time", shortTitle: "Attendance & leave",
+    slug: "attendance-leave", number: 9, title: "Attendance & Leave", shortTitle: "Attendance & Leave",
     purpose: "Summarise attendance, working-time concerns and each employee's leave position.",
     sections: [
       section("9.1", "Attendance & working time", "HR / Manager"),
@@ -137,7 +137,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     href: "/ems/lifecycle/attendance-leave", requiresAnyModule: ["LEAVE", "WORK"], status: "available",
   },
   {
-    slug: "performance-engagement", number: 10, title: "Performance, improvement & engagement", shortTitle: "Performance & engagement",
+    slug: "performance-engagement", number: 10, title: "Performance & Engagement", shortTitle: "Performance & Engagement",
     purpose: "Show performance results, improvement contribution and development actions.",
     sections: [
       section("10.1", "Performance", "Manager / HR"),
@@ -146,7 +146,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "recognition-grievance-discipline", number: 11, title: "Recognition, grievance & discipline", shortTitle: "Recognition & discipline",
+    slug: "recognition-grievance-discipline", number: 11, title: "Recognition, Grievance & Discipline", shortTitle: "Recognition & Discipline",
     purpose: "Record recognition and restricted employee-relations actions fairly and accurately.",
     sections: [
       section("11.1", "Recognition", "Manager / HR"),
@@ -156,7 +156,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "documents-policies-access", number: 12, title: "Documents, policies, assets & access", shortTitle: "Documents & access",
+    slug: "documents-policies-access", number: 12, title: "Documents & Assets", shortTitle: "Documents & Assets",
     purpose: "Control employee documents, acknowledgements, company property and system access.",
     sections: [
       section("12.1", "Document control", "Employee / HR"),
@@ -166,7 +166,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "payroll-benefits", number: 13, title: "Payroll, benefits & insurance reference", shortTitle: "Payroll & benefits",
+    slug: "payroll-benefits", number: 13, title: "Pay & Benefits", shortTitle: "Pay & Benefits",
     purpose: "Keep essential payroll and benefit references without duplicating detailed payroll transactions.",
     sections: [
       section("13.1", "Payroll reference", "Restricted HR / Payroll"),
@@ -175,7 +175,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
     status: "coming",
   },
   {
-    slug: "exit-separation", number: 14, title: "Exit, clearance & separation", shortTitle: "Exit & separation",
+    slug: "exit-separation", number: 14, title: "Exit & Offboarding", shortTitle: "Exit & Offboarding",
     purpose: "Control notice, exit interview, clearance, final settlement, access removal and closure.",
     sections: [
       section("14.1", "Separation", "HR / Manager"),

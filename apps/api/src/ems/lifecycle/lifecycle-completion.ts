@@ -145,14 +145,14 @@ export const COMPLETION_GROUPS: Record<string, readonly RecordField[]> =
   );
 
 const SHORT_TITLES: Record<string, string> = {
-  onboarding: 'Onboarding information',
-  'recruitment-joining': 'Recruitment & joining',
-  'personal-contact-address': 'Personal & contact',
-  'family-emergency-guarantor': 'Family & emergency',
-  'employment-organisation-job': 'Employment & job',
-  'identity-statutory-licences': 'Identity & licences',
-  'education-skills': 'Education & skills',
-  'training-development': 'Training & development',
+  onboarding: 'Onboarding Details',
+  'recruitment-joining': 'Recruitment & Hiring',
+  'personal-contact-address': 'Bio-data & Contacts',
+  'family-emergency-guarantor': 'Family & Emergency Contacts',
+  'employment-organisation-job': 'Position & Contract',
+  'identity-statutory-licences': 'Identity & Compliance',
+  'education-skills': 'Qualifications & Skills',
+  'training-development': 'Learning & Development',
 };
 
 export const COMPLETION_GROUP_LABELS: Record<string, string> =

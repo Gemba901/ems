@@ -62,14 +62,14 @@ export type GroupKey =
   | "employment-organisation-job" | "identity-statutory-licences" | "education-skills" | "training-development";
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
-  "onboarding":                  "Onboarding information",
-  "recruitment-joining":         "Recruitment & joining",
-  "personal-contact-address":    "Personal & contact",
-  "family-emergency-guarantor":  "Family & emergency",
-  "employment-organisation-job": "Employment & job",
-  "identity-statutory-licences": "Identity & licences",
-  "education-skills":            "Education & skills",
-  "training-development":        "Training & development",
+  "onboarding":                  "Onboarding Details",
+  "recruitment-joining":         "Recruitment & Hiring",
+  "personal-contact-address":    "Bio-data & Contacts",
+  "family-emergency-guarantor":  "Family & Emergency Contacts",
+  "employment-organisation-job": "Position & Contract",
+  "identity-statutory-licences": "Identity & Compliance",
+  "education-skills":            "Qualifications & Skills",
+  "training-development":        "Learning & Development",
 };
 
 export const EMPLOYMENT_STATUS_LABELS: Record<EmploymentStatus, string> = {

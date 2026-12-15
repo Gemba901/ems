@@ -51,7 +51,7 @@ export function CompletionByModule({ completion, viewer }: { completion: Lifecyc
         {moduleRows(completion).map((row) => (
           <li key={row.slug} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding information" : `Module ${row.number} · ${row.shortTitle}`}</span>
+              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding Details" : `Module ${row.number} · ${row.shortTitle}`}</span>
               <Badge variant={completionTone(row.percent)}>{row.percent}%</Badge>
             </div>
             <Progress value={row.percent} aria-label={`${row.shortTitle}: ${row.percent}% complete`} />

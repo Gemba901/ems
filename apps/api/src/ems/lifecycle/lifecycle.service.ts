@@ -8,6 +8,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { Role } from 'src/common/enum/role.enum';
 import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
 import {
+  JD_ACKNOWLEDGED_SELECT,
   lifecycleCompletion,
   type CompletionGap,
 } from './lifecycle-completion';
@@ -45,7 +46,7 @@ const RECORD_SELECT = {
   jobTitle: true,
   level: true,
   grade: true,
-  jobDescription: true,
+  ...JD_ACKNOWLEDGED_SELECT,
   beesAccessLevel: true,
   hodName: true,
   hodDesignation: true,

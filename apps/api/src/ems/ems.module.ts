@@ -16,10 +16,12 @@ import { RateLimitModule } from 'src/common/rate-limit/rate-limit.module';
 import { EmsOrgChartModule } from './org-chart/org-chart.module';
 import { EmsLifecycleService } from './lifecycle/lifecycle.service';
 import { EmsLifecycleController } from './lifecycle/lifecycle.controller';
+import { EmsEmploymentService } from './employment/employment.service';
+import { EmsEmploymentController } from './employment/employment.controller';
 
 @Module({
   imports: [TenancyModule, ConfigModule, PrismaModule, DwmsModule, NotificationsModule, RateLimitModule, EmsOrgChartModule],
-  providers: [EmsRegistrationService, EmsService, EmsInvitationsService, EmsAccountLinksService, ModuleGuard, EmsLifecycleService],
-  controllers: [EmsController, EmsInvitationsController, EmsDepartmentDirectoryController, EmsLifecycleController],
+  providers: [EmsRegistrationService, EmsService, EmsInvitationsService, EmsAccountLinksService, ModuleGuard, EmsLifecycleService, EmsEmploymentService],
+  controllers: [EmsController, EmsInvitationsController, EmsDepartmentDirectoryController, EmsLifecycleController, EmsEmploymentController],
 })
 export class EmsModule {}

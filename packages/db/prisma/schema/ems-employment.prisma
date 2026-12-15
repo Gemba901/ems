@@ -1,0 +1,88 @@
+// EMS Module 4 — Employment, organisation & job control.
+// New tables only; no new Employee columns. One migration for this branch.
+
+// 4.1 One contract per employee. A null end date means no end date. Renewal status is calculated, never stored.
+model EmsEmploymentContract {
+  id              String   @id @default(uuid())
+  organizationId  String
+  employeeId      String   @unique
+  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate       DateTime @db.Date
+  endDate         DateTime? @db.Date
+  updatedByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId, endDate])
+}
+
+// 4.2 Dated reporting trail, written by the Module 4 screen (v1). Reporting values are
+// "employee:<id>" or a reporting body (BOARD, ...); labels are kept as they read at the time.
+model EmsReportingChange {
+  id                 String    @id @default(uuid())
+  organizationId     String
+  employeeId         String
+  employee           Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  fromReporting      String?
+  fromReportingLabel String?
+  toReporting        String?
+  toReportingLabel   String?
+  fromDepartmentId   String?
+  fromDepartmentName String?
+  toDepartmentId     String?
+  toDepartmentName   String?
+  effectiveDate      DateTime  @db.Date
+  reason             String?
+  changedByUserId    String
+  changedAt          DateTime  @default(now())
+
+  @@index([organizationId, employeeId, effectiveDate])
+}
+
+// 4.3 One job description per position (department + job title, matched ignoring case and spacing).
+model EmsJobDescription {
+  id             String     @id @default(uuid())
+  organizationId String
+  departmentId   String
+  department     Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  positionKey    String
+  jobTitle       String
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  versions       EmsJobDescriptionVersion[]
+
+  @@unique([organizationId, departmentId, positionKey])
+}
+
+// Each version is either an uploaded file (/api/uploads/files/<id>) or typed text.
+model EmsJobDescriptionVersion {
+  id                String            @id @default(uuid())
+  organizationId    String
+  jobDescriptionId  String
+  jobDescription    EmsJobDescription @relation(fields: [jobDescriptionId], references: [id], onDelete: Cascade)
+  version           Int
+  fileUrl           String?
+  fileName          String?
+  body              String?
+  publishedAt       DateTime          @default(now())
+  publishedByUserId String
+  issues            EmsJobDescriptionIssue[]
+
+  @@unique([jobDescriptionId, version])
+}
+
+// A version issued to one employee, and when they acknowledged it.
+model EmsJobDescriptionIssue {
+  id             String                   @id @default(uuid())
+  organizationId String
+  versionId      String
+  version        EmsJobDescriptionVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee                 @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  issuedAt       DateTime                 @default(now())
+  issuedByUserId String
+  acknowledgedAt DateTime?
+
+  @@unique([versionId, employeeId])
+  @@index([organizationId, employeeId])
+}

@@ -32,11 +32,11 @@ function fixture(){
   return {employee,db,service,update};
 }
 test('ordinary profile save after an independent status change retains the new status',async()=>{
-  const f=fixture();const draft=plainToInstance(UpdateEmployeeEmsDto,{jobTitle:'Supervisor',dateOfBirth:'',dateJoined:''});
+  const f=fixture();const draft=plainToInstance(UpdateEmployeeEmsDto,{plantBranch:'ROTO',dateOfBirth:'',dateJoined:''});
   f.employee.employmentStatus='RETIRED';
   const result=await f.service.updateEmployee('person','org',draft);
-  expect(result.employee).toMatchObject({jobTitle:'Supervisor',employmentStatus:'RETIRED'});
-  expect(f.update.mock.calls[0][0].data).toEqual({jobTitle:'Supervisor'});
+  expect(result.employee).toMatchObject({plantBranch:'ROTO',employmentStatus:'RETIRED'});
+  expect(f.update.mock.calls[0][0].data).toEqual({plantBranch:'ROTO'});
 });
 test('API rejects a future birth date before any write',async()=>{
   const f=fixture();await expect(f.service.updateEmployee('person','org',{dateOfBirth:'9999-01-01'})).rejects.toThrow('cannot be in the future');
@@ -46,4 +46,13 @@ test('a future joined date remains allowed and does not activate an inactive emp
   const f=fixture();f.employee.employmentStatus='RETIRED';
   await f.service.updateEmployee('person','org',{dateJoined:'2099-01-01'});
   expect(f.employee.dateJoined).toEqual(new Date('2099-01-01'));expect(f.employee.employmentStatus).toBe('RETIRED');
+});
+
+test('profile save cannot change Module 4 fields, but may echo them unchanged',async()=>{
+  const f=fixture();Object.assign(f.employee,{level:'L3',grade:'G5',jobDescription:'Old text'});
+  for(const change of [{jobTitle:'Supervisor'},{level:'L4'},{grade:'G6'},{jobDescription:'New text'},{reportingManagerId:'boss'}])
+    await expect(f.service.updateEmployee('person','org',change)).rejects.toThrow('Employment & job');
+  expect(f.update).not.toHaveBeenCalled();
+  await f.service.updateEmployee('person','org',{jobTitle:' Inspector ',level:'L3',grade:'G5',jobDescription:'Old text',reportingManagerId:'',plantBranch:'ROTO'});
+  expect(f.update.mock.calls[0][0].data).toEqual({plantBranch:'ROTO'});
 });

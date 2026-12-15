@@ -53,6 +53,9 @@ model Employee {
   employmentStatus   EmploymentStatus @default(ACTIVE)
   employmentStatusRevision Int @default(0)
   employmentStatusChanges EmsEmploymentStatusChange[]
+  emsEmploymentContract   EmsEmploymentContract?
+  emsReportingChanges     EmsReportingChange[]
+  emsJobDescriptionIssues EmsJobDescriptionIssue[]
   employmentType     EmploymentType?
   jobTitle           String?
   dateJoined         DateTime?
@@ -233,6 +236,7 @@ model Employee {
 
 model Department {
   hodAssignments EmsDepartmentHod[]
+  emsJobDescriptions EmsJobDescription[]
   id                String  @id @default(uuid())
   name              String
   organizationId    String

@@ -1,7 +1,6 @@
 import { EmsRegistrationService } from './ems-registration.service';
 import { Optional } from '@nestjs/common';
 import { UpdateDepartmentHodDto, UpdateEmployeeRelieversDto, UpdateEmployeeHodDto } from './dto/onboarding.dto';
-import { UpdateEmployeeReportingDto } from './dto/onboarding.dto';
 import { TenantRequired } from 'src/tenancy/tenant-route.decorator';
 import { TrustedTenantContextGuard } from 'src/tenancy/trusted-tenant-context.guard';
 import { TenantGuard } from 'src/tenancy/tenant.guard';
@@ -127,13 +126,6 @@ export class EmsController {
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
   async getEmployeeReporting(@Param('id') id: string, @CurrentUser() user: { organizationId: string }) {
     return this.ems.getEmployeeReporting(id, user.organizationId);
-  }
-
-  @Patch('employees/:id/reporting')
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
-  async updateEmployeeReporting(@Param('id') id: string, @Body() dto: UpdateEmployeeReportingDto,
-    @CurrentUser() user: { organizationId: string }) {
-    return this.ems.updateEmployeeReporting(id, user.organizationId, dto.target);
   }
 
   /** PATCH /ems/employees/:id — update employee EMS data */

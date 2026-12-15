@@ -2,7 +2,6 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 
 import { PageHeader } from "@/components/patterns/PageHeader";
@@ -143,9 +142,7 @@ export default function EmployeeDetailPage() {
   const [editingPersonal, setEditingPersonal] = useState(false);
   const [personalForm, setPersonalForm] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [editingRole, setEditingRole] = useState(false);
-  const [editingDept, setEditingDept] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState<number>(5);
-  const [selectedDeptId, setSelectedDeptId] = useState<string>("");
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetResult, setResetResult] = useState<{ tempPassword: string; expiresInMinutes: number } | null>(null);
   const [resetCopied, setResetCopied] = useState(false);
@@ -167,12 +164,6 @@ export default function EmployeeDetailPage() {
     queryKey: ["employee", id],
     queryFn: () => EmployeeService.getById(id!, accessToken!),
     enabled: !!accessToken && !!id,
-  });
-
-  const { data: departments = [] } = useQuery({
-    queryKey: ["departments", viewer?.organizationId],
-    queryFn: () => EmployeeService.getDepartments(viewer!.organizationId!, accessToken!),
-    enabled: !!accessToken && !!viewer?.organizationId,
   });
 
   const { data: employeesData } = useQuery({
@@ -201,6 +192,9 @@ export default function EmployeeDetailPage() {
   const systemRole = userOrg?.role?.name?.toUpperCase() ?? "—";
   const systemRoleId = userOrg?.role?.id ?? 5;
   const canEditAvatar = viewer?.userId === empRaw?.userId;
+  // Department, reporting, job title, level, grade and the JD belong to Module 4, which keeps their trail.
+  const employmentHref = `/ems/lifecycle/employment-organisation-job?employee=${encodeURIComponent(id ?? "")}`;
+  const employmentLink = <Link href={employmentHref} className="font-semibold text-primary underline">Change in Employment &amp; job</Link>;
 
   // Initialise EMS form once
   if (employee && !formInitialized) {
@@ -212,7 +206,6 @@ export default function EmployeeDetailPage() {
       nationalId: employee.nationalId ?? "",
       nationality: employee.nationality ?? "",
       employmentType: employee.employmentType ?? undefined,
-      jobTitle: employee.jobTitle ?? "",
       dateJoined: employee.dateJoined ? employee.dateJoined.split("T")[0] : "",
       plantBranch: employee.plantBranch ?? "",
       workStation: employee.workStation ?? "",
@@ -221,9 +214,6 @@ export default function EmployeeDetailPage() {
       subSection: employee.subSection ?? "",
       shift: employee.shift ?? "",
       hrRecordOwnerId: employee.hrRecordOwnerId ?? "",
-      jobDescription: employee.jobDescription ?? "",
-      level: employee.level ?? "",
-      grade: employee.grade ?? "",
       jobCategory: employee.jobCategory ?? "",
       primaryWorkRole: employee.primaryWorkRole ?? "",
       machineProcess: employee.machineProcess ?? "",
@@ -245,7 +235,6 @@ export default function EmployeeDetailPage() {
       phone: empRaw?.phone ?? employee.phone ?? "",
     });
     setSelectedRoleId(systemRoleId);
-    setSelectedDeptId(employee.departmentId ?? "");
     setAvatarInput(employee.avatarUrl ?? "");
     setFormInitialized(true);
   }
@@ -296,24 +285,6 @@ export default function EmployeeDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employee", id] });
       setEditingRole(false);
-    },
-  });
-
-  const deptMutation = useMutation({
-    mutationFn: (deptId: string) =>
-      EmployeeService.update(id!, {
-        firstName: employee!.firstName,
-        lastName: employee!.lastName,
-        email: employee!.email,
-        phone: employee!.phone ?? undefined,
-        departmentId: deptId || null,
-      }, accessToken!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ems-employee", id] });
-      queryClient.invalidateQueries({ queryKey: ["ems-people-links"] });
-      queryClient.invalidateQueries({ queryKey: ["employee", id] });
-      queryClient.invalidateQueries({ queryKey: ["ems-onboarding-batch"] });
-      setEditingDept(false);
     },
   });
 
@@ -370,7 +341,7 @@ export default function EmployeeDetailPage() {
               <ArrowLeft /> Back
             </Button>
             {employee?.employeeCode && <Badge variant="outline">{employee.employeeCode}</Badge>}
-            {accessToken && <EmployeeListNav employeeId={id} token={accessToken} blocked={editingPersonal || editingRole || editingDept} />}
+            {accessToken && <EmployeeListNav employeeId={id} token={accessToken} blocked={editingPersonal || editingRole} />}
           </>}
         />
 
@@ -406,7 +377,7 @@ export default function EmployeeDetailPage() {
           <>
             <EmployeeEmploymentStatusCard key={id} employeeId={id} employeeName={`${employee.firstName} ${employee.lastName}`} token={accessToken} />
             <EmployeeInvitationCard key={`invite-${id}`} employeeId={id} employeeName={`${employee.firstName} ${employee.lastName}`} token={accessToken} />
-            <EmployeeReportingCard employeeId={id} token={accessToken} />
+            <EmployeeReportingCard employeeId={id} token={accessToken} changeHref={employmentHref} />
             <EmployeePeopleLinksCard employeeId={id} token={accessToken} />
           </>
         )}
@@ -604,42 +575,14 @@ export default function EmployeeDetailPage() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">Department</p>
-                      {isAdminOrHr && !editingDept && (
-                        <Button variant="ghost" onClick={() => setEditingDept(true)}
-                          className="text-muted-foreground hover:text-primary transition-colors">
-                          <Pencil className="h-3 w-3" />
-                        </Button>
-                      )}
+                      {isAdminOrHr && <Link href={employmentHref} className="text-xs font-semibold text-primary underline">Change in Employment &amp; job</Link>}
                     </div>
-                    {editingDept ? (
-                      <div className="space-y-2">
-                        <NativeSelect aria-label="Department" value={selectedDeptId} onChange={(e) => setSelectedDeptId(e.target.value)}
-                          className={selectCls}>
-                          <option value="">No Department</option>
-                          {departments.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                          ))}
-                        </NativeSelect>
-                        <div className="flex gap-2">
-                          <Button variant="ghost" onClick={() => setEditingDept(false)}
-                            className="flex-1 py-1.5 text-xs text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors">
-                            Cancel
-                          </Button>
-                          <Button onClick={() => deptMutation.mutate(selectedDeptId)}
-                            disabled={deptMutation.isPending}
-                            className="flex-1 py-1.5 text-xs rounded-lg disabled:opacity-50 transition-colors">
-                            {deptMutation.isPending ? "…" : "Save"}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <span className="text-sm font-medium text-foreground">
-                          {employee.department?.name ?? <span className="text-muted-foreground italic text-xs">Unassigned</span>}
-                        </span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <span className="text-sm font-medium text-foreground">
+                        {employee.department?.name ?? <span className="text-muted-foreground italic text-xs">Unassigned</span>}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="pt-3 border-t border-border">
@@ -747,7 +690,7 @@ export default function EmployeeDetailPage() {
             <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
               <CardHeader icon={Briefcase} title="Section 2 — Work Allocation" iconColor="text-info" iconBg="bg-info-subtle" />
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField label="Department">
+                <FormField label="Department" description={employmentLink}>
                   <Input className={readonlyCls} value={employee.department?.name ?? "—"} readOnly />
                 </FormField>
                 <FormField label="Plant / Branch">
@@ -767,8 +710,8 @@ export default function EmployeeDetailPage() {
                     ))}
                   </NativeSelect>
                 </FormField>
-                <FormField label="Job title">
-                  <Input className={inputCls} value={form.jobTitle ?? ""} onChange={(e) => set("jobTitle", e.target.value)} placeholder="e.g. Machine Operator" />
+                <FormField label="Job title" description={employmentLink}>
+                  <Input className={readonlyCls} value={employee.jobTitle ?? "—"} readOnly />
                 </FormField>
                 <FormField
                   label="Date Joined"
@@ -797,8 +740,8 @@ export default function EmployeeDetailPage() {
                 <FormField label="Shift">
                   <Input className={inputCls} value={form.shift ?? ""} onChange={(e) => set("shift", e.target.value)} placeholder="e.g. Morning, Night" />
                 </FormField>
-                <FormField label="Reporting Manager">
-                  <a href="#reporting-manager" className="text-sm text-primary underline">View or change in the Reporting manager section</a>
+                <FormField label="Reporting Manager" description={employmentLink}>
+                  <a href="#reporting-manager" className="text-sm text-primary underline">See the Reporting manager section</a>
                 </FormField>
                 <FormField label="HR Record Owner">
                   <NativeSelect className={selectCls} value={form.hrRecordOwnerId ?? ""} onChange={(e) => set("hrRecordOwnerId", e.target.value)}>
@@ -818,14 +761,16 @@ export default function EmployeeDetailPage() {
               <CardHeader icon={FileText} title="Section 3 — Role & Responsibility" iconColor="text-primary" iconBg="bg-primary/10" />
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <FormField label="Level"><Input className={inputCls} value={form.level ?? ""} onChange={(e) => set("level", e.target.value)} placeholder="e.g. L3, Senior" /></FormField>
-                  <FormField label="Grade"><Input className={inputCls} value={form.grade ?? ""} onChange={(e) => set("grade", e.target.value)} placeholder="e.g. G5" /></FormField>
+                  <FormField label="Level" description={employmentLink}><Input className={readonlyCls} value={employee.level ?? "—"} readOnly /></FormField>
+                  <FormField label="Grade" description={employmentLink}><Input className={readonlyCls} value={employee.grade ?? "—"} readOnly /></FormField>
                   <FormField label="Job Category"><Input className={inputCls} value={form.jobCategory ?? ""} onChange={(e) => set("jobCategory", e.target.value)} placeholder="e.g. Technical, Support" /></FormField>
                   <FormField label="Primary Work Role"><Input className={inputCls} value={form.primaryWorkRole ?? ""} onChange={(e) => set("primaryWorkRole", e.target.value)} placeholder="e.g. Operator, Inspector" /></FormField>
                   <FormField label="Machine / Process"><Input className={inputCls} value={form.machineProcess ?? ""} onChange={(e) => set("machineProcess", e.target.value)} placeholder="e.g. CNC-04, Welding" /></FormField>
                 </div>
                 <FormField label="Job Description">
-                  <Textarea rows={3} className={`${inputCls} resize-none`} value={form.jobDescription ?? ""} onChange={(e) => set("jobDescription", e.target.value)} placeholder="Key responsibilities…" />
+                  <p className="text-sm text-muted-foreground">
+                    Job descriptions are kept per position in the job description library. <Link href={employmentHref} className="font-semibold text-primary underline">Issue or view it in Employment &amp; job</Link>
+                  </p>
                 </FormField>
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Eligibility Flags</p>

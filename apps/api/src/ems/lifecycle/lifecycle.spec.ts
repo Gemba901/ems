@@ -45,13 +45,32 @@ const complete = {
   emergencyContactPhone: '254722410110',
   section: 'Injection',
   grade: 'G5',
-  jobDescription: 'Runs line A',
+  // Acknowledged v2, the latest JD for d1 / Supervisor, in the Module 4 library.
+  emsJobDescriptionIssues: [
+    { versionId: 'v2', version: { jobDescription: { departmentId: 'd1', positionKey: 'supervisor', versions: [{ id: 'v2' }] } } },
+  ],
   nationalId: '28900111',
   skillLevel: 'ADVANCED',
   trainingNeeded: false,
 };
 
 describe('life-cycle completion', () => {
+  it('counts the JD only when the latest version for the current position is acknowledged', () => {
+    const jd = (ok: Record<string, unknown>) => lifecycleCompletion({ ...complete, ...ok }).modules
+      .find((m) => m.slug === 'employment-organisation-job')!.gaps.some((g) => g.field === 'jobDescription');
+    const issue = (versionId: string, latest: string, departmentId = 'd1', positionKey = 'supervisor') =>
+      [{ versionId, version: { jobDescription: { departmentId, positionKey, versions: [{ id: latest }] } } }];
+    expect(jd({})).toBe(false);
+    expect(jd({ jobTitle: 'Supervisor.' })).toBe(false);
+    // Old free text alone no longer counts.
+    expect(jd({ emsJobDescriptionIssues: [], jobDescription: 'Runs line A' })).toBe(true);
+    // An older version, another department's JD, or a different title is a gap.
+    expect(jd({ emsJobDescriptionIssues: issue('v1', 'v2') })).toBe(true);
+    expect(jd({ emsJobDescriptionIssues: issue('v2', 'v2', 'd2') })).toBe(true);
+    expect(jd({ jobTitle: 'Manager' })).toBe(true);
+    expect(jd({ departmentId: null })).toBe(true);
+  });
+
   it('scores a complete record at 100% with no required gaps', () => {
     const result = lifecycleCompletion(complete);
     expect(result.overall).toBe(100);

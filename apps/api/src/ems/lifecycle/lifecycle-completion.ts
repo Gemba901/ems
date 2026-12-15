@@ -1,4 +1,5 @@
 import { isReportingBody } from '../reporting-bodies';
+import { positionKey } from '../employment/position-key';
 import {
   LIFECYCLE_CATALOGUE,
   fieldOwners,
@@ -18,6 +19,47 @@ const filled = (value: unknown) =>
   value !== undefined &&
   (typeof value !== 'string' || value.trim().length > 0);
 
+/**
+ * Add to an employee select so completion can see the job description from the Module 4 library.
+ * Only acknowledged issues, with the position and latest version of the JD each belongs to.
+ */
+export const JD_ACKNOWLEDGED_SELECT = {
+  emsJobDescriptionIssues: {
+    where: { acknowledgedAt: { not: null } },
+    select: {
+      versionId: true,
+      version: {
+        select: {
+          jobDescription: {
+            select: {
+              departmentId: true,
+              positionKey: true,
+              versions: { orderBy: { version: 'desc' }, take: 1, select: { id: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+type AcknowledgedIssue = {
+  versionId: string;
+  version: { jobDescription: { departmentId: string; positionKey: string; versions: { id: string }[] } };
+};
+
+/**
+ * The person acknowledged the latest version of the JD for their current position (department + job title),
+ * the same rule as Module 4's "Acknowledged" status. The old free-text Employee.jobDescription no longer counts.
+ */
+export function jobDescriptionAcknowledged(emp: Record<string, unknown>): boolean {
+  const key = positionKey(typeof emp.jobTitle === 'string' ? emp.jobTitle : null);
+  if (!filled(emp.departmentId) || !key) return false;
+  const issues = (emp.emsJobDescriptionIssues ?? []) as AcknowledgedIssue[];
+  return issues.some(({ versionId, version: { jobDescription: jd } }) =>
+    jd.departmentId === emp.departmentId && jd.positionKey === key && jd.versions[0]?.id === versionId);
+}
+
 export function isFieldFilled(
   field: RecordField,
   emp: Record<string, unknown>,
@@ -33,6 +75,8 @@ export function isFieldFilled(
         emp.reportsToBoard === true ||
         isReportingBody(emp.reportingBody)
       );
+    case 'jobDescription':
+      return jobDescriptionAcknowledged(emp);
     default:
       return filled(emp[field]);
   }

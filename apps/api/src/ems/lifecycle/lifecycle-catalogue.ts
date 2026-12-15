@@ -41,7 +41,14 @@ export type RecordField =
   | 'jobDescription'
   | 'nationalId'
   | 'skillLevel'
-  | 'trainingNeeded';
+  | 'trainingNeeded'
+  // Module 2's own details (EmsPersonalDetails), flattened onto the record before completion.
+  | 'countryOfBirth'
+  | 'personalEmail'
+  | 'workMobile'
+  | 'currentAddress'
+  | 'countryOfResidence'
+  | 'residenceStatus';
 
 /** Who fills a detail, from the workbook's "Action Owner". */
 export type Owner = 'EMPLOYEE' | 'HR' | 'HOD' | 'MANAGER';
@@ -157,14 +164,22 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
       { code: '2.2', title: 'Contact information', owners: ['EMPLOYEE'] },
       { code: '2.3', title: 'Address information', owners: ['EMPLOYEE'] },
     ],
+    // Not counted: middle name and preferred name (many people have neither).
+    // Personal email and work mobile accept "N/A" (none), which counts as answered.
     fields: [
       f('fullName', 'First and last name', '2.1'),
       f('dateOfBirth', 'Date of birth', '2.1'),
       f('gender', 'Gender', '2.1'),
       f('nationality', 'Nationality', '2.1'),
-      f('phone', 'Mobile number', '2.2'),
-      f('email', 'Email address', '2.2'),
+      f('countryOfBirth', 'Country of birth', '2.1'),
+      f('phone', 'Personal mobile number', '2.2'),
+      f('personalEmail', 'Personal email address', '2.2'),
+      f('workMobile', 'Work mobile number', '2.2'),
+      f('email', 'Email used for work', '2.2'),
+      f('currentAddress', 'Current residential address', '2.3'),
       f('homeAddress', 'Permanent / home address', '2.3'),
+      f('countryOfResidence', 'Country of residence', '2.3'),
+      f('residenceStatus', 'Residence status', '2.3'),
     ],
   },
   {

@@ -33,8 +33,11 @@ export function isFieldFilled(
         emp.reportsToBoard === true ||
         isReportingBody(emp.reportingBody)
       );
-    default:
-      return filled(emp[field]);
+    default: {
+      // Module 2's own details sit in emsPersonalDetails when the record comes straight from the database.
+      const own = emp.emsPersonalDetails as Record<string, unknown> | null | undefined;
+      return filled(emp[field] ?? own?.[field]);
+    }
   }
 }
 
@@ -72,7 +75,7 @@ export interface LifecycleCompletion {
 const percent = (part: number, whole: number) =>
   whole ? Math.round((part / whole) * 100) : 100;
 
-function moduleCompletion(
+export function moduleCompletion(
   module: CatalogueModule,
   emp: Record<string, unknown>,
 ): ModuleCompletion {

@@ -10,10 +10,19 @@ export type RecordViewer = "self" | "hr";
 
 const OWNER_NAMES: Record<LifecycleOwner, string> = { EMPLOYEE: "Employee", HR: "HR", HOD: "HOD", MANAGER: "Manager" };
 
-/** Who fills a detail, from the workbook's action owners, in the viewer's words. */
-export function ownerLabel(owners: readonly LifecycleOwner[], viewer: RecordViewer): string {
+/**
+ * Staff can't change their own details in BEES yet (self-service with HR approval is Phase 2), so until then a
+ * detail the workbook gives to the employee is one they ask HR to add. Turn on when self-service is live.
+ */
+export const SELF_SERVICE_LIVE = false;
+
+/**
+ * Who fills a detail, in the viewer's words. HR sees the workbook's action owners; the person sees who can change it
+ * today ("HR" until self-service is live, then "You" / "You or HR").
+ */
+export function ownerLabel(owners: readonly LifecycleOwner[], viewer: RecordViewer, selfService = SELF_SERVICE_LIVE): string {
   if (viewer === "hr") return owners.map((owner) => OWNER_NAMES[owner]).join(" / ") || "HR";
-  if (owners.includes("EMPLOYEE")) return owners.includes("HR") ? "You or HR" : "You";
+  if (owners.includes("EMPLOYEE") && selfService) return owners.includes("HR") ? "You or HR" : "You";
   if (owners.includes("HR")) return "HR";
   if (owners.includes("MANAGER") || owners.includes("HOD")) return "Your manager";
   return "HR";
@@ -67,4 +76,21 @@ export const longDate = (iso: string | null | undefined) =>
 /** "Set up by HR on 12 Nov 2026": staff only ever see the date, never which import or who. */
 export function setupSentence(setup: { setUpOn: string; fromImport: boolean }): string {
   return setup.fromImport ? `Your record was set up by HR on ${longDate(setup.setUpOn)}.` : `Your record was added to BEES on ${longDate(setup.setUpOn)}.`;
+}
+
+/** A card's short line: "10 details missing · Personal email, Work mobile, Current address +7 more". */
+export function missingSummary(gaps: readonly { label: string }[], shown = 3) {
+  if (!gaps.length) return null;
+  const names = gaps.slice(0, shown).map((gap) => gap.label).join(", ");
+  const more = gaps.length > shown ? ` +${gaps.length - shown} more` : "";
+  return `${gaps.length} ${gaps.length === 1 ? "detail" : "details"} missing · ${names}${more}`;
+}
+
+/** The person's own headline under their score: how much is filled, and any detail needed from the start. */
+export function myRecordSentence(completion: Pick<LifecycleCompletion, "overall" | "requiredMissing">) {
+  const required = completion.requiredMissing;
+  const head = `${completion.overall}% of your record is filled in.`;
+  if (!required.length) return { head, required: null };
+  const list = required.map((gap) => `${gap.label} (${ownerLabel(gap.owners, "self")})`).join(", ");
+  return { head, required: required.length === 1 ? `One detail needed from the start is missing: ${list}.` : `${required.length} details needed from the start are missing: ${list}.` };
 }

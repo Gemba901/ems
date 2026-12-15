@@ -3,7 +3,7 @@
  * this file only turns it into "who is above, who is alongside, who is below" for one focused person.
  */
 export type ChartPerson = {
-  id: string; name: string; jobTitle: string | null;
+  id: string; name: string; legalName?: string | null; jobTitle: string | null;
   department: { id: string; name: string } | null;
   branch: { id: string; name: string } | null; branchText: string | null;
   managerId: string | null; reportsToBody: string | null;
@@ -90,7 +90,7 @@ export function findPeople(data: ChartData, term: string, limit = 8) {
     const name = p.name.toLowerCase();
     if (name.startsWith(q)) return 0;
     if (name.split(/\s+/).some(w => w.startsWith(q))) return 1;
-    if (name.includes(q)) return 2;
+    if (name.includes(q) || (p.legalName ?? '').toLowerCase().includes(q)) return 2;
     if ((p.jobTitle ?? '').toLowerCase().includes(q) || (p.department?.name ?? '').toLowerCase().includes(q)) return 3;
     return 9;
   };

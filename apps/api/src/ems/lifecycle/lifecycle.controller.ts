@@ -1,8 +1,11 @@
 import {
+  Body,
   Controller,
   Get,
   Header,
   Param,
+  Patch,
+  Query,
   Req,
   UnauthorizedException,
   UseGuards,
@@ -19,6 +22,8 @@ import { Roles } from 'src/auth/decorators/roles.decorator';
 import { RequiresModule } from 'src/auth/decorators/module.decorator';
 import { Role } from 'src/common/enum/role.enum';
 import { EmsLifecycleService } from './lifecycle.service';
+import { EmsRecordModulesService } from './record-modules.service';
+import { UpdateRecordSectionDto } from '../dto/record-module.dto';
 
 /** The employee life cycle: record completion by module, where a record came from, and a person's team. */
 @Controller('ems/lifecycle')
@@ -32,7 +37,10 @@ import { EmsLifecycleService } from './lifecycle.service';
 )
 @RequiresModule(ModuleType.EMS)
 export class EmsLifecycleController {
-  constructor(private readonly lifecycle: EmsLifecycleService) {}
+  constructor(
+    private readonly lifecycle: EmsLifecycleService,
+    private readonly modules: EmsRecordModulesService,
+  ) {}
 
   private viewer(request: TenantRequest) {
     const organizationId = request.tenant?.organizationId;
@@ -72,5 +80,49 @@ export class EmsLifecycleController {
   @Header('Cache-Control', 'private, no-store')
   employee(@Param('id') id: string, @Req() request: TenantRequest) {
     return this.lifecycle.forEmployee(id, this.viewer(request).organizationId);
+  }
+
+  /** GET /ems/lifecycle/me/modules/:slug: one module of your own record (read-only for now). */
+  @Get('me/modules/:slug')
+  @Header('Cache-Control', 'private, no-store')
+  myModule(@Param('slug') slug: string, @Req() request: TenantRequest) {
+    return this.modules.mine(slug, this.viewer(request));
+  }
+
+  /** GET /ems/lifecycle/modules/:slug/people: everyone's score for one module, lowest first. */
+  @Get('modules/:slug/people')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  @Header('Cache-Control', 'private, no-store')
+  modulePeople(@Param('slug') slug: string, @Req() request: TenantRequest) {
+    return this.modules.people(slug, this.viewer(request));
+  }
+
+  /** GET /ems/lifecycle/employees/:id/modules/:slug: one module of a person's record (HR; a HOD for some sections). */
+  @Get('employees/:id/modules/:slug')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.HOD)
+  @Header('Cache-Control', 'private, no-store')
+  employeeModule(@Param('id') id: string, @Param('slug') slug: string, @Req() request: TenantRequest) {
+    return this.modules.forEmployee(slug, id, this.viewer(request));
+  }
+
+  /** PATCH /ems/lifecycle/employees/:id/modules/:slug/sections/:code: HR saves one section; every change is logged. */
+  @Patch('employees/:id/modules/:slug/sections/:code')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  updateSection(
+    @Param('id') id: string,
+    @Param('slug') slug: string,
+    @Param('code') code: string,
+    @Body() body: UpdateRecordSectionDto,
+    @Req() request: TenantRequest,
+  ) {
+    return this.modules.updateSection(slug, id, code, body, this.viewer(request));
+  }
+
+  /** GET /ems/lifecycle/employees/:id/changes?module=: the record's change history, newest first. */
+  @Get('employees/:id/changes')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  @Header('Cache-Control', 'private, no-store')
+  changes(@Param('id') id: string, @Query('module') module: string | undefined, @Req() request: TenantRequest) {
+    return this.modules.changes(id, this.viewer(request), module || undefined);
   }
 }

@@ -131,14 +131,37 @@ export const PEOPLE_SORTS: { value: PeopleSort; label: string }[] = [
   { value: "department", label: "Grouped by department" },
 ];
 
-/** People matching the search words, a missing detail and a department (each optional). */
-export function filterPeople<T extends ListPerson>(people: T[], { search = "", gap = "", department = "" }: { search?: string; gap?: string; department?: string }) {
+/**
+ * BEES's people search (the same as the employee list): every word must match a name, the preferred name or the
+ * employee code, in any order. Returns how well it matches: 0 exact, 1 a name or the code starts with each word,
+ * 2 contains each word; null = no match. E.g. "ann": Ann Wanjiru 0, Annette Otieno 1, Joanne Kamau 2.
+ */
+export function searchRank(person: { name: string; preferredName?: string | null; employeeCode?: string | null }, search: string): number | null {
   const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  return people.filter((person) => {
-    const text = [person.name, person.preferredName, person.employeeCode, person.department, person.jobTitle].join(" ").toLocaleLowerCase();
-    return words.every((word) => text.includes(word)) && (!gap || person.missing.includes(gap))
-      && (!department || (person.department ?? NO_DEPARTMENT) === department);
-  });
+  if (!words.length) return 0;
+  const names = [person.name, person.preferredName ?? ""].map((n) => n.toLocaleLowerCase()).filter(Boolean);
+  const code = (person.employeeCode ?? "").toLocaleLowerCase();
+  const parts = names.flatMap((n) => n.split(/[\s\-'’]+/)).filter(Boolean);
+  if (!words.every((word) => names.some((n) => n.includes(word)) || code.includes(word))) return null;
+  const phrase = words.join(" ");
+  if (names.includes(phrase) || code === phrase || words.every((word) => parts.includes(word) || code === word)) return 0;
+  if (words.every((word) => parts.some((part) => part.startsWith(word)) || code.startsWith(word))) return 1;
+  return 2;
+}
+
+/** People matching the search, a missing detail and a department (each optional). */
+export function filterPeople<T extends ListPerson>(people: T[], { search = "", gap = "", department = "" }: { search?: string; gap?: string; department?: string }) {
+  return people.filter((person) => searchRank(person, search) !== null && (!gap || person.missing.includes(gap))
+    && (!department || (person.department ?? NO_DEPARTMENT) === department));
+}
+
+/** While searching, best match first; the list's own order stays within each level (and when the box is empty). */
+export function bestMatchFirst<T extends ListPerson>(people: T[], search: string) {
+  if (!search.trim()) return people;
+  return people
+    .map((person, index) => ({ person, index, rank: searchRank(person, search) ?? 3 }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ person }) => person);
 }
 
 /** Sorted copy; ties go A to Z so the order never jumps between pages. */

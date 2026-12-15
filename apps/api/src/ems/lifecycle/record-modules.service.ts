@@ -12,7 +12,7 @@ import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
 import { assertProfileBirthDate, profileCalendarToday } from '../employee-profile-dates';
 import { personFullName } from '../onboarding-text';
 import { catalogueModule } from './lifecycle-catalogue';
-import { moduleCompletion } from './lifecycle-completion';
+import { fieldApplies, moduleCompletion } from './lifecycle-completion';
 import { recordOrigin, type ImportedValues } from './lifecycle-origin';
 import { IMPORT_SELECT, RECORD_SELECT } from './lifecycle.service';
 import {
@@ -349,6 +349,10 @@ export class EmsRecordModulesService {
           return {
             id: person.id,
             name: everydayName({ ...person, preferredName: person.emsPersonalDetails?.preferredName }),
+            // For BEES's people search (name, preferred name or code): the full name and code too.
+            fullName: personFullName(person),
+            preferredName: person.emsPersonalDetails?.preferredName ?? null,
+            employeeCode: person.employeeCode,
             jobTitle: person.jobTitle,
             details: shown.map((field) => ({ key: field.key, label: field.label, section: field.section, display: displayValue(field, storedValue(field, record)) })),
           };
@@ -406,6 +410,10 @@ export class EmsRecordModulesService {
     const averageOf = (list: typeof rows) => (list.length ? Math.round(list.reduce((sum, row) => sum + row.percent, 0) / list.length) : 0);
     const gapCounts = new Map<string, number>();
     for (const row of rows) for (const gap of row.missing) gapCounts.set(gap, (gapCounts.get(gap) ?? 0) + 1);
+    // How many people each detail applies to: everyone, except a conditional detail (spouse name: only the married).
+    const records = people as unknown as Record<string, unknown>[];
+    const appliesTo = (field: (typeof counted.fields)[number]) =>
+      field.appliesWhen ? records.filter((record) => fieldApplies(field, record)).length : records.length;
     // Each department's score, lowest first ("No department" last), so HR sees where to start.
     const byDepartment = new Map<string, typeof rows>();
     for (const row of rows) byDepartment.set(row.department ?? '', [...(byDepartment.get(row.department ?? '') ?? []), row]);
@@ -421,13 +429,25 @@ export class EmsRecordModulesService {
       average: averageOf(rows),
       complete: rows.filter((row) => row.percent === 100).length,
       changedThisWeek,
-      // Every counted detail with how many people miss it, most missed first (ties keep the module's order).
+      // Every counted detail with how many people miss it out of how many it applies to, most missed first (ties keep
+      // the module's order). A conditional detail also says when it applies ("marital status is Married").
       gaps: counted.fields
-        .map((field, order) => ({ label: field.label, missing: gapCounts.get(field.label) ?? 0, order }))
+        .map((field, order) => ({ label: field.label, missing: gapCounts.get(field.label) ?? 0, applies: appliesTo(field), condition: conditionOf(module, field.field), order }))
         .sort((a, b) => b.missing - a.missing || a.order - b.order)
-        .map(({ label, missing }) => ({ label, missing })),
+        .map(({ label, missing, applies, condition }) => ({ label, missing, applies, condition })),
       departments,
       people: rows,
     };
   }
+}
+
+/** When a conditional detail applies, in words: "marital status is Married". Null for a detail that always applies. */
+export function conditionOf(module: RecordModule, key: string): string | null {
+  const field = module.fields.find((f) => f.key === key);
+  if (!field?.appliesWhen) return null;
+  const decider = module.fields.find((f) => f.key === field.appliesWhen!.key);
+  if (!decider) return null;
+  const yesNo: Record<string, string> = { YES: 'Yes', NO: 'No' };
+  const values = field.appliesWhen.in.map((value) => decider.options?.find((o) => o.value === value)?.label ?? yesNo[value] ?? value);
+  return `${decider.label.charAt(0).toLowerCase()}${decider.label.slice(1)} is ${values.join(' or ')}`;
 }

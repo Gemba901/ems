@@ -311,9 +311,9 @@ describe('Module 2 people list', () => {
     expect(result.complete).toBe(1);
     // Ties stay together at the top, in the module's order.
     expect(result.gaps.slice(0, 3)).toEqual([
-      { label: 'Personal email address', missing: 1 },
-      { label: 'Work mobile number', missing: 1 },
-      { label: 'First and last name', missing: 0 },
+      { label: 'Personal email address', missing: 1, applies: 2, condition: null },
+      { label: 'Work mobile number', missing: 1, applies: 2, condition: null },
+      { label: 'First and last name', missing: 0, applies: 2, condition: null },
     ]);
     expect(result.changedThisWeek).toBe(4);
     expect(db.employee.findMany.mock.calls[0][0].where.employmentStatus).toEqual({ in: ['ACTIVE', 'PROBATION'] });
@@ -395,6 +395,19 @@ describe('Module 3: conditional details and HR-only checks', () => {
   it('the person\'s own copy of their record drops HR\'s checks', () => {
     const own = withoutHrOnly({ id: 'e3', emsFamilyDetails: { guarantorName: 'John', guarantorHrContacted: true, guarantorVerification: 'CONFIRMED' } });
     expect(own.emsFamilyDetails).toEqual({ guarantorName: 'John' });
+  });
+});
+
+describe('Module 3 people list: a conditional detail is counted out of the people it applies to', () => {
+  it('spouse name: 1 missing out of the 1 married person, not out of everyone', async () => {
+    const { db, modules } = service();
+    db.emsRecordChange.count = jest.fn().mockResolvedValue(0);
+    const married = { ...wanjiru, id: 'm', emsFamilyDetails: { ...wanjiru.emsFamilyDetails, maritalStatus: 'MARRIED' } };
+    db.employee.findMany.mockResolvedValue([married, { ...wanjiru, id: 's1' }, { ...wanjiru, id: 's2' }]);
+    const { gaps } = await modules.people(famSlug, hr);
+    expect(gaps.find((g) => g.label === 'Spouse name')).toEqual({ label: 'Spouse name', missing: 1, applies: 1, condition: 'marital status is Married' });
+    expect(gaps.find((g) => g.label === 'Guarantor name')).toEqual({ label: 'Guarantor name', missing: 0, applies: 0, condition: 'guarantor required is Yes' });
+    expect(gaps.find((g) => g.label === 'Marital status')).toMatchObject({ missing: 0, applies: 3, condition: null });
   });
 });
 

@@ -3,6 +3,7 @@ import {
   planningCalendarFromArea02,
 } from './planning-area02-calendar.service';
 import { RulesCalendarService } from '../organisation-framework/rules-calendar/rules-calendar.service';
+import { calendarPeopleStub } from '../organisation-framework/rules-calendar/calendar-people-stub';
 import { calendarPeriods } from './planning-calendar';
 import { approvalSnapshot } from '../organisation-framework/rules-calendar/calendar-engine';
 import { initialRules } from '../organisation-framework/rules-calendar/calendar-model';
@@ -223,7 +224,20 @@ function fixture(
     PlanningPeopleSource,
     'findEligibleEmployee' | 'departmentExists'
   >;
-  const owner = new RulesCalendarService(db as never);
+  // The calendar reads people from EMS in the app; here a stand-in serves the same rows the double holds.
+  const owner = new RulesCalendarService(
+    db as never,
+    calendarPeopleStub(
+      people.map((row) => ({
+        id: row.id,
+        organizationId: row.organizationId,
+        name: `${row.firstName} ${row.lastName}`,
+        departmentId: row.departmentId,
+        active: ['ACTIVE', 'PROBATION'].includes(row.employmentStatus),
+      })),
+      [{ id: 'dept-1', name: 'Production', organizationId: 'org-1' }],
+    ),
+  );
   const service = new PlanningArea02CalendarService(
     peopleSource,
     owner,

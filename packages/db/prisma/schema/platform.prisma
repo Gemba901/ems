@@ -63,6 +63,7 @@ model FileAsset {
   uploadedBy     String
   key            String
   fileName       String
+  identityCorrectionProofs EmsIdentityCorrection[]
   contentType    String
   size           Int
   folder         String

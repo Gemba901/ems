@@ -44,9 +44,9 @@ export const MODULE_FLOWS: Record<string, ModuleFlow> = {
       plan("Contract end reminders on the calendar")],
   },
   "identity-statutory-licences": {
-    from: [plan("Employee"), live("HR (national ID)"), plan("Safety (licences)")],
-    to: [rec("Expiry alerts (ID, permits, licences)"), plan("Documents (Module 12)"), plan("Statutory numbers for payroll (Module 13)"),
-      rec("Licence-restricted tasks in RTM (e.g. forklift)"), plan("Expiry dates on the calendar")],
+    from: [live("Employee corrections with supporting documents and HR approval"), live("HR (identity documents, statutory details, police clearance and licences)")],
+    to: [live("Safety (licence eligibility)"), live("Expiry alerts (ID, permits, licences)"), plan("Documents (Module 12)"), plan("Statutory numbers for payroll (Module 13)"),
+      live("RTM assignment checks for licence-restricted tasks"), live("Expiry dates on the calendar")],
   },
   "education-skills": {
     from: [plan("Employee"), live("HR (skill level)"), plan("Manager assessments")],

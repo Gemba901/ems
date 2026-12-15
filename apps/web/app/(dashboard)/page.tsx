@@ -19,8 +19,7 @@ import {
   Compass,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
-import { AuthService } from "@/services/auth.service";
-import { useQuery } from "@tanstack/react-query";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import DashboardHero from "@/components/DashboardHero";
 import { DashboardTour } from "@/components/dashboard/DashboardTour";
 import { EmptyState } from "@/components/patterns/EmptyState";
@@ -46,7 +45,7 @@ interface ModuleConfig {
   href: string;
   /** If set, this module always shows for these roles (not org-gated). */
   systemRoles?: Role[];
-  actions?: { label: string; href: string; icon: React.ElementType; roles?: Role[] }[];
+  actions?: { label: string; href: string; icon: React.ElementType; roles?: Role[]; useAsCardLink?: boolean }[];
 }
 
 const MODULE_REGISTRY: Record<string, ModuleConfig> = {
@@ -76,7 +75,7 @@ const MODULE_REGISTRY: Record<string, ModuleConfig> = {
     href: "/ems",
     actions: [
       // { label: "Completeness Dashboard", href: "/ems",            icon: BarChart3,  roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.HR] },
-      { label: "My Profile",             href: "/ems/my-profile", icon: UserCircle, roles: [Role.MANAGEMENT, Role.HOD, Role.EMPLOYEE] },
+      { label: "My Profile", href: "/ems/my-profile", icon: UserCircle, roles: [Role.MANAGEMENT, Role.HOD, Role.EMPLOYEE], useAsCardLink: true },
       { label: "Onboarding Imports",     href: "/ems/onboarding", icon: ClipboardList, roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.HR] },
     ],
   },
@@ -206,21 +205,15 @@ const MODULE_REGISTRY: Record<string, ModuleConfig> = {
 
 
 export default function DashboardPage() {
-  const { user, accessToken } = useAuthStore();
-  const modules = useQuery({
-    queryKey: ["dashboard", user?.organizationId, user?.userId],
-    queryFn: () => AuthService.getMyOrg(accessToken!),
-    enabled: !!accessToken,
-  });
-  const activeModules = modules.data?.modules ?? [];
-  // EMS card temporarily hidden from the dashboard; the module itself stays enabled.
-  const enabledModules = activeModules.filter((key) => key !== "EMS").flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
+  const user = useAuthStore((state) => state.user);
+  const { modules, isLoading, error, refetch } = useOrgModules();
+  const enabledModules = modules.flatMap((key) => MODULE_REGISTRY[key] ? [MODULE_REGISTRY[key]] : []);
 
   return (
     <div className="mx-auto space-y-section pb-16">
       <DashboardTour />
       <DashboardHero />
-      {!modules.isLoading && <MyDayPanel dwmsEnabled={activeModules.includes("DWMS")} />}
+      {!isLoading && <MyDayPanel dwmsEnabled={modules.includes("DWMS")} />}
 
       <section data-tour="tour-modules" aria-labelledby="dashboard-modules-title" className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -231,10 +224,10 @@ export default function DashboardPage() {
           {enabledModules.length > 0 && <Badge variant="neutral">{enabledModules.length} active</Badge>}
         </div>
 
-        {modules.isLoading ? (
+        {isLoading ? (
           <LoadingState label="Loading modules…" />
-        ) : modules.error ? (
-          <ErrorState title="Unable to load modules" description={modules.error.message} onRetry={() => void modules.refetch()} />
+        ) : error ? (
+          <ErrorState title="Unable to load modules" description={error.message} onRetry={() => void refetch()} />
         ) : enabledModules.length === 0 ? (
           <EmptyState title="No modules enabled yet" description="Contact your administrator to get started." />
         ) : (
@@ -243,6 +236,7 @@ export default function DashboardPage() {
               const actions = module.actions?.filter((action) =>
                 !action.roles || (user?.roleLevel && action.roles.includes(user.roleLevel)),
               ) ?? [];
+              const cardHref = actions.find((action) => action.useAsCardLink)?.href ?? module.href;
               return (
                 <li key={module.key}>
                   <Card className="group relative h-full gap-3 p-card transition hover:ring-ring">
@@ -254,7 +248,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="space-y-1">
                       <h3 className="font-semibold">
-                        <Link href={module.href} className="rounded-sm focus-visible:outline-ring after:absolute after:inset-0 after:rounded-xl">
+                        <Link href={cardHref} className="rounded-sm focus-visible:outline-ring after:absolute after:inset-0 after:rounded-xl">
                           {module.label}
                         </Link>
                       </h3>

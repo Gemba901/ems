@@ -1,5 +1,7 @@
 import {
   Matches,
+  IsObject,
+  Length,
   IsDateString,
   Max,
   IsNotEmpty,
@@ -18,7 +20,7 @@ import {
   IsIn,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ActivityStatus,
   ActivityScope,
@@ -62,7 +64,23 @@ export class RecurringScheduleDto {
   dayOfMonth?: number;
 }
 
+export class TaskLicenceRequirementDto {
+  @IsIn(['driving', 'occupational'])
+  kind!: 'driving' | 'occupational';
+
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @Length(1, 100)
+  requirement!: string;
+}
+
 export class CreateAssignedTaskDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TaskLicenceRequirementDto)
+  licenceRequirement?: TaskLicenceRequirementDto;
+
   @IsNotEmpty()
   @IsString()
   @Matches(/\S/, { message: 'Task title must not be blank' })
@@ -120,6 +138,12 @@ export class CreateAssignedTaskDto {
 }
 
 export class CreateTaskFromActivityDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TaskLicenceRequirementDto)
+  licenceRequirement?: TaskLicenceRequirementDto;
+
   @IsOptional()
   @IsString()
   assignedToId?: string;

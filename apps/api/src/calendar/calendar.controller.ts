@@ -3,7 +3,7 @@ import { TenantRequired } from 'src/tenancy/tenant-route.decorator';
 import { TrustedTenantContextGuard } from 'src/tenancy/trusted-tenant-context.guard';
 import { TenantGuard } from 'src/tenancy/tenant.guard';
 import {
-  Controller, Get, Post, Patch, Put, Delete, Body, Param, Query,
+  Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, Header,
   UseGuards, Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -206,6 +206,7 @@ export class CalendarController {
   // ── Unified agenda (events + visits + requests + blocks, one grid) ─────────
 
   @Get('agenda')
+  @Header('Cache-Control', 'private, no-store')
   async getAgenda(
     @Query() query: GetEventsQueryDto,
     @CurrentUser() user: { userId: string; organizationId: string; roleLevel: string; isAdminOrg: boolean },

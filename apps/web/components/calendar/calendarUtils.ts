@@ -31,6 +31,11 @@ export function addDays(date: Date, n: number) {
 export function dateToYMD(d: Date) {
   return toYMD(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
+export function formatCalendarDate(value: string) {
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  });
+}
 export function isSundayDate(dateStr: string) {
   return new Date(`${dateStr}T00:00:00`).getDay() === 0;
 }

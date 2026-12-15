@@ -98,7 +98,7 @@ export const LIFECYCLE_MODULES: readonly LifecycleModule[] = [
       section("5.2", "Passport & work permit", "Employee / HR"),
       section("5.3", "Police clearance & licences", "Employee / HR / Safety"),
     ],
-    status: "coming",
+    href: "/ems/lifecycle/identity-statutory-licences", status: "available",
   },
   {
     slug: "education-skills", number: 6, title: "Education, skills & capability", shortTitle: "Education & skills",

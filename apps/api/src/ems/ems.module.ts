@@ -16,10 +16,18 @@ import { RateLimitModule } from 'src/common/rate-limit/rate-limit.module';
 import { EmsOrgChartModule } from './org-chart/org-chart.module';
 import { EmsLifecycleService } from './lifecycle/lifecycle.service';
 import { EmsLifecycleController } from './lifecycle/lifecycle.controller';
+import { EmsIdentityController } from './identity/identity.controller';
+import { EmsIdentityService } from './identity/identity.service';
+import { EmsIdentityCorrectionsController } from './identity/identity-corrections.controller';
+import { EmsIdentityCorrectionsService } from './identity/identity-corrections.service';
+import { EmsIdentityExpiryAlertsController } from './identity/identity-expiry-alerts.controller';
+import { EmsIdentityExpiryAlertsService } from './identity/identity-expiry-alerts.service';
 
 @Module({
   imports: [TenancyModule, ConfigModule, PrismaModule, DwmsModule, NotificationsModule, RateLimitModule, EmsOrgChartModule],
-  providers: [EmsRegistrationService, EmsService, EmsInvitationsService, EmsAccountLinksService, ModuleGuard, EmsLifecycleService],
-  controllers: [EmsController, EmsInvitationsController, EmsDepartmentDirectoryController, EmsLifecycleController],
+  providers: [EmsRegistrationService, EmsService, EmsInvitationsService, EmsAccountLinksService, ModuleGuard,
+    EmsLifecycleService, EmsIdentityService, EmsIdentityCorrectionsService, EmsIdentityExpiryAlertsService],
+  controllers: [EmsController, EmsInvitationsController, EmsDepartmentDirectoryController, EmsLifecycleController,
+    EmsIdentityController, EmsIdentityCorrectionsController, EmsIdentityExpiryAlertsController],
 })
 export class EmsModule {}

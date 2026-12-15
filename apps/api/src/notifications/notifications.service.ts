@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { NotificationType, Prisma } from 'db';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ChannelDispatcherService } from './channels/channel-dispatcher.service';
+import { EmsIdentityExpiryReminderJob, IDENTITY_EXPIRY_NOTICE_PREFIX } from '../ems/identity/identity-expiry-reminder.job';
+import { ACTIVE_EMPLOYMENT_STATUSES } from '../ems/employment-status';
 
 interface CreateNotificationInput {
     employeeId: string;
@@ -24,6 +26,7 @@ export class NotificationsService {
     constructor(
         private prisma: PrismaService,
         private dispatcher: ChannelDispatcherService,
+        private expiryReminders: EmsIdentityExpiryReminderJob,
     ) {}
 
     async create(input: CreateNotificationInput) {
@@ -75,17 +78,28 @@ export class NotificationsService {
         return result;
     }
 
-    async getNotificationsForEmployee(employeeId: string, page = 1, limit = 20) {
+    private inboxFilter(employeeId: string, hrOrganizationId?: string): Prisma.NotificationWhereInput {
+        const ordinary = { NOT: { id: { startsWith: IDENTITY_EXPIRY_NOTICE_PREFIX } } };
+        if (!hrOrganizationId) return { employeeId, ...ordinary };
+        return { employeeId, OR: [ordinary, { employee: {
+            organizationId: hrOrganizationId, employmentStatus: { in: ACTIVE_EMPLOYMENT_STATUSES },
+            organization: { status: 'ACTIVE', OR: [{ isAdminOrg: true }, { modules: { has: 'EMS' } }] },
+        } }] };
+    }
+
+    async getNotificationsForEmployee(employeeId: string, page = 1, limit = 20, hrOrganizationId?: string) {
+        if (hrOrganizationId && page === 1) await this.expiryReminders.catchUp(hrOrganizationId, employeeId);
         const skip = (page - 1) * limit;
+        const where = this.inboxFilter(employeeId, hrOrganizationId);
         const [notifications, total, unreadCount] = await Promise.all([
             this.prisma.notification.findMany({
-                where: { employeeId },
+                where,
                 orderBy: { createdAt: 'desc' },
                 skip,
                 take: limit,
             }),
-            this.prisma.notification.count({ where: { employeeId } }),
-            this.prisma.notification.count({ where: { employeeId, isRead: false } }),
+            this.prisma.notification.count({ where }),
+            this.prisma.notification.count({ where: { ...where, isRead: false } }),
         ]);
         return { notifications, total, unreadCount, page, limit };
     }
@@ -104,8 +118,9 @@ export class NotificationsService {
         });
     }
 
-    async getUnreadCount(employeeId: string) {
-        return this.prisma.notification.count({ where: { employeeId, isRead: false } });
+    async getUnreadCount(employeeId: string, hrOrganizationId?: string) {
+        if (hrOrganizationId) await this.expiryReminders.catchUp(hrOrganizationId, employeeId);
+        return this.prisma.notification.count({ where: { ...this.inboxFilter(employeeId, hrOrganizationId), isRead: false } });
     }
 
     async broadcast(organizationId: string, input: Omit<CreateNotificationInput, 'employeeId'>) {

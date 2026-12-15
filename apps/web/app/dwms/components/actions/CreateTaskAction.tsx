@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,10 +15,12 @@ import {
   UserRoundX,
 } from "lucide-react";
 import {
+  DWMS_LICENCE_KIND_LABELS,
   DwmsService,
   getDwmsErrorMessage,
   type DwmsEmployeeOption,
   type DwmsFrequency,
+  type DwmsLicenceRequirement,
   type DwmsPriority,
   type DwmsRecurringSchedule,
 } from "@/services/dwms.service";
@@ -254,6 +257,8 @@ export default function CreateTaskAction() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assignedToId, setAssignedToId] = useState("");
+  const [licenceRequirement, setLicenceRequirement] =
+    useState<DwmsLicenceRequirement | null>(null);
   const [users, setUsers] = useState<DwmsEmployeeOption[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [approverCandidates, setApproverCandidates] = useState<
@@ -306,7 +311,8 @@ export default function CreateTaskAction() {
     ? getDueDateBlockReason(new Date(`${dueDate}T00:00:00`))
     : "Select a due date";
   const activeHelp = TASK_STAGE_HELP[activeStage];
-  const detailsReady = Boolean(title.trim() && assignedToId);
+  const licenceReady = !licenceRequirement || Boolean(licenceRequirement.requirement.trim());
+  const detailsReady = Boolean(title.trim() && assignedToId && licenceReady);
   const scheduleReady = schedule
     ? isRecurringScheduleReady(schedule, organizationToday)
     : Boolean(dueDate && !dueDateBlockReason);
@@ -504,6 +510,12 @@ export default function CreateTaskAction() {
       return;
     }
 
+    if (!licenceReady) {
+      setMessage("Enter the required driving licence class or certificate name in What to do.");
+      setLoading(false);
+      return;
+    }
+
     if (schedule && !isRecurringScheduleReady(schedule, organizationToday)) {
       setMessage(
         "Check the repeat interval, start date, and selected days in When to do.",
@@ -542,6 +554,9 @@ export default function CreateTaskAction() {
         title: title.trim(),
         description,
         assignedToId,
+        licenceRequirement: licenceRequirement
+          ? { ...licenceRequirement, requirement: licenceRequirement.requirement.trim() }
+          : undefined,
         dueDate: isPlanned ? dueDate : undefined,
         priority,
         frequency,
@@ -558,6 +573,7 @@ export default function CreateTaskAction() {
       setTitle("");
       setDescription("");
       setAssignedToId("");
+      setLicenceRequirement(null);
       setApprovedById("");
       setBackupOwnerId("");
       setRequiresCompletionDocument(false);
@@ -629,19 +645,22 @@ export default function CreateTaskAction() {
     );
   }
 
+  const feedback = message && (
+    <div
+      role="status"
+      className={`rounded-md border p-4 text-sm ${
+        message.includes("successfully")
+          ? "border-success bg-success-subtle text-success"
+          : "border-danger bg-danger-subtle text-danger"
+      }`}
+    >
+      {message}
+    </div>
+  );
+
   return (
     <div className="w-full space-y-6 pb-8 transition-all duration-200">
-      {message && (
-        <div
-          className={`rounded-md border p-4 text-xs ${
-            message.includes("successfully")
-              ? "border-success bg-success-subtle text-success dark:border-success/30 dark:bg-success/20 dark:text-success"
-              : "border-danger bg-danger-subtle text-danger dark:border-danger/30 dark:bg-danger/20 dark:text-danger"
-          }`}
-        >
-          {message}
-        </div>
-      )}
+      {activeStage !== "review" && feedback}
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="min-w-0 w-full rounded-2xl border border-border bg-card p-4 sm:p-6 lg:col-span-8">
@@ -650,7 +669,10 @@ export default function CreateTaskAction() {
               title="Assign a task"
               description="Start with the work and its owner, then continue one section at a time. You can go back to change your entries."
               steps={formSteps}
-              onStepChange={setActiveStage}
+              onStepChange={(stage) => {
+                setActiveStage(stage);
+                setMessage(null);
+              }}
             >
               <GuidedFormSection
                 id="details"
@@ -701,7 +723,49 @@ export default function CreateTaskAction() {
                       triggerClassName={TASK_CONTROL_CLASS}
                     />
                   </div>
+                  <div>
+                    <label htmlFor="task-licence-kind" className="mb-1.5 block text-sm font-medium text-foreground">
+                      Required licence or certificate (optional)
+                    </label>
+                    <NativeSelect
+                      id="task-licence-kind"
+                      value={licenceRequirement?.kind ?? ""}
+                      onChange={(event) => {
+                        const kind = event.target.value;
+                        setLicenceRequirement(kind === "driving" || kind === "occupational"
+                          ? { kind, requirement: "" }
+                          : null);
+                      }}
+                      className={`w-full ${TASK_CONTROL_CLASS}`}
+                    >
+                      <option value="">None required</option>
+                      {Object.entries(DWMS_LICENCE_KIND_LABELS).map(([kind, label]) => (
+                        <option key={kind} value={kind}>{label}</option>
+                      ))}
+                    </NativeSelect>
+                  </div>
                 </div>
+                {licenceRequirement && (
+                  <div>
+                    <label htmlFor="task-licence-name" className="mb-1.5 block text-sm font-medium text-foreground">
+                      {licenceRequirement.kind === "driving" ? "Required driving licence class" : "Required licence or certificate name"}
+                      <span className="ml-0.5 text-danger" aria-hidden="true">*</span>
+                    </label>
+                    <Input
+                      id="task-licence-name"
+                      value={licenceRequirement.requirement}
+                      required
+                      maxLength={100}
+                      aria-describedby="task-licence-help"
+                      placeholder={licenceRequirement.kind === "driving" ? "e.g. B" : "e.g. Forklift operator"}
+                      onChange={(event) => setLicenceRequirement({ ...licenceRequirement, requirement: event.target.value })}
+                      className={`w-full ${TASK_CONTROL_CLASS}`}
+                    />
+                    <p id="task-licence-help" className="mt-1.5 text-xs text-muted-foreground">
+                      Use the class or name recorded in EMS. The employee must hold it on the work date.
+                    </p>
+                  </div>
+                )}
               </GuidedFormSection>
               <GuidedFormSection
                 id="schedule"
@@ -970,6 +1034,10 @@ export default function CreateTaskAction() {
                         ? `${recurrenceSummary(schedule)} · starts ${schedule.startsOn}`
                         : `Once · due ${dueDate}`,
                     },
+                    ...(licenceRequirement ? [{
+                      label: DWMS_LICENCE_KIND_LABELS[licenceRequirement.kind],
+                      value: licenceRequirement.requirement.trim(),
+                    }] : []),
                     {
                       label: "Priority",
                       value:
@@ -992,6 +1060,7 @@ export default function CreateTaskAction() {
                     },
                   ]}
                 />
+                {activeStage === "review" && feedback}
                 <Button
                   type="submit"
                   disabled={loading}

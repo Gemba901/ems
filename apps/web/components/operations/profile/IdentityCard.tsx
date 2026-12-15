@@ -1,7 +1,7 @@
 "use client";
 
 import { TenantImage } from "@/components/files/TenantImage";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { EmployeeProfileData } from "@/types/employee";
 import { Camera } from "lucide-react";
@@ -12,10 +12,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 interface IdentityCardProps {
   employee: EmployeeProfileData;
   canEditAvatar?: boolean;
+  photoNote?: ReactNode;
   onAvatarSave?: (url: string) => Promise<void>;
 }
 
-export const IdentityCard = ({ employee, canEditAvatar, onAvatarSave }: IdentityCardProps) => {
+export const IdentityCard = ({ employee, canEditAvatar, photoNote, onAvatarSave }: IdentityCardProps) => {
   const [showAvatarInput, setShowAvatarInput] = useState(false);
   const [avatarInput, setAvatarInput] = useState(employee.avatarUrl ?? "");
   const [saving, setSaving] = useState(false);
@@ -68,10 +69,11 @@ export const IdentityCard = ({ employee, canEditAvatar, onAvatarSave }: Identity
             {employee.employmentType}
           </Badge>
           <p className="text-info text-xs">{employee.department}</p>
+          {photoNote && <div className="text-caption text-muted-foreground">{photoNote}</div>}
         </div>
       </div>
 
-      <Dialog open={showAvatarInput} onOpenChange={setShowAvatarInput}>
+      <Dialog open={!!canEditAvatar && showAvatarInput} onOpenChange={setShowAvatarInput}>
           <DialogContent showCloseButton={false} className="block w-full max-w-sm gap-0 rounded-2xl bg-card p-6 shadow-xl ring-0 sm:max-w-sm">
             <DialogTitle className="text-sm font-bold text-foreground mb-1">Update Profile Picture</DialogTitle>
             <p className="text-xs text-muted-foreground mb-4">Paste a publicly accessible image URL.</p>

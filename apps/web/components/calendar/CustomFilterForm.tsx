@@ -6,15 +6,16 @@ import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { Plus, X, Loader2 } from "lucide-react";
 import { CalendarFilterDto, EVENT_COLORS, EVENT_COLOR_CONFIG, PartnerOrg } from "@/services/calendar.service";
-import { AGENDA_KIND_FILTERS } from "./types";
+import { visibleAgendaKindFilters } from "./types";
 
 export function CustomFilterForm({
-  filters, activeFilterIds, orgs, isAdmin, onToggle, onCreate, onDelete, creating,
+  filters, activeFilterIds, orgs, isAdmin, hasEms, onToggle, onCreate, onDelete, creating,
 }: {
   filters: CalendarFilterDto[];
   activeFilterIds: Set<string>;
   orgs: PartnerOrg[];
   isAdmin: boolean;
+  hasEms: boolean;
   onToggle: (id: string) => void;
   onCreate: (data: { name: string; kinds?: string[]; orgIds?: string[]; colors?: string[] }) => void;
   onDelete: (id: string) => void;
@@ -26,7 +27,7 @@ export function CustomFilterForm({
   const [orgIds, setOrgIds] = useState<Set<string>>(new Set());
   const [colors, setColors] = useState<Set<string>>(new Set());
 
-  const kindOptions = AGENDA_KIND_FILTERS.filter(k => !("adminOnly" in k && k.adminOnly) || isAdmin);
+  const kindOptions = visibleAgendaKindFilters(isAdmin, hasEms);
 
   const toggleSet = (set: Set<string>, setter: (s: Set<string>) => void, value: string) => {
     const next = new Set(set);

@@ -2155,6 +2155,7 @@ export abstract class DwmsActivityService extends DwmsTaskService {
         title: activity.name,
         description: this.formatActivityTaskDescription(activity),
         assignedToId,
+        licenceRequirement: dto.licenceRequirement,
         dueDate: dto.dueDate,
         priority: dto.priority ?? Priority.MEDIUM,
         frequency,

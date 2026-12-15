@@ -1,6 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useAuthStore } from "@/store/auth.store";
+import { Role } from "@/types/role";
 
 import { useState } from "react";
 import {
@@ -30,6 +33,7 @@ export function AgendaItemBody({
   onClose?: () => void;
 }) {
   const c = cfg(item.color);
+  const role = useAuthStore(state => state.user?.roleLevel);
   const [responding, setResponding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteScope, setDeleteScope] = useState(false);
@@ -228,6 +232,23 @@ export function AgendaItemBody({
           </div>
         );
       })()}
+
+      {item.kind === "IDENTITY_EXPIRY" && (
+        <div className="space-y-3 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+            <dt className="text-muted-foreground">Employee</dt>
+            <dd className="break-words">{item.detail.employeeName}</dd>
+            <dt className="text-muted-foreground">Document</dt>
+            <dd className="break-words">{item.detail.documentLabel}</dd>
+          </dl>
+          <Link
+            href={`/ems/lifecycle/identity-statutory-licences/${role === Role.HR ? encodeURIComponent(item.detail.employeeId) : "me"}`}
+            className="inline-block font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Open EMS record
+          </Link>
+        </div>
+      )}
 
       {item.kind === "BIRTHDAY" && (() => {
         const b = item.detail as BirthdayDetail;

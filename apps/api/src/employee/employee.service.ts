@@ -1,8 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AuthService } from 'src/auth/auth.service';
 import * as XLSX from 'xlsx';
-import { Prisma, RoleName } from 'db';
+import { ModuleType, Prisma, RoleName } from 'db';
 import { DwmsService } from 'src/dwms/dwms.service';
 import { EmployeeImportMapping, IMPORT_FIELD_ALIASES, ImportField, splitFullName } from './employee-import-mapping';
 
@@ -37,6 +37,9 @@ type EmployeeImportRow = {
 type ImportIssue = { row: number; message: string };
 
 const EMPTY_VALUES = new Set(['', 'no information available', 'not applicable', 'n/a', 'na', 'none', '-']);
+
+// Imported columns can contain another copy of a national ID or statutory number.
+const DIRECTORY_OMIT = { nationalId: true, importedExtraFields: true } satisfies Prisma.EmployeeOmit;
 
 @Injectable()
 export class EmployeeService {
@@ -124,6 +127,7 @@ export class EmployeeService {
                     organizationId,
                     userId,
                 },
+                omit: DIRECTORY_OMIT,
                 include: {
                     department: true,
                     user: {
@@ -202,6 +206,7 @@ export class EmployeeService {
     async getMyEmployeeProfile(userId: string, organizationId: string) {
         const employee = await this.prisma.employee.findFirst({
             where: { userId, organizationId },
+            omit: DIRECTORY_OMIT,
             include: {
                 department: true,
                 user: {
@@ -243,6 +248,7 @@ export class EmployeeService {
     async getEmployeeById(id: string, organizationId: string) {
         const employee = await this.prisma.employee.findFirst({
             where: { id, organizationId },
+            omit: DIRECTORY_OMIT,
             include: {
                 department: true,
                 user: {
@@ -279,6 +285,7 @@ export class EmployeeService {
         }
         return this.prisma.employee.findMany({
             where,
+            omit: DIRECTORY_OMIT,
             include: {
                 department: true,
                 user: {
@@ -321,6 +328,7 @@ export class EmployeeService {
 
         return this.prisma.employee.findMany({
             where: query,
+            omit: DIRECTORY_OMIT,
             include: {
                 department: true,
                 user: { omit: { password: true } },
@@ -345,6 +353,7 @@ export class EmployeeService {
 
         const updatedEmployee = await this.prisma.employee.update({
             where: { id, organizationId },
+            omit: DIRECTORY_OMIT,
             data: {
                 firstName: data.firstName,
                 lastName: data.lastName,
@@ -479,19 +488,36 @@ export class EmployeeService {
         };
     }
 
-    // update employee avatar URL
+    // EMS profile photos use the verified HR upload in Identity & licences.
     async updateAvatar(id: string, avatarUrl: string, organizationId: string, userId: string, roleLevel: string) {
-        const employee = await this.prisma.employee.findFirst({ where: { id, organizationId } });
+        const employee = await this.prisma.employee.findFirst({
+            where: { id, organizationId },
+            select: { userId: true, organization: { select: { modules: true, isAdminOrg: true } } },
+        });
         if (!employee) throw new BadRequestException('Employee not found');
-
-        if (employee.userId !== userId && !['ADMIN', 'SUPER_ADMIN'].includes(roleLevel)) {
+        if (employee.organization.isAdminOrg || employee.organization.modules.includes(ModuleType.EMS)) {
+            throw new ForbiddenException('HR manages profile photos in Identity & licences.');
+        }
+        const admin = ['ADMIN', 'SUPER_ADMIN'].includes(roleLevel);
+        if (!admin && employee.userId !== userId) {
             throw new ForbiddenException('You can only update your own avatar');
         }
-        return this.prisma.employee.update({
-            where: { id, organizationId },
-            data: { avatarUrl },
-            include: { department: true, user: { omit: { password: true }, include: { organizations: { where: { organizationId }, include: { role: true } } } } },
-        });
+        try {
+            return await this.prisma.employee.update({
+                where: {
+                    id, organizationId, ...(!admin && { userId }),
+                    organization: { isAdminOrg: false, NOT: { modules: { has: ModuleType.EMS } } },
+                },
+                data: { avatarUrl },
+                omit: DIRECTORY_OMIT,
+                include: { department: true, user: { omit: { password: true }, include: { organizations: { where: { organizationId }, include: { role: true } } } } },
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+                throw new ConflictException('Profile access changed. Refresh before updating the photo.');
+            }
+            throw error;
+        }
     }
 
     async importEmployeesFromWorkbook(

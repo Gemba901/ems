@@ -18,10 +18,88 @@ const filled = (value: unknown) =>
   value !== undefined &&
   (typeof value !== 'string' || value.trim().length > 0);
 
+/** Used internally to score completion. Only the private identity API returns document values. */
+export const STATUTORY_COMPLETION_SELECT = {
+  nationalIdExpiryDate: true,
+  taxPinNumber: true,
+  socialSecurityNumber: true,
+  healthInsuranceNumber: true,
+  passportRequired: true,
+  passportNumber: true,
+  passportIssuingCountry: true,
+  passportExpiryDate: true,
+  workPermitRequired: true,
+  workPermitNumber: true,
+  workPermitExpiryDate: true,
+  policeClearanceSubmitted: true,
+  policeClearanceCertificateNumber: true,
+  policeClearanceIssueDate: true,
+  policeClearanceNextDueDate: true,
+  drivingLicenceRequired: true,
+  drivingLicenceNumber: true,
+  drivingLicenceClass: true,
+  drivingLicenceExpiryDate: true,
+  occupationalLicenceRequired: true,
+  occupationalLicence: true,
+  occupationalLicenceExpiryDate: true,
+} as const;
+
+function statutoryValue(emp: Record<string, unknown>, field: RecordField): unknown {
+  const record = emp.identityStatutory;
+  return record && typeof record === 'object' ? (record as Record<string, unknown>)[field] : undefined;
+}
+
+const documentDetails = {
+  passportRequired: ['passportNumber', 'passportIssuingCountry', 'passportExpiryDate'],
+  occupationalLicenceRequired: ['occupationalLicence', 'occupationalLicenceExpiryDate'],
+} as const;
+
+function documentFieldApplies(
+  emp: Record<string, unknown>,
+  field: RecordField,
+  requirement: keyof typeof documentDetails,
+): boolean {
+  const required = statutoryValue(emp, requirement);
+  if (required != null) return field === requirement || required === true;
+
+  // Existing documents predate the requirement flags. Keep scoring their details
+  // as before. A blank document needs only the applicability decision first.
+  const hasDetails = documentDetails[requirement].some((detail) => filled(statutoryValue(emp, detail)));
+  return field === requirement ? !hasDetails : hasDetails;
+}
+
+function appliesToEmployee(field: RecordField, emp: Record<string, unknown>): boolean {
+  switch (field) {
+    case 'passportRequired':
+    case 'passportNumber':
+    case 'passportIssuingCountry':
+    case 'passportExpiryDate':
+      return documentFieldApplies(emp, field, 'passportRequired');
+    case 'workPermitNumber':
+    case 'workPermitExpiryDate':
+      return statutoryValue(emp, 'workPermitRequired') === true;
+    case 'policeClearanceCertificateNumber':
+    case 'policeClearanceIssueDate':
+    case 'policeClearanceNextDueDate':
+      return statutoryValue(emp, 'policeClearanceSubmitted') === true;
+    case 'drivingLicenceNumber':
+    case 'drivingLicenceClass':
+    case 'drivingLicenceExpiryDate':
+      return statutoryValue(emp, 'drivingLicenceRequired') === true;
+    case 'occupationalLicenceRequired':
+    case 'occupationalLicence':
+    case 'occupationalLicenceExpiryDate':
+      return documentFieldApplies(emp, field, 'occupationalLicenceRequired');
+    default:
+      return true;
+  }
+}
+
 export function isFieldFilled(
   field: RecordField,
   emp: Record<string, unknown>,
 ): boolean {
+  if (Object.hasOwn(STATUTORY_COMPLETION_SELECT, field)) return filled(statutoryValue(emp, field));
   switch (field) {
     case 'fullName':
       return filled(emp.firstName) && filled(emp.lastName);
@@ -76,14 +154,15 @@ function moduleCompletion(
   module: CatalogueModule,
   emp: Record<string, unknown>,
 ): ModuleCompletion {
-  const gaps = module.fields
+  const applicable = module.fields.filter(({ field }) => appliesToEmployee(field, emp));
+  const gaps = applicable
     .filter((field) => !isFieldFilled(field.field, emp))
     .map((field) => ({
       field: field.field,
       label: field.label,
       owners: fieldOwners(module, field),
     }));
-  const total = module.fields.length;
+  const total = applicable.length;
   return {
     slug: module.slug,
     number: module.number,
@@ -91,7 +170,7 @@ function moduleCompletion(
     total,
     percent: percent(total - gaps.length, total),
     gaps,
-    inBees: total,
+    inBees: module.fields.length,
     workbookFieldCount: module.workbookFieldCount,
   };
 }
@@ -108,7 +187,7 @@ export function lifecycleCompletion(
         module.fields.map((field) => field.field),
       ),
     ),
-  ];
+  ].filter((field) => appliesToEmployee(field, emp));
   const done = fields.filter((field) => isFieldFilled(field, emp)).length;
   const onboarding = LIFECYCLE_CATALOGUE[0];
   const requiredMissing = onboarding.fields

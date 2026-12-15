@@ -9,6 +9,7 @@ import { Role } from 'src/common/enum/role.enum';
 import { ACTIVE_EMPLOYMENT_STATUSES } from '../employment-status';
 import {
   lifecycleCompletion,
+  STATUTORY_COMPLETION_SELECT,
   type CompletionGap,
 } from './lifecycle-completion';
 import { recordOrigin, type ImportedValues } from './lifecycle-origin';
@@ -31,6 +32,7 @@ const RECORD_SELECT = {
   nationality: true,
   dateOfBirth: true,
   nationalId: true,
+  identityStatutory: { select: STATUTORY_COMPLETION_SELECT },
   homeAddress: true,
   emergencyContactName: true,
   emergencyContactRelationship: true,
@@ -168,12 +170,14 @@ export class EmsLifecycleService {
   }
 
   /** HR's view of one person's life cycle, including who imported and registered them. */
-  async forEmployee(employeeId: string, organizationId: string) {
+  async forEmployee(employeeId: string, organizationId: string, viewerId: string, role: Role | undefined) {
     const emp = await this.db.employee.findFirst({
       where: { id: employeeId, organizationId },
       select: RECORD_SELECT,
     });
     if (!emp) throw new NotFoundException('Employee not found');
+    const completion = lifecycleCompletion(emp);
+    const showPrivateGaps = role === Role.HR || emp.userId === viewerId;
     const source = await this.sourceOf(emp.id, organizationId);
     const names = await this.userNames(organizationId, [
       source?.batch.uploadedById,
@@ -200,7 +204,15 @@ export class EmsLifecycleService {
             }
           : null,
       },
-      completion: lifecycleCompletion(emp),
+      completion: showPrivateGaps ? completion : {
+        ...completion,
+        // Exact counts would disclose whether a work permit is required, even without the gap labels.
+        filled: null,
+        total: null,
+        modules: completion.modules.map(module => module.number === 5
+          ? { ...module, filled: null, total: null, gaps: [] }
+          : module),
+      },
       origin: recordOrigin(source as ImportedValues | null, emp),
     };
   }

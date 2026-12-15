@@ -138,7 +138,7 @@ export const AuthService = {
         return res.json();
     },
 
-    async getMyOrg(token: string): Promise<{ id: string; name: string; status: string; modules: string[]; logoUrl: string | null; primaryColor: string | null; timeZone: string }> {
+    async getMyOrg(token: string): Promise<{ id: string; name: string; status: string; isAdminOrg: boolean; modules: string[]; logoUrl: string | null; primaryColor: string | null; timeZone: string }> {
         const res = await apiClient(`${API_URL}/auth/my-org`, {
             credentials: "include",
             headers: { Authorization: `Bearer ${token}` },

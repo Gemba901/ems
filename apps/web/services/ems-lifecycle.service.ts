@@ -10,8 +10,8 @@ export interface CompletionGap { field: string; label: string; owners: Lifecycle
 export interface ModuleCompletion {
   slug: string;
   number: number;
-  filled: number;
-  total: number;
+  filled: number | null;
+  total: number | null;
   percent: number;
   gaps: CompletionGap[];
   inBees: number;
@@ -20,8 +20,8 @@ export interface ModuleCompletion {
 
 export interface LifecycleCompletion {
   overall: number;
-  filled: number;
-  total: number;
+  filled: number | null;
+  total: number | null;
   requiredMissing: CompletionGap[];
   modules: ModuleCompletion[];
 }

@@ -21,6 +21,13 @@ export interface UploadResult {
     key: string;
 }
 
+export async function uploadIdentityDocument(file: File, kind: 'proof' | 'photo', token: string) {
+    const form = new FormData();
+    form.set('file', file);
+    const response = await apiClient(`${API_URL}/uploads/identity/${kind}`, { method: 'POST', body: form }, token);
+    return handleResponse<{ id: string; fileUrl: string }>(response);
+}
+
 export async function uploadImage(file: File, folder: string, token: string): Promise<UploadResult> {
     const payload = {
         fileName: file.name,

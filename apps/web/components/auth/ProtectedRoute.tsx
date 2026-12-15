@@ -8,9 +8,10 @@ import { Role } from "@/types/role";
 interface ProtectedRouteProps {
   children: React.ReactNode;
   allowedRoles?: Role[];
+  loadingFallback?: React.ReactNode;
 }
 
-export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, allowedRoles, loadingFallback }: ProtectedRouteProps) {
   const { user, isAuthenticated, _hasHydrated } = useAuthStore();
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState(false);
@@ -33,8 +34,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
 
   // Prevent the "flash" of content while checking
   if (!isAuthorized || !_hasHydrated || !isAuthenticated || !user || (allowedRoles?.length && !allowedRoles.includes(user.roleLevel))) {
-    // loading spinner
-    return <div className="h-screen flex items-center justify-center">Loading...</div>;
+    return loadingFallback ?? <div className="h-screen flex items-center justify-center">Loading...</div>;
   }
 
   return <>{children}</>;

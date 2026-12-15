@@ -17,6 +17,7 @@ import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuthStore } from "@/store/auth.store";
 import {
+  DWMS_LICENCE_KIND_LABELS,
   DwmsService,
   getDwmsErrorMessage,
   type DwmsActivityItem,
@@ -316,6 +317,12 @@ function TaskDetailContent() {
               <InfoItem label="Owner" value={task.owner?.name ?? "Not set"} />
               <InfoItem label="Assigned by" value={task.assignedBy?.name ?? "Not set"} />
               <InfoItem label="Approver" value={task.approvedBy?.name ?? "Not set"} />
+              {task.licenceRequirement && (
+                <InfoItem
+                  label={`Required ${DWMS_LICENCE_KIND_LABELS[task.licenceRequirement.kind].toLowerCase()}`}
+                  value={task.licenceRequirement.requirement}
+                />
+              )}
               {hasFullDetailAccess && (
                 <InfoItem
                   label="Required document"

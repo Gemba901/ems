@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 
 import { PageHeader } from "@/components/patterns/PageHeader";
+import { ErrorState } from "@/components/patterns/ErrorState";
 import { FormField } from "@/components/patterns/FormField";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,9 +25,9 @@ import EmployeeReportingCard from "@/components/ems/EmployeeReportingCard";
 import EmployeeOnboardingIdentity from "@/components/ems/EmployeeOnboardingIdentity";
 import { employeeBackDestination, safeReviewReturn } from "@/components/ems/onboarding-review-navigation";
 import { TenantImage } from "@/components/files/TenantImage";
-import { useState, useEffect, useRef, type ElementType } from "react";
+import { Suspense, useState, useEffect, useRef, type ElementType } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
@@ -38,15 +39,15 @@ import {
 import { EmployeeService } from "@/services/employee.service";
 import {
   ArrowLeft, Save, Loader2, CheckCircle2,
-  ClipboardList, User, Briefcase, FileText, Phone, TrendingUp,
+  User, Briefcase, FileText, Phone, TrendingUp,
   CalendarCheck, CalendarX, Clock, ChevronLeft, ChevronRight,
-  Camera, Pencil, Lock, Building2, Users,
+  Pencil, Lock, Building2, Users,
   KeyRound, Copy, Check, AlertCircle,
 } from "lucide-react";
 import { CalendarService, EVENT_COLOR_CONFIG } from "@/services/calendar.service";
 import EmployeeDwmsPanel from "@/app/dwms/components/EmployeeDwmsPanel";
 import { useOrgModules } from "@/hooks/useOrgModules";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -117,12 +118,16 @@ type Tab = "profile" | "master-data" | "dwms" | "activity";
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function EmployeeDetailPage() {
+  return <Suspense fallback={<p role="status" className="text-body text-muted-foreground">Loading employee…</p>}><EmployeeDetail /></Suspense>;
+}
+
+function EmployeeDetail() {
   const { id } = useParams<{ id: string }>();
   const { accessToken, user: viewer } = useAuthStore();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [reviewReturn, setReviewReturn] = useState<string | null>(null);
-  useEffect(() => { setReviewReturn(safeReviewReturn(new URLSearchParams(window.location.search).get("returnTo"))); }, [id]);
+  const search = useSearchParams();
+  const reviewReturn = safeReviewReturn(search.get("returnTo"));
   const goBack = () => {
     const destination = employeeBackDestination(window.location.search, window.history.length);
     if (destination) router.push(destination); else router.back();
@@ -138,8 +143,6 @@ export default function EmployeeDetailPage() {
   const today = localCalendarToday();
   const birthDateError = form.dateOfBirth && form.dateOfBirth > today ? "Date of birth cannot be in the future." : null;
   const [inviteLogPage, setInviteLogPage] = useState(1);
-  const [showAvatarModal, setShowAvatarModal] = useState(false);
-  const [avatarInput, setAvatarInput] = useState("");
   const [editingPersonal, setEditingPersonal] = useState(false);
   const [personalForm, setPersonalForm] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [editingRole, setEditingRole] = useState(false);
@@ -154,6 +157,8 @@ export default function EmployeeDetailPage() {
   const isAdminOrHr = [Role.ADMIN, Role.SUPER_ADMIN, Role.HR].includes(viewerRole as Role);
   const isAdminOnly = [Role.ADMIN, Role.SUPER_ADMIN].includes(viewerRole as Role);
   const canUseDwms = hasModule("DWMS");
+  const canViewCalendar = isAdminOrHr && (viewer?.isAdminOrg || hasModule("CALENDAR"));
+  const loadCalendar = !!accessToken && !!id && !!canViewCalendar && activeTab === "activity";
 
   // ── Data fetching ─────────────────────────────────────────────────────────
 
@@ -175,22 +180,25 @@ export default function EmployeeDetailPage() {
     enabled: !!accessToken && !!viewer?.organizationId,
   });
 
-  const { data: employeesData } = useQuery({
-    queryKey: ["ems-employees-list"],
-    queryFn: () => EmsService.getEmployees(accessToken!, { limit: 200 }),
-    enabled: !!accessToken,
+  const owners = useInfiniteQuery({
+    queryKey: ["ems-employees-list", viewer?.organizationId, "record-owners"],
+    queryFn: ({ pageParam }) => EmsService.getEmployees(accessToken!, { page: pageParam, limit: 50 }),
+    initialPageParam: 1,
+    getNextPageParam: ({ pagination }) => pagination.page < pagination.pages ? pagination.page + 1 : undefined,
+    enabled: !!accessToken && !!viewer?.organizationId && isAdminOrHr && activeTab === "master-data",
   });
+  const ownerOptions = owners.data?.pages.flatMap((page) => page.data.filter((person) => person.id !== id)) ?? [];
 
-  const { data: calStats } = useQuery({
-    queryKey: ["calendar-employee-stats", id],
+  const { data: calStats, error: statsError, refetch: refetchStats } = useQuery({
+    queryKey: ["calendar-employee-stats", viewer?.organizationId, id],
     queryFn: () => CalendarService.getEmployeeEventStats(id!, accessToken!),
-    enabled: !!accessToken && !!id,
+    enabled: loadCalendar,
   });
 
-  const { data: inviteLog } = useQuery({
-    queryKey: ["calendar-employee-log", id, inviteLogPage],
+  const { data: inviteLog, error: logError, refetch: refetchLog } = useQuery({
+    queryKey: ["calendar-employee-log", viewer?.organizationId, id, inviteLogPage],
     queryFn: () => CalendarService.getEmployeeInvitationLog(id!, accessToken!, inviteLogPage, 10),
-    enabled: !!accessToken && !!id,
+    enabled: loadCalendar,
   });
 
   // ── Derived state ─────────────────────────────────────────────────────────
@@ -200,7 +208,6 @@ export default function EmployeeDetailPage() {
   const userOrg = empRaw?.user?.organizations?.find((o) => o.organizationId === empRaw?.organizationId);
   const systemRole = userOrg?.role?.name?.toUpperCase() ?? "—";
   const systemRoleId = userOrg?.role?.id ?? 5;
-  const canEditAvatar = viewer?.userId === empRaw?.userId;
 
   // Initialise EMS form once
   if (employee && !formInitialized) {
@@ -209,7 +216,6 @@ export default function EmployeeDetailPage() {
       middleName: employee.middleName ?? "",
       gender: employee.gender ?? undefined,
       dateOfBirth: employee.dateOfBirth ? employee.dateOfBirth.split("T")[0] : "",
-      nationalId: employee.nationalId ?? "",
       nationality: employee.nationality ?? "",
       employmentType: employee.employmentType ?? undefined,
       jobTitle: employee.jobTitle ?? "",
@@ -246,7 +252,6 @@ export default function EmployeeDetailPage() {
     });
     setSelectedRoleId(systemRoleId);
     setSelectedDeptId(employee.departmentId ?? "");
-    setAvatarInput(employee.avatarUrl ?? "");
     setFormInitialized(true);
   }
 
@@ -266,16 +271,6 @@ export default function EmployeeDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["ems-onboarding-batch"] });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    },
-  });
-
-  const avatarMutation = useMutation({
-    mutationFn: (url: string) => EmployeeService.updateAvatar(id!, url, accessToken!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ems-employee", id] });
-      queryClient.invalidateQueries({ queryKey: ["ems-people-links"] });
-      queryClient.invalidateQueries({ queryKey: ["employee", id] });
-      setShowAvatarModal(false);
     },
   });
 
@@ -354,7 +349,7 @@ export default function EmployeeDetailPage() {
     { id: "profile", label: "Profile" },
     { id: "master-data", label: "Master Data" },
     ...(canUseDwms ? [{ id: "dwms" as const, label: "RTM" }] : []),
-    { id: "activity", label: "Activity" },
+    ...(canViewCalendar ? [{ id: "activity" as const, label: "Activity" }] : []),
   ];
 
   return (
@@ -427,16 +422,6 @@ export default function EmployeeDetailPage() {
                     </div>
                   )}
                 </div>
-                {canEditAvatar && (
-                  <Button
-                    variant="ghost"
-                    aria-label="Update profile picture"
-                    onClick={() => setShowAvatarModal(true)}
-                    className="absolute inset-0 h-full w-full p-0 flex items-center justify-center bg-overlay/40 hover:bg-overlay/60 rounded-2xl opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                  >
-                    <Camera className="size-5 text-background dark:text-foreground" />
-                  </Button>
-                )}
                 <div className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 border-2 border-card rounded-full ${
                   (employee.employmentStatus === "ACTIVE" || employee.employmentStatus === "PROBATION") ? "bg-success" : "bg-muted-foreground"
                 }`} />
@@ -444,6 +429,11 @@ export default function EmployeeDetailPage() {
 
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-foreground truncate">{fullName}</h2>
+                {viewerRole === Role.HR && (
+                  <Link href={`/ems/lifecycle/identity-statutory-licences/${employee.id}`} className="text-caption text-primary underline underline-offset-4">
+                    Manage identity details and photo
+                  </Link>
+                )}
                 {employee.jobTitle && (
                   <p className="text-sm text-muted-foreground mt-0.5">{employee.jobTitle}</p>
                 )}
@@ -734,9 +724,13 @@ export default function EmployeeDetailPage() {
                 <FormField label="Date of Birth" error={birthDateError ?? undefined}>
                   <Input ref={birthDateInput} type="date" max={today} className={inputCls} value={form.dateOfBirth ?? ""} onChange={(e) => set("dateOfBirth", e.target.value)} />
                 </FormField>
-                <FormField label="National ID">
-                  <Input className={inputCls} value={form.nationalId ?? ""} onChange={(e) => set("nationalId", e.target.value)} placeholder="ID number" />
-                </FormField>
+                {viewerRole === Role.HR && (
+                  <FormField label="Identity & statutory">
+                    <Link className="text-body text-primary underline underline-offset-4" href={`/ems/lifecycle/identity-statutory-licences/${employee.id}`}>
+                      Open private identity record
+                    </Link>
+                  </FormField>
+                )}
                 <FormField label="Nationality">
                   <Input className={inputCls} value={form.nationality ?? ""} onChange={(e) => set("nationality", e.target.value)} placeholder="e.g. Kenyan" />
                 </FormField>
@@ -800,16 +794,30 @@ export default function EmployeeDetailPage() {
                 <FormField label="Reporting Manager">
                   <a href="#reporting-manager" className="text-sm text-primary underline">View or change in the Reporting manager section</a>
                 </FormField>
-                <FormField label="HR Record Owner">
-                  <NativeSelect className={selectCls} value={form.hrRecordOwnerId ?? ""} onChange={(e) => set("hrRecordOwnerId", e.target.value)}>
-                    <option value="">— None —</option>
-                    {employeesData?.data.filter((e) => e.id !== id).map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.firstName} {e.lastName}{e.jobTitle ? ` (${e.jobTitle})` : ""}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </FormField>
+                <div>
+                  <FormField label="HR Record Owner">
+                    <NativeSelect className={selectCls} value={form.hrRecordOwnerId ?? ""} onChange={(e) => set("hrRecordOwnerId", e.target.value)}>
+                      <option value="">— None —</option>
+                      {employee.hrRecordOwner && !ownerOptions.some((person) => person.id === employee.hrRecordOwnerId) && (
+                        <option value={employee.hrRecordOwner.id}>{employee.hrRecordOwner.firstName} {employee.hrRecordOwner.lastName}</option>
+                      )}
+                      {ownerOptions.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.firstName} {e.lastName}{e.jobTitle ? ` (${e.jobTitle})` : ""}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </FormField>
+                  {owners.isLoading && <p role="status" className="text-caption text-muted-foreground">Loading employees…</p>}
+                  {owners.isError && <p role="alert" className="text-caption text-danger">Could not load employees.</p>}
+                  {(owners.hasNextPage || owners.isError) && (
+                    <Button type="button" variant="link" size="sm" disabled={owners.isFetching} onClick={() =>
+                      owners.hasNextPage ? void owners.fetchNextPage() : void owners.refetch()
+                    }>
+                      {owners.isError ? "Retry loading employees" : "Load more employees"}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -908,7 +916,7 @@ export default function EmployeeDetailPage() {
         )}
 
         {/* ── Activity tab ──────────────────────────────────────────────── */}
-        {activeTab === "activity" && (
+        {canViewCalendar && activeTab === "activity" && (
           <div className="space-y-5">
             {calStats ? (
               <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
@@ -980,11 +988,14 @@ export default function EmployeeDetailPage() {
                     </div>
                   )}
 
+                  {logError && <ErrorState title="Could not load invitations" onRetry={() => void refetchLog()} />}
                   {inviteLog && inviteLog.invitations.length === 0 && (
                     <p className="text-sm text-muted-foreground text-center py-4">No meeting invitations recorded yet.</p>
                   )}
                 </div>
               </div>
+            ) : statsError ? (
+              <ErrorState title="Could not load calendar activity" onRetry={() => void refetchStats()} />
             ) : (
               <div className="flex items-center gap-2 text-muted-foreground text-sm py-12 justify-center">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading activity…
@@ -992,36 +1003,6 @@ export default function EmployeeDetailPage() {
             )}
           </div>
         )}
-
-        {/* ── Avatar modal ──────────────────────────────────────────────── */}
-        <Dialog open={showAvatarModal} onOpenChange={(open) => {
-          if (!open && !avatarMutation.isPending) setShowAvatarModal(false);
-        }}>
-          <DialogContent showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle>Update Profile Picture</DialogTitle>
-              <DialogDescription>Paste a publicly accessible image URL.</DialogDescription>
-            </DialogHeader>
-            <Input aria-label="Image URL" type="url" value={avatarInput} onChange={(e) => setAvatarInput(e.target.value)}
-              placeholder="https://example.com/photo.jpg"
-              disabled={avatarMutation.isPending} />
-            {avatarMutation.error && <p role="alert" className="text-caption text-danger">{avatarMutation.error.message}</p>}
-            {avatarInput && (
-              <div className="mb-4 rounded-xl overflow-hidden h-20 w-20 bg-muted border border-border">
-                <TenantImage src={avatarInput} alt="Preview" className="w-full h-full object-cover"
-                  onError={(e) => (e.currentTarget.style.display = "none")} />
-              </div>
-            )}
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" disabled={avatarMutation.isPending} onClick={() => setShowAvatarModal(false)}>
-                Cancel
-              </Button>
-              <Button onClick={() => avatarMutation.mutate(avatarInput)} disabled={avatarMutation.isPending || !avatarInput.trim()}>
-                {avatarMutation.isPending ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
 
         {/* ── Reset password modal ──────────────────────────────────────── */}
         <Dialog disablePointerDismissal open={showResetModal} onOpenChange={(open) => {

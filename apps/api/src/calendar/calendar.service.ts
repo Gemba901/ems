@@ -12,6 +12,7 @@ import {
 } from './dto/calendar.dto';
 import { randomUUID } from 'crypto';
 import { getKenyaPublicHolidays } from './kenya-holidays';
+import { listIdentityCalendarExpiries } from '../ems/identity/identity-calendar-expiries';
 
 const ORG_SELECT = { id: true, name: true, logoUrl: true, shortName: true, primaryColor: true };
 
@@ -880,13 +881,26 @@ export class CalendarService {
 
   async getAgenda(year: number, month: number, userId: string, organizationId: string, roleLevel: string) {
     const employee = await this.resolveEmployee(userId, organizationId);
-    const [eventsResult, visitsResult, birthdays] = await Promise.all([
+    const monthStart = new Date(Date.UTC(year, month - 1, 1)).toISOString().slice(0, 10);
+    const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    const [eventsResult, visitsResult, birthdays, expiries] = await Promise.all([
       this.getEvents(year, month, userId, organizationId),
       this.getMonthVisits(year, month, organizationId, roleLevel),
       this.getBirthdays(year, month, organizationId, employee.id),
+      listIdentityCalendarExpiries(this.prisma, { organizationId, userId, roleLevel }, monthStart, monthEnd),
     ]);
 
     const items: any[] = [...birthdays, ...this.getHolidays(year, month)];
+
+    for (const { id, employeeId, employeeName, documentType, documentLabel, expiryDate } of expiries) {
+      const dateLabel = documentType === 'policeClearance' ? 'due' : 'expiry';
+      items.push({
+        id, kind: 'IDENTITY_EXPIRY', title: `${documentLabel} ${dateLabel} · ${employeeName}`,
+        startAt: `${expiryDate}T00:00:00.000Z`, endAt: `${expiryDate}T23:59:59.999Z`,
+        allDay: true, color: 'TANGERINE',
+        detail: { employeeId, employeeName, documentType, documentLabel, expiryDate },
+      });
+    }
 
     for (const e of eventsResult.events) {
       items.push({

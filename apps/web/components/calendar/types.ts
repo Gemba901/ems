@@ -1,4 +1,4 @@
-import { AgendaItem } from "@/services/calendar.service";
+import type { AgendaItem } from "@/services/calendar.service";
 import { addDays, dateToYMD } from "./calendarUtils";
 
 export type CalendarViewMode = "day" | "week" | "month" | "year" | "schedule";
@@ -18,7 +18,14 @@ export const AGENDA_KIND_FILTERS = [
   { key: "CLIENT_VISIT", label: "New Client Visits", adminOnly: true },
   { key: "BIRTHDAY", label: "Birthdays" },
   { key: "HOLIDAY", label: "Public Holidays" },
+  { key: "IDENTITY_EXPIRY", label: "Document expiries", requiresEms: true },
 ] as const;
+
+export function visibleAgendaKindFilters(isAdmin: boolean, hasEms: boolean) {
+  return AGENDA_KIND_FILTERS.filter(kind =>
+    (!("adminOnly" in kind) || isAdmin) && (!("requiresEms" in kind) || hasEms),
+  );
+}
 
 /**
  * Buckets agenda items by calendar date (YYYY-MM-DD). VISIT items span
@@ -42,6 +49,8 @@ export function groupAgendaByDate(items: AgendaItem[]): Record<string, AgendaIte
         push(dateToYMD(cur), item);
         cur = addDays(cur, 1);
       }
+    } else if (item.kind === "IDENTITY_EXPIRY") {
+      push(item.detail.expiryDate, item);
     } else {
       push(item.startAt.slice(0, 10), item);
     }

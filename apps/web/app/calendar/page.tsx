@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api-client";
 
 
-import { useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus, ChevronLeft, ChevronRight, Search, Download, BarChart3, CalendarClock, X, Bell,
@@ -19,11 +20,13 @@ import {
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import {
   CalendarService, AgendaItem, AgendaItemKind, HolisticCalendarEvent, CalendarFilterDto,
 } from "@/services/calendar.service";
 import { MONTHS, getWeekStart, addDays, dateToYMD, toYMD, today as todayYMD, isSundayDate } from "@/components/calendar/calendarUtils";
-import { AGENDA_KIND_FILTERS, CalendarViewMode, groupAgendaByDate } from "@/components/calendar/types";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
+import { AGENDA_KIND_FILTERS, CalendarViewMode, groupAgendaByDate, visibleAgendaKindFilters } from "@/components/calendar/types";
 import { MiniMonthNav } from "@/components/calendar/MiniMonthNav";
 import { DayQuickPopover } from "@/components/calendar/DayQuickPopover";
 import { EventPopover } from "@/components/calendar/EventPopover";
@@ -66,13 +69,35 @@ function ModalWrap({ title, onClose, children }: { title: string; onClose: () =>
 }
 
 export default function CalendarPage() {
+  return (
+    <Suspense fallback={<p role="status" className="p-4 text-sm text-muted-foreground">Loading calendar…</p>}>
+      <CalendarEntry />
+    </Suspense>
+  );
+}
+
+function CalendarEntry() {
+  const user = useAuthStore(state => state.user);
+  const dateParam = useSearchParams().get("date");
+  const date = dateParam && isSupportedCalendarDate(dateParam) ? dateParam : null;
+  const actorScope = JSON.stringify([user?.organizationId, user?.userId, user?.roleLevel]);
+  const hasEms = useOrgModules().hasModule("EMS");
+  return (
+    <CalendarWorkspace
+      key={JSON.stringify([actorScope, date, hasEms])}
+      initialDate={date} actorScope={actorScope} hasEms={hasEms}
+    />
+  );
+}
+
+function CalendarWorkspace({ initialDate, actorScope, hasEms }: { initialDate: string | null; actorScope: string; hasEms: boolean }) {
   const { accessToken, user } = useAuthStore();
   const token = accessToken ?? "";
   const isAdmin = user?.isAdminOrg === true;
   const isOrgManager = ORG_MANAGER_ROLES.includes(user?.roleLevel ?? "");
   const queryClient = useQueryClient();
   const todayStr = todayYMD();
-  const now = new Date();
+  const now = initialDate ? new Date(`${initialDate}T00:00:00`) : new Date();
 
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: "visit" | "block"; id: string } | null>(null);
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
@@ -80,10 +105,11 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [weekStart, setWeekStart] = useState(() => getWeekStart(now));
   const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
+  const [selectedDate, setSelectedDate] = useState<string | null>(dateToYMD(now));
   const [search, setSearch] = useState("");
-  const [kindFilters, setKindFilters] = useState<Set<AgendaItemKind>>(new Set(["EVENT", "VISIT", "REQUEST", "BLOCK", "CLIENT_VISIT", "BIRTHDAY", "HOLIDAY"]));
+  const [kindFilters, setKindFilters] = useState<Set<AgendaItemKind>>(() => new Set(AGENDA_KIND_FILTERS.map(kind => kind.key)));
   const [activeCustomFilterIds, setActiveCustomFilterIds] = useState<Set<string>>(new Set());
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [quickCreateProspect, setQuickCreateProspect] = useState(false);
 
   const [showCreateMenu, setShowCreateMenu] = useState(false);
@@ -92,7 +118,7 @@ export default function CalendarPage() {
   const [showVisitForm, setShowVisitForm] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showBlockModal, setShowBlockModal] = useState(false);
-  const [popoverItem, setPopoverItem] = useState<AgendaItem | null>(null);
+  const [selectedItem, setPopoverItem] = useState<Pick<AgendaItem, "kind" | "id"> | null>(null);
   const [dayPopoverDate, setDayPopoverDate] = useState<string | null>(null);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [showVisitPlan, setShowVisitPlan] = useState(false);
@@ -114,44 +140,31 @@ export default function CalendarPage() {
   });
 
   const { data: customFilters = [] } = useQuery({
-    queryKey: ["calendar-filters"],
+    queryKey: ["calendar-filters", actorScope],
     queryFn: () => CalendarService.getFilters(token),
     enabled: !!token,
   });
 
-  const { data: primaryData, isLoading: primaryLoading } = useQuery({
-    queryKey: ["calendar-agenda", year, month],
-    queryFn: () => CalendarService.getAgenda(year, month, token),
+  const agendaQuery = (y: number, m: number) => ({
+    queryKey: ["calendar-agenda", user?.organizationId, actorScope, hasEms, y, m] as const,
+    queryFn: () => CalendarService.getAgenda(y, m, token),
     enabled: !!token,
   });
+  const primaryMonth = useQuery(agendaQuery(year, month));
+  const { data: primaryData, isLoading: primaryLoading } = primaryMonth;
 
-  const scheduleMonths = useMemo(() => {
-    if (viewMode !== "schedule") return [];
-    return [1, 2].map(offset => {
-      const d = new Date(year, month - 1 + offset, 1);
-      return { year: d.getFullYear(), month: d.getMonth() + 1 };
-    });
-  }, [viewMode, year, month]);
-
-  const scheduleResults = useQueries({
-    queries: scheduleMonths.map(({ year: y, month: m }) => ({
-      queryKey: ["calendar-agenda", y, m] as const,
-      queryFn: () => CalendarService.getAgenda(y, m, token),
-      enabled: !!token,
-    })),
+  const additionalMonths = useMemo(() => {
+    let dates: Date[] = [];
+    if (viewMode === "schedule") dates = [1, 2].map(offset => new Date(year, month - 1 + offset, 1));
+    if (viewMode === "year") dates = Array.from({ length: 12 }, (_, i) => new Date(viewYear, i, 1));
+    if (viewMode === "week") dates = [weekStart, addDays(weekStart, 6)];
+    return dates.filter(d => (d.getFullYear() !== year || d.getMonth() + 1 !== month) && isSupportedCalendarDate(dateToYMD(d)));
+  }, [viewMode, year, month, viewYear, weekStart]);
+  const otherMonths = useQueries({
+    queries: additionalMonths.map(date => agendaQuery(date.getFullYear(), date.getMonth() + 1)),
   });
-  const scheduleLoading = scheduleResults.some(q => q.isLoading);
-
-  const yearResults = useQueries({
-    queries: viewMode === "year"
-      ? Array.from({ length: 12 }, (_, i) => ({
-          queryKey: ["calendar-agenda", viewYear, i + 1] as const,
-          queryFn: () => CalendarService.getAgenda(viewYear, i + 1, token),
-          enabled: !!token,
-        }))
-      : [],
-  });
-  const yearLoading = yearResults.some(q => q.isLoading);
+  const rangeLoading = primaryLoading || otherMonths.some(q => q.isLoading);
+  const failedMonths = [primaryMonth, ...otherMonths].filter(result => result.isError);
 
   const { data: analytics, isLoading: analyticsLoading } = useQuery({
     queryKey: ["calendar-analytics", analyticsYear],
@@ -206,32 +219,17 @@ export default function CalendarPage() {
   }, []);
 
   const matchesFilters = useCallback((item: AgendaItem) => {
+    if (item.kind === "IDENTITY_EXPIRY" && !hasEms) return false;
     const kindMatch = kindFilters.has(item.kind);
     const customMatch = customFilters.some(f => activeCustomFilterIds.has(f.id) && customFilterMatches(f, item));
     if (!kindMatch && !customMatch) return false;
     if (search.trim() && !item.title.toLowerCase().includes(search.trim().toLowerCase())) return false;
     return true;
-  }, [kindFilters, search, customFilters, activeCustomFilterIds, customFilterMatches]);
+  }, [kindFilters, search, customFilters, activeCustomFilterIds, customFilterMatches, hasEms]);
 
-  const byDatePrimary = useMemo(
-    () => groupAgendaByDate((primaryData?.items ?? []).filter(matchesFilters)),
-    [primaryData, matchesFilters],
-  );
-
-  const byDateSchedule = useMemo(() => {
-    const all = [...(primaryData?.items ?? [])];
-    for (const q of scheduleResults) if (q.data) all.push(...q.data.items);
-    return groupAgendaByDate(all.filter(matchesFilters));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [primaryData, scheduleLoading, matchesFilters]);
-
-  const byDateYear = useMemo(() => {
-    if (viewMode !== "year") return {};
-    const all: AgendaItem[] = [];
-    for (const q of yearResults) if (q.data) all.push(...q.data.items);
-    return groupAgendaByDate(all.filter(matchesFilters));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, viewYear, yearLoading, matchesFilters]);
+  const visibleItems = [...(primaryData?.items ?? []), ...otherMonths.flatMap(result => result.data?.items ?? [])].filter(matchesFilters);
+  const byDate = groupAgendaByDate(visibleItems);
+  const popoverItem = selectedItem && visibleItems.find(item => item.id === selectedItem.id && item.kind === selectedItem.kind);
 
   const pendingCount = primaryData?.pendingInvitationsCount ?? 0;
   const busyDates = useMemo(() => new Set(primaryData?.busyDates ?? []), [primaryData]);
@@ -247,14 +245,14 @@ export default function CalendarPage() {
   };
 
   const visibleKindFilters = useMemo(
-    () => AGENDA_KIND_FILTERS.filter(f => !("adminOnly" in f && f.adminOnly) || isAdmin),
-    [isAdmin],
+    () => visibleAgendaKindFilters(isAdmin, hasEms),
+    [isAdmin, hasEms],
   );
 
   const allKindsSelected = visibleKindFilters.every(f => kindFilters.has(f.key));
 
   const toggleAllKindFilters = () => {
-    setKindFilters(prev => (prev.size === visibleKindFilters.length ? new Set() : new Set(visibleKindFilters.map(f => f.key))));
+    setKindFilters(allKindsSelected ? new Set() : new Set(visibleKindFilters.map(f => f.key)));
   };
 
   const toggleCustomFilter = (id: string) => {
@@ -287,8 +285,8 @@ export default function CalendarPage() {
 
   const handleDayClick = (dateStr: string) => {
     handleSelectDate(dateStr);
-    const hasItems = (byDatePrimary[dateStr]?.length ?? 0) > 0;
-    if (hasItems) {
+    const hasItems = (byDate[dateStr]?.length ?? 0) > 0;
+    if (hasItems || (viewMode === "month" && dateStr.slice(0, 7) !== toYMD(year, month, 1).slice(0, 7))) {
       setDayPopoverDate(dateStr);
     } else {
       openCreateFlow("EVENT");
@@ -387,7 +385,7 @@ export default function CalendarPage() {
     }
   };
 
-  const handleOpenItem = (item: AgendaItem) => setPopoverItem(item);
+  const handleOpenItem = ({ kind, id }: AgendaItem) => setPopoverItem({ kind, id });
   const handleEditEvent = (event: HolisticCalendarEvent) => { setPopoverItem(null); setEditingEvent(event); setShowEventForm(true); };
 
   const createMenuDate = selectedDate ?? todayStr;
@@ -400,6 +398,10 @@ export default function CalendarPage() {
           title="Calendar"
           description="Manage your schedule, meetings, and consultancy visits."
           actions={<>
+            <Button
+              variant="outline" className="lg:hidden" aria-controls="calendar-filters" aria-expanded={showMobileFilters}
+              onClick={() => setShowMobileFilters(open => !open)}
+            >Filters</Button>
             <Button className="lg:hidden" onClick={() => openCreateFlow("EVENT")}><Plus /> Create</Button>
             {isAdmin && adminOrgConfigured && (
               <Button variant="ghost"
@@ -438,9 +440,9 @@ export default function CalendarPage() {
           </div>
         )}
 
-        <div className="flex gap-5">
-          <div className="hidden w-64 shrink-0 flex-col gap-4 lg:flex">
-            <div className="relative">
+        <div className="flex flex-col gap-5 lg:flex-row">
+          <div id="calendar-filters" className={`${showMobileFilters ? "flex" : "hidden"} w-full shrink-0 flex-col gap-4 lg:flex lg:w-64`}>
+            <div className="relative hidden lg:block">
               <Button variant="ghost"
                 aria-expanded={showCreateMenu} onClick={() => setShowCreateMenu(s => !s)}
                 className="h-auto min-w-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
@@ -496,16 +498,18 @@ export default function CalendarPage() {
               )}
             </div>
 
-            <MiniMonthNav
-              year={year}
-              month={month}
-              selectedDate={selectedDate}
-              todayStr={todayStr}
-              markedDates={new Set(Object.keys(byDatePrimary).filter(d => byDatePrimary[d].length > 0))}
-              onPrev={prevMonth}
-              onNext={nextMonth}
-              onSelectDate={handleSelectDate}
-            />
+            <div className="hidden lg:block">
+              <MiniMonthNav
+                year={year}
+                month={month}
+                selectedDate={selectedDate}
+                todayStr={todayStr}
+                markedDates={new Set(Object.keys(byDate))}
+                onPrev={prevMonth}
+                onNext={nextMonth}
+                onSelectDate={handleSelectDate}
+              />
+            </div>
 
             <div className="space-y-2 rounded-2xl border border-border bg-card p-4 shadow-sm">
               <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Show</p>
@@ -533,6 +537,7 @@ export default function CalendarPage() {
               activeFilterIds={activeCustomFilterIds}
               orgs={orgs}
               isAdmin={isAdmin}
+              hasEms={hasEms}
               onToggle={toggleCustomFilter}
               onCreate={data => createFilterMutation.mutate(data)}
               onDelete={id => deleteFilterMutation.mutate(id)}
@@ -582,10 +587,16 @@ export default function CalendarPage() {
               </div>
             </div>
 
+            {failedMonths.length > 0 && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+                Some calendar entries couldn’t load.
+                <Button variant="outline" size="sm" onClick={() => failedMonths.forEach(result => { void result.refetch(); })}>Try again</Button>
+              </div>
+            )}
             <div className="min-h-150">
               {viewMode === "month" && (
                 <CalendarMonthView
-                  year={year} month={month} byDate={byDatePrimary} todayStr={todayStr} selectedDate={selectedDate}
+                  year={year} month={month} byDate={byDate} todayStr={todayStr} selectedDate={selectedDate}
                   isLoading={primaryLoading} onSelectDate={handleDayClick} onOpenItem={handleOpenItem}
                   onPrev={prevMonth} onNext={nextMonth}
                   isAdmin={isAdmin} adminOrgConfigured={adminOrgConfigured} busyDates={busyDates}
@@ -593,8 +604,8 @@ export default function CalendarPage() {
               )}
               {viewMode === "week" && (
                 <CalendarWeekView
-                  weekStart={weekStart} byDate={byDatePrimary} todayStr={todayStr} selectedDate={selectedDate}
-                  isLoading={primaryLoading} onSelectDate={handleDayClick} onOpenItem={handleOpenItem}
+                  weekStart={weekStart} byDate={byDate} todayStr={todayStr} selectedDate={selectedDate}
+                  isLoading={rangeLoading} onSelectDate={handleDayClick} onOpenItem={handleOpenItem}
                   onPrev={prevWeek} onNext={nextWeek}
                   isAdmin={isAdmin} adminOrgConfigured={adminOrgConfigured} busyDates={busyDates}
                 />
@@ -602,7 +613,7 @@ export default function CalendarPage() {
               {viewMode === "day" && (
                 <CalendarDayView
                   dateStr={selectedDate ?? todayStr}
-                  items={byDatePrimary[selectedDate ?? todayStr] ?? []}
+                  items={byDate[selectedDate ?? todayStr] ?? []}
                   isLoading={primaryLoading}
                   isToday={(selectedDate ?? todayStr) === todayStr}
                   onPrev={prevDay} onNext={nextDay} onOpenItem={handleOpenItem}
@@ -610,14 +621,14 @@ export default function CalendarPage() {
               )}
               {viewMode === "year" && (
                 <CalendarYearView
-                  year={viewYear} byDate={byDateYear} todayStr={todayStr} isLoading={yearLoading}
+                  year={viewYear} byDate={byDate} todayStr={todayStr} isLoading={rangeLoading}
                   onSelectDay={(dateStr, m, y) => { setYear(y); setMonth(m); setSelectedDate(dateStr); setViewMode("month"); }}
                   onPrev={() => setViewYear(y => y - 1)} onNext={() => setViewYear(y => y + 1)}
                 />
               )}
               {viewMode === "schedule" && (
                 <CalendarScheduleView
-                  year={year} month={month} byDate={byDateSchedule} isLoading={primaryLoading || scheduleLoading}
+                  year={year} month={month} byDate={byDate} isLoading={rangeLoading}
                   selectedDate={selectedDate} onSelectDate={handleSelectDate} onOpenItem={handleOpenItem}
                   onPrev={prevMonth} onNext={nextMonth}
                   token={token} isAdmin={isAdmin} onChanged={invalidateAgenda}
@@ -688,7 +699,7 @@ export default function CalendarPage() {
         {dayPopoverDate && (
           <DayQuickPopover
             dateStr={dayPopoverDate}
-            items={byDatePrimary[dayPopoverDate] ?? []}
+            items={byDate[dayPopoverDate] ?? []}
             isLoading={primaryLoading}
             onClose={() => setDayPopoverDate(null)}
             onOpenItem={handleOpenItem}

@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   ValidationPipe,
 } from '@nestjs/common';
-import { ActivityScope, TaskFrequency } from 'db';
+import { ActivityScope, RecurrenceUnit, TaskFrequency } from 'db';
 import { CreateAssignedTaskDto } from '../dto/dwms.dto';
 import { DwmsTaskService } from './task.service';
 
@@ -416,6 +416,99 @@ describe('DWMS task creation', () => {
 
     expect(payload).not.toHaveProperty('activityId');
   });
+
+  describe('licence requirements', () => {
+    const licenceRequirement = { kind: 'occupational' as const, requirement: 'Forklift operator' };
+    const planned = { ...dto, frequency: TaskFrequency.PLANNED, dueDate: '2031-06-02', licenceRequirement };
+    const employeeLicence = (expiry: string) => ({
+      identityStatutory: {
+        occupationalLicence: 'Forklift operator',
+        occupationalLicenceExpiryDate: new Date(expiry),
+      },
+    });
+    let findCredential: jest.Mock;
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: Date.parse('2031-05-30T12:00:00Z') });
+      findCredential = jest.fn().mockResolvedValue(employeeLicence(planned.dueDate));
+      prisma.$transaction = jest.fn((work) => work({
+        employee: { findFirst: findCredential },
+        task: prisma.task,
+      }));
+    });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it.each([
+      [],
+      { kind: 'unknown', requirement: 'Forklift operator' },
+      { kind: 'driving', requirement: '   ' },
+      { kind: 'driving', requirement: 'a'.repeat(101) },
+      { kind: 'occupational' },
+    ])('rejects an invalid requirement in the public request', async (value) => {
+      const pipe = new ValidationPipe({ transform: true, whitelist: true });
+      await expect(pipe.transform(
+        { ...dto, licenceRequirement: value },
+        { type: 'body', metatype: CreateAssignedTaskDto },
+      )).rejects.toThrow(BadRequestException);
+    });
+
+    it('persists the requirement on the definition when valid through the due date', async () => {
+      const result = await service.createAssignedTask(user, planned);
+      expect(result.task.licenceRequirement).toEqual(licenceRequirement);
+      expect(prisma.task.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+        licenceRequirementKind: 'occupational', licenceRequirementName: 'Forklift operator',
+      }) });
+    });
+
+    it('blocks an expired or missing credential before creating or notifying', async () => {
+      for (const credential of [employeeLicence('2031-06-01'), null]) {
+        findCredential.mockResolvedValueOnce(credential);
+        await expect(service.createAssignedTask(user, planned)).rejects.toThrow('Assignee needs a valid');
+      }
+      expect(prisma.task.create).not.toHaveBeenCalled();
+      expect(notifications.create).not.toHaveBeenCalled();
+    });
+
+    it('checks assignment permissions before looking up the employee credential', async () => {
+      service.listReportees.mockResolvedValue({ users: [] });
+      await expect(service.createAssignedTask(user, planned)).rejects.toThrow(ForbiddenException);
+      expect(findCredential).not.toHaveBeenCalled();
+    });
+
+    it('checks the backup on the actual first working day of the recurrence', async () => {
+      // Saturday 31 May moves to Monday 2 June. The backup expires on Sunday.
+      jest.spyOn(service as any, 'isOfficeOpenDate').mockImplementation((...args: unknown[]) => {
+        const weekday = (args[1] as Date).getUTCDay();
+        return Promise.resolve(weekday >= 1 && weekday <= 5);
+      });
+      findCredential.mockImplementation(({ where }) => employeeLicence(
+        where.id === 'backup' ? '2031-06-01' : '2031-06-02',
+      ));
+      await expect(service.createAssignedTask(user, {
+        ...dto, licenceRequirement, backupOwnerId: 'backup',
+        schedule: { kind: 'RECURRING', unit: RecurrenceUnit.DAY, interval: 1, startsOn: '2031-05-31' },
+      })).rejects.toThrow(/Backup owner needs .* on 2031-06-02/);
+      expect(prisma.task.create).not.toHaveBeenCalled();
+    });
+
+    it('generates eligible occurrences up to expiry and resumes after renewal', async () => {
+      (service as any).generateInstancesForTask.mockRestore();
+      jest.spyOn(service as any, 'isOfficeOpenDate').mockResolvedValue(true);
+      prisma.employee.findFirst = jest.fn().mockResolvedValue(employeeLicence('2031-06-02'));
+      prisma.taskInstance = { upsert: jest.fn().mockResolvedValue({ id: 'instance' }) };
+      const task = { id: 'task', ownerId: 'owner', frequency: TaskFrequency.DAILY,
+        licenceRequirementKind: 'occupational', licenceRequirementName: 'Forklift operator' };
+      const generate = () => (service as any).generateInstancesForTask(
+        task, new Date('2031-06-01'), 3, 'UTC', 'org',
+      );
+      expect(await generate()).toBe(2);
+      expect(prisma.employee.findFirst).toHaveBeenCalledTimes(1);
+      expect(prisma.taskInstance.upsert.mock.calls.map(([query]: any[]) =>
+        query.create.scheduledFor.toISOString().slice(0, 10))).toEqual(['2031-06-01', '2031-06-02']);
+      prisma.employee.findFirst.mockResolvedValue(employeeLicence('2031-07-02'));
+      expect(await generate()).toBe(3);
+    });
+  });
 });
 
 describe('DWMS assigned task acknowledgement', () => {
@@ -563,6 +656,33 @@ describe('DWMS occurrence progress and approval', () => {
       completionPercent: 65,
     });
   });
+
+  it.each(['updateMyDwmsTaskStatus', 'updateAssignedTaskProgress', 'completeAssignedTask'] as const)(
+    '%s rechecks the licence before recording work done after its expiry',
+    async (method) => {
+      jest.useFakeTimers({ now: Date.parse('2026-12-10T12:00:00Z') });
+      try {
+        instance.scheduledFor = new Date('2026-12-08T00:00:00Z');
+        instance.task.licenceRequirementKind = 'occupational';
+        instance.task.licenceRequirementName = 'Forklift operator';
+        prisma.task = { findUnique: jest.fn().mockResolvedValue(instance.task) };
+        prisma.employee.findFirst.mockImplementation(({ where }: { where: { id?: string } }) =>
+          where.id ? { identityStatutory: {
+            occupationalLicence: 'Forklift operator', occupationalLicenceExpiryDate: new Date('2026-12-09'),
+          } } : { id: 'owner' },
+        );
+        jest.spyOn(service as any, 'getOrganizationTimeZone').mockResolvedValue('Africa/Nairobi');
+        const result = method === 'completeAssignedTask'
+          ? service.completeAssignedTask(user, 'instance', {})
+          : service[method](user, 'instance', { status: 'IN_PROGRESS' });
+        await expect(result).rejects.toThrow('A valid licence or certificate is required');
+        expect(prisma.taskInstance.update).not.toHaveBeenCalled();
+        expect(notifications.create).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('keeps overdue completion subject to approval', async () => {
     instance.status = 'OVERDUE';

@@ -47,6 +47,30 @@ export class EmsController {
     return this.ems.getDashboard(user.organizationId);
   }
 
+  @Get('dashboard/workforce')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  getDashboardWorkforce(@CurrentUser() user: { organizationId: string }) {
+    return this.ems.getDashboardWorkforce(user.organizationId);
+  }
+
+  @Get('dashboard/completion')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  getDashboardCompletion(@CurrentUser() user: { organizationId: string }) {
+    return this.ems.getDashboardCompletion(user.organizationId);
+  }
+
+  @Get('dashboard/departments')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  getDashboardDepartments(@CurrentUser() user: { organizationId: string }) {
+    return this.ems.getDashboardDepartments(user.organizationId);
+  }
+
+  @Get('dashboard/committees')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
+  getDashboardCommittees(@CurrentUser() user: { organizationId: string }) {
+    return this.ems.getDashboardCommittees(user.organizationId);
+  }
+
   /** GET /ems/employees — paginated employee list with completion */
   @Get('employees')
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)

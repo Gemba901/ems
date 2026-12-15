@@ -42,7 +42,7 @@ describe('Business service tenant references', () => {
     const controller = new NotificationsController(notifications, db);
     await controller.getMyNotifications({ userId: 'shared-user', organizationId: 'org-one' });
     expect(db.employee.findFirst).toHaveBeenCalledWith({ where: { userId: 'shared-user', organizationId: 'org-one' } });
-    expect(notifications.getNotificationsForEmployee).toHaveBeenCalledWith(employee.id, 1, 20);
+    expect(notifications.getNotificationsForEmployee).toHaveBeenCalledWith(employee.id, 1, 20, undefined);
   });
 
   it('rejects sending a notification to another company employee', async () => {

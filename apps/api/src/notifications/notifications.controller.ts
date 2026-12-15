@@ -69,7 +69,9 @@ export class NotificationsController {
         @Query('limit') limit = '20',
     ) {
         const employee = await this.resolveEmployee(user.userId, user.organizationId);
-        return this.notificationsService.getNotificationsForEmployee(employee.id, Number(page), Number(limit));
+        return this.notificationsService.getNotificationsForEmployee(
+            employee.id, Number(page), Number(limit), user.roleLevel === Role.HR ? user.organizationId : undefined,
+        );
     }
 
     @Get('preferences')

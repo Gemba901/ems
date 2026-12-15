@@ -20,7 +20,7 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException,
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Role } from 'src/common/enum/role.enum';
 import { UpdateEmployeeEmsDto, QueryEmsEmployeesDto, ChangeEmploymentStatusDto } from './dto/ems.dto';
-import { isActiveEmployment } from './employment-status';
+import { ACTIVE_EMPLOYMENT_STATUSES } from './employment-status';
 import { getEmploymentStatus, changeEmploymentStatus, retryEmploymentActivitySync } from './ems-employment-status';
 import { endAccessForInactiveEmployee } from './ems-invitations';
 import { getKenyaPublicHolidays } from 'src/calendar/kenya-holidays';
@@ -35,7 +35,7 @@ import { normalisePhone, storedPhone, phoneLookupDigits } from './onboarding-pho
 import { resolveReporting, ReportingRow } from './onboarding-hierarchy';
 import { createDuplicateIndex } from './onboarding-duplicates';
 import { duplicateImportPerson, duplicateFindings, refreshedDuplicateRecord, ONBOARDING_TEXT_FIELDS } from './onboarding-duplicate-context';
-import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion } from './lifecycle/lifecycle-completion';
+import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion, STATUTORY_COMPLETION_SELECT } from './lifecycle/lifecycle-completion';
 
 class OnboardingDuplicateConflict extends BadRequestException {
   constructor(readonly findings: ReturnType<typeof duplicateFindings>) {
@@ -77,43 +77,34 @@ function completionStatus(pct: number): { status: string; message: string } {
   return            { status: 'Poor',      message: 'Urgent update required' };
 }
 
-const EMS_EMPLOYEE_SELECT = {
-  // Core identifiers
-  id: true, firstName: true, lastName: true, email: true, phone: true,
-  avatarUrl: true, departmentId: true, updatedAt: true,
-  department: { select: { id: true, name: true } },
+// Shared inputs for the life-cycle completion calculation on profiles and the dashboard.
+const EMS_COMPLETION_SELECT = {
+  firstName: true, lastName: true, employeeCode: true, avatarUrl: true,
+  gender: true, dateOfBirth: true, nationalId: true, nationality: true,
+  identityStatutory: { select: STATUTORY_COMPLETION_SELECT },
 
-  // Identity
-  employeeCode: true, middleName: true, gender: true, dateOfBirth: true,
-  nationalId: true, nationality: true,
-
-  // Work Allocation
   employmentStatus: true, employmentType: true, jobTitle: true, dateJoined: true,
-  plantBranch: true, workStation: true, fiveSLocationCategory: true, section: true, subSection: true, shift: true,
-  reportingManagerId: true,
-  reportsToBoard: true, reportingBody: true, pendingReportingRecordId: true,
-  reportingManager: { select: { id: true, firstName: true, lastName: true, jobTitle: true, avatarUrl: true } },
-
+  plantBranch: true, workStation: true, section: true, subSection: true, shift: true,
+  departmentId: true, reportingManagerId: true, reportsToBoard: true, reportingBody: true,
   hodName: true, hodDesignation: true, beesAccessLevel: true,
-  companyCode: true,
-  firstRelieverId: true, secondRelieverId: true,
-
-  hrRecordOwnerId: true,
-  hrRecordOwner: { select: { id: true, firstName: true, lastName: true } },
-
-  // Role & Responsibility
-  jobDescription: true, level: true, grade: true, jobCategory: true,
-  primaryWorkRole: true, machineProcess: true,
-  canBeAssignedTasks: true, canBeMember: true, canBeLeader: true,
-
-  // Contact
+  jobDescription: true, level: true, grade: true,
+  email: true, phone: true,
   whatsappNumber: true, homeAddress: true, emergencyContactName: true,
   emergencyContactPhone: true, emergencyContactRelationship: true,
 
-  // Skill
   skillLevel: true, trainingNeeded: true,
+} satisfies Prisma.EmployeeSelect;
 
-  // Steering Committee (read-only, derived)
+const EMS_EMPLOYEE_SELECT = {
+  ...EMS_COMPLETION_SELECT,
+  id: true, middleName: true, updatedAt: true,
+  department: { select: { id: true, name: true } },
+  fiveSLocationCategory: true, pendingReportingRecordId: true,
+  reportingManager: { select: { id: true, firstName: true, lastName: true, jobTitle: true, avatarUrl: true } },
+  companyCode: true, firstRelieverId: true, secondRelieverId: true,
+  hrRecordOwnerId: true, hrRecordOwner: { select: { id: true, firstName: true, lastName: true } },
+  jobCategory: true, primaryWorkRole: true, machineProcess: true,
+  canBeAssignedTasks: true, canBeMember: true, canBeLeader: true,
   committeeMembers: {
     select: {
       roleInCommittee: true,
@@ -121,6 +112,25 @@ const EMS_EMPLOYEE_SELECT = {
     },
   },
 };
+
+// General profile pages use these values only to calculate completion.
+function generalProfile<T extends { nationalId: unknown; identityStatutory: unknown }>(
+  { nationalId: _nationalId, identityStatutory: _statutory, ...profile }: T,
+) {
+  return profile;
+}
+
+function visibleProfileExtras(extras: Prisma.JsonValue) {
+  if (!Array.isArray(extras)) return null;
+  return extras.filter(field => {
+    if (!field || typeof field !== 'object' || Array.isArray(field)) return false;
+    const labels = [field.heading, field.target].filter(value => typeof value === 'string');
+    return !labels.some(label => {
+      const words = label.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[\W_]+/g, ' ').toLowerCase();
+      return /\b(national (id|identification|identity)|id (no|number)|tax (pin|number|id)|pin|social security|health insurance|nssf|nhif|shif|passport|work ?permit|police clearance|licen[cs]e|occupational certificate)\b/.test(words);
+    });
+  });
+}
 
 // ── Onboarding batch list shape
 const BATCH_LIST_SELECT = {          
@@ -221,7 +231,7 @@ export class EmsService {
 
     const { overall, groups } = calcEmployeeCompletion(emp as Record<string, unknown>);
     return {
-      employee: emp,
+      employee: generalProfile(emp),
       completion: { overall, groups },
       reportees,
       reporteeCount,
@@ -266,7 +276,7 @@ export class EmsService {
       registeredAt: source.registeredAt,
     } : null;
     const { overall, groups } = calcEmployeeCompletion(emp as Record<string, unknown>);
-    return { employee: emp, completion: { overall, groups }, sourceImport };
+    return { employee: { ...generalProfile(emp), importedExtraFields: visibleProfileExtras(emp.importedExtraFields) }, completion: { overall, groups }, sourceImport };
   }
 
   // ── HR/Admin: paginated employee list with completion ─────────────────────
@@ -282,9 +292,9 @@ export class EmsService {
       const page = Math.min(query.page ?? 1, Math.max(1, pages));
       const skip = (page - 1) * limit;
       const byImport = query.sort === 'IMPORT_NEWEST' || query.sort === 'IMPORT_OLDEST';
-      let employees;
+      let employees: Prisma.EmployeeGetPayload<{ select: typeof select }>[];
       if (query.search?.trim() && (!query.sort || query.sort === 'BEST_MATCH')) {
-        employees = [] as Prisma.EmployeeGetPayload<{ select: typeof select }>[];
+        employees = [];
         const groups = employeeSearchGroups(query.search);
         let offset = skip;
         let remaining = total;
@@ -319,11 +329,11 @@ export class EmsService {
         employees = await tx.employee.findMany({ where, select, skip, take: limit, orderBy: employeeNameOrder(query.sort === 'NAME_DESC') });
       }
       const data = employees.map(({ emsOnboardingRecord, emsInvitation, ...emp }) => ({
-        ...emp, completion: calcEmployeeCompletion(emp as Record<string, unknown>), invitation: emsInvitation ?? null,
+        ...generalProfile(emp), completion: calcEmployeeCompletion(emp as Record<string, unknown>), invitation: emsInvitation ?? null,
         sourceImport: employeeImportSource(emsOnboardingRecord, organizationId),
       }));
       return { data, pagination: { page, limit, total, pages } };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5000, timeout: 20000 });
   }
 
   // Small source list only; excludes batches with no linked registered employees.
@@ -354,6 +364,8 @@ export class EmsService {
 
   // ── HR/Admin: update employee EMS data ───────────────────────────────────
   async updateEmployee(employeeId: string, organizationId: string, dto: UpdateEmployeeEmsDto) {
+    if (dto.nationalId !== undefined || 'identityStatutory' in dto)
+      throw new BadRequestException('Use Identity & licences to update identity details.');
     const existing = await this.prisma.employee.findFirst({
       where: { id: employeeId, organizationId },
       select: {
@@ -405,157 +417,128 @@ export class EmsService {
     );
 
     const { overall, groups } = calcEmployeeCompletion(updated as Record<string, unknown>);
-    return { employee: updated, completion: { overall, groups } };
+    return { employee: generalProfile(updated), completion: { overall, groups } };
   }
 
   // ── HR/Admin: org-wide dashboard ─────────────────────────────────────────
-  async getDashboard(organizationId: string) {
-    const employees = await this.prisma.employee.findMany({
-      where: { organizationId },
-      select: {
-        ...EMS_EMPLOYEE_SELECT,
-        committeeMembers: { select: { committeeId: true, committee: { select: { name: true, type: true } } } },
-      },
-    });
-
-    const total = employees.length;
-    const activeOrProbation = employees.filter(
-      (e) => isActiveEmployment(e.employmentStatus),
-    ).length;
-
-    // Per-employee completion
-    const withCompletion = employees.map((emp) => ({
-      ...emp,
-      ...calcEmployeeCompletion(emp as Record<string, unknown>),
-    }));
-
-    // Overall org completion
-    const overallAvg = total > 0
-      ? Math.round(withCompletion.reduce((s, e) => s + e.overall, 0) / total)
-      : 0;
-
-    // Per-group org avg
-    const groupAvg: Record<string, number> = {};
-    for (const groupKey of Object.keys(EMS_GROUPS) as GroupKey[]) {
-      groupAvg[groupKey] = total > 0
-        ? Math.round(withCompletion.reduce((s, e) => s + (e.groups[groupKey] ?? 0), 0) / total)
-        : 0;
-    }
-
-    const groupSummary = (Object.keys(EMS_GROUPS) as GroupKey[]).map((key) => ({
-      key,
-      label: GROUP_LABELS[key],
-      avgCompletion: groupAvg[key],
-      ...completionStatus(groupAvg[key]),
-    }));
-
-    // Records needing update (< 90%)
-    const needingUpdate = withCompletion.filter((e) => e.overall < 90);
-
-    // Average age
+  async getDashboardWorkforce(organizationId: string) {
+    // Only grouped counts and averages cross the wire for the workforce cards.
+    const [row] = await this.prisma.$queryRaw<{
+      total: number;
+      avgBirthYear: number | null;
+      avgJoinedSeconds: number | null;
+      statusCounts: Record<string, number> | null;
+      genderCounts: Record<string, number> | null;
+      skillCounts: Record<string, number> | null;
+    }[]>`
+      WITH staff AS (
+        SELECT "employmentStatus"::text AS status, COALESCE(gender::text, 'UNKNOWN') AS gender,
+               COALESCE("skillLevel"::text, 'NONE') AS skill, "dateOfBirth", "dateJoined"
+        FROM "Employee" WHERE "organizationId" = ${organizationId}
+      )
+      SELECT COUNT(*)::int AS total,
+             AVG(EXTRACT(YEAR FROM ("dateOfBirth" AT TIME ZONE 'UTC' AT TIME ZONE ${Intl.DateTimeFormat().resolvedOptions().timeZone})))::float8 AS "avgBirthYear",
+             AVG(EXTRACT(EPOCH FROM "dateJoined"))::float8 AS "avgJoinedSeconds",
+             (SELECT jsonb_object_agg(status, n) FROM (SELECT status, COUNT(*) AS n FROM staff GROUP BY status) s) AS "statusCounts",
+             (SELECT jsonb_object_agg(gender, n) FROM (SELECT gender, COUNT(*) AS n FROM staff GROUP BY gender) g) AS "genderCounts",
+             (SELECT jsonb_object_agg(skill, n) FROM (SELECT skill, COUNT(*) AS n FROM staff GROUP BY skill) k) AS "skillCounts"
+      FROM staff
+    `;
     const now = new Date();
-    const withAge = withCompletion.filter((e) => e.dateOfBirth);
-    const avgAge = withAge.length > 0
-      ? Math.round(withAge.reduce((s, e) => {
-          const dob = new Date(e.dateOfBirth as Date);
-          return s + (now.getFullYear() - dob.getFullYear());
-        }, 0) / withAge.length)
-      : null;
-
-    // Average service (years)
-    const withJoined = withCompletion.filter((e) => e.dateJoined);
-    const avgService = withJoined.length > 0
-      ? +(withJoined.reduce((s, e) => {
-          const joined = new Date(e.dateJoined as Date);
-          return s + (now.getTime() - joined.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
-        }, 0) / withJoined.length).toFixed(1)
-      : null;
-
-    // Employment status breakdown
-    const statusCounts: Record<string, number> = {};
-    for (const emp of employees) {
-      statusCounts[emp.employmentStatus] = (statusCounts[emp.employmentStatus] ?? 0) + 1;
-    }
-
-    // Gender breakdown
-    const genderCounts: Record<string, number> = { MALE: 0, FEMALE: 0, OTHER: 0, UNKNOWN: 0 };
-    for (const emp of employees) {
-      const g = emp.gender ?? 'UNKNOWN';
-      genderCounts[g] = (genderCounts[g] ?? 0) + 1;
-    }
-
-    // Skill level distribution
-    const skillCounts: Record<string, number> = {
-      LEVEL_1: 0, LEVEL_2: 0, LEVEL_3: 0, LEVEL_4: 0, NONE: 0,
-    };
-    for (const emp of employees) {
-      const s = emp.skillLevel ?? 'NONE';
-      skillCounts[s] = (skillCounts[s] ?? 0) + 1;
-    }
-
-    // Department breakdown
-    const departments = await this.prisma.department.findMany({
-      where: { organizationId },
-      select: {
-        id: true, name: true,
-        employees: { select: { id: true, employmentStatus: true } },
-      },
-    });
-
-    const deptBreakdown = departments.map((d) => {
-      const active = d.employees.filter(
-        (e) => isActiveEmployment(e.employmentStatus),
-      ).length;
-      const pct = d.employees.length > 0 ? Math.round((active / d.employees.length) * 100) : 0;
-      return { id: d.id, name: d.name, activeCount: active, totalCount: d.employees.length, pct };
-    }).filter((d) => d.totalCount > 0);
-
-    // Steering committee summary (already in DB)
-    const committees = await this.prisma.steeringCommittee.findMany({
-      where: { organizationId },
-      select: {
-        id: true, name: true, type: true,
-        members: { select: { employeeId: true } },
-      },
-    });
-
-    const committeeSummary = committees.map((c) => ({
-      id: c.id, name: c.name, type: c.type,
-      memberCount: c.members.length,
-      pctOfEmployees: total > 0 ? Math.round((c.members.length / total) * 100) : 0,
-    }));
-
-    // Priority employees for HR (< 90%, sorted ascending by overall)
-    const priorityEmployees = needingUpdate
-      .sort((a, b) => a.overall - b.overall)
-      .slice(0, 20)
-      .map((e) => ({
-        id: e.id,
-        employeeCode: e.employeeCode,
-        firstName: e.firstName,
-        lastName: e.lastName,
-        department: e.department,
-        overall: e.overall,
-        lowestGroup: e.lowestGroup,
-        lowestGroupLabel: GROUP_LABELS[e.lowestGroup],
-      }));
-
+    const statusCounts = row.statusCounts ?? {};
     return {
-      summary: {
-        total,
-        activeOrProbation,
-        overallAvg,
-        recordsNeedingUpdate: needingUpdate.length,
-        avgAge,
-        avgService,
-      },
-      groupSummary,
+      total: row.total,
+      activeOrProbation: ACTIVE_EMPLOYMENT_STATUSES.reduce((sum, status) => sum + (statusCounts[status] ?? 0), 0),
+      avgAge: row.avgBirthYear === null ? null : Math.round(now.getFullYear() - row.avgBirthYear),
+      avgService: row.avgJoinedSeconds === null ? null
+        : Number(((now.getTime() / 1000 - row.avgJoinedSeconds) / (365.25 * 24 * 60 * 60)).toFixed(1)),
       statusCounts,
-      genderCounts,
-      skillCounts,
-      deptBreakdown,
-      committeeSummary,
-      priorityEmployees,
+      genderCounts: { MALE: 0, FEMALE: 0, OTHER: 0, UNKNOWN: 0, ...row.genderCounts },
+      skillCounts: { LEVEL_1: 0, LEVEL_2: 0, LEVEL_3: 0, LEVEL_4: 0, NONE: 0, ...row.skillCounts },
+    };
+  }
+
+  async getDashboardDepartments(organizationId: string) {
+    const rows = await this.prisma.$queryRaw<{
+      id: string; name: string; totalCount: number; activeCount: number;
+    }[]>`
+      SELECT d.id, d.name, COUNT(*)::int AS "totalCount",
+             (COUNT(*) FILTER (WHERE e."employmentStatus"::text IN (${Prisma.join(ACTIVE_EMPLOYMENT_STATUSES)})))::int AS "activeCount"
+      FROM "Department" d
+      JOIN "Employee" e ON e."departmentId" = d.id AND e."organizationId" = d."organizationId"
+      WHERE d."organizationId" = ${organizationId}
+      GROUP BY d.id, d.name ORDER BY d.name, d.id
+    `;
+    return { deptBreakdown: rows.map(row => ({
+      ...row, pct: Math.round(row.activeCount / row.totalCount * 100),
+    })) };
+  }
+
+  async getDashboardCommittees(organizationId: string) {
+    const rows = await this.prisma.$queryRaw<{
+      id: string; name: string; type: string; memberCount: number; employeeCount: number;
+    }[]>`
+      SELECT c.id, c.name, c.type::text, COUNT(e.id)::int AS "memberCount",
+             (SELECT COUNT(*)::int FROM "Employee" WHERE "organizationId" = ${organizationId}) AS "employeeCount"
+      FROM "SteeringCommittee" c
+      LEFT JOIN "SteeringCommitteeMember" m ON m."committeeId" = c.id
+      LEFT JOIN "Employee" e ON e.id = m."employeeId" AND e."organizationId" = c."organizationId"
+      WHERE c."organizationId" = ${organizationId}
+      GROUP BY c.id, c.name, c.type ORDER BY c.name, c.id
+    `;
+    return { committeeSummary: rows.map(({ employeeCount, ...committee }) => ({
+      ...committee, pctOfEmployees: employeeCount > 0 ? Math.round(committee.memberCount / employeeCount * 100) : 0,
+    })) };
+  }
+
+  async getDashboardCompletion(organizationId: string) {
+    const [employees, departments] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { organizationId }, select: { id: true, ...EMS_COMPLETION_SELECT },
+      }),
+      this.prisma.department.findMany({
+        where: { organizationId }, select: { id: true, name: true },
+      }),
+    ]);
+    const departmentById = new Map(departments.map(department => [department.id, department]));
+    const withCompletion = employees.map(emp => ({
+      id: emp.id, firstName: emp.firstName, lastName: emp.lastName,
+      employeeCode: emp.employeeCode, departmentId: emp.departmentId,
+      ...calcEmployeeCompletion(emp),
+    }));
+    const overallAvg = employees.length
+      ? Math.round(withCompletion.reduce((sum, e) => sum + e.overall, 0) / employees.length)
+      : 0;
+    const groupSummary = Object.keys(EMS_GROUPS).map(key => {
+      const avgCompletion = employees.length
+        ? Math.round(withCompletion.reduce((sum, e) => sum + (e.groups[key] ?? 0), 0) / employees.length)
+        : 0;
+      return { key, label: GROUP_LABELS[key], avgCompletion, ...completionStatus(avgCompletion) };
+    });
+    const needingUpdate = withCompletion.filter(e => e.overall < 90);
+    const priorityEmployees = needingUpdate.sort((a, b) => a.overall - b.overall)
+      .slice(0, 20)
+      .map(e => ({
+        id: e.id, employeeCode: e.employeeCode, firstName: e.firstName, lastName: e.lastName,
+        department: e.departmentId ? departmentById.get(e.departmentId) ?? null : null,
+        overall: e.overall, lowestGroup: e.lowestGroup, lowestGroupLabel: GROUP_LABELS[e.lowestGroup],
+      }));
+    return { overallAvg, recordsNeedingUpdate: needingUpdate.length, groupSummary, priorityEmployees };
+  }
+
+  async getDashboard(organizationId: string) {
+    const [workforce, completion, departments, committees] = await Promise.all([
+      this.getDashboardWorkforce(organizationId),
+      this.getDashboardCompletion(organizationId),
+      this.getDashboardDepartments(organizationId),
+      this.getDashboardCommittees(organizationId),
+    ]);
+    const { statusCounts, genderCounts, skillCounts, ...headcount } = workforce;
+    const { groupSummary, priorityEmployees, ...profile } = completion;
+    return {
+      summary: { ...headcount, ...profile },
+      statusCounts, genderCounts, skillCounts, groupSummary, priorityEmployees,
+      ...departments, ...committees,
     };
   }
   // ── HR/Admin: onboarding import ──────────────────────────────────────────

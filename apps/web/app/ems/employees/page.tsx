@@ -1,7 +1,7 @@
 "use client";
 
 import { personFullName } from '@/components/ems/person-name';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
@@ -9,6 +9,7 @@ import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
 import { EmsService, type EmployeeListSort, type EmploymentStatus, type EmployeeInvitationFilter, type EmployeeListFilters, EMPLOYMENT_STATUS_LABELS, completionBg } from "@/services/ems.service";
 import InvitationDialog from "@/components/ems/InvitationDialog";
+import { EmployeeIdentityDialog } from "@/components/ems/identity/IdentityWorkspace";
 import { invitationBadge } from "@/components/ems/ems-invitations";
 import { saveEmployeeNav } from "@/components/ems/employee-navigation";
 import { reviewRecordHref } from "@/components/ems/onboarding-review-navigation";
@@ -30,8 +31,18 @@ function importDate(value: string) {
 }
 
 export default function EmsEmployeesPage() {
+  const user = useAuthStore(state => state.user);
+  return <ProtectedRoute allowedRoles={[Role.SUPER_ADMIN, Role.ADMIN, Role.HR]}>
+    <EmployeeDirectory key={JSON.stringify([user?.organizationId, user?.userId, user?.roleLevel])} />
+  </ProtectedRoute>;
+}
+
+function EmployeeDirectory() {
   const { accessToken, user } = useAuthStore();
   const router = useRouter();
+  const isHr = user?.roleLevel === Role.HR;
+  const [openEmployeeId, setOpenEmployeeId] = useState<string | null>(null);
+  const openedFrom = useRef<HTMLButtonElement | null>(null);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(initialFilters);
   const [pageInput, setPageInput] = useState('1');
@@ -101,8 +112,7 @@ export default function EmsEmployeesPage() {
     setFilters(previous => ({ ...previous, page: requested }));
   };
 
-  return <ProtectedRoute allowedRoles={[Role.SUPER_ADMIN, Role.ADMIN, Role.HR]}>
-    <div className="space-y-5">
+  return <div className="space-y-5">
       <div className="flex items-center gap-3">
         <Link href="/ems" aria-label="Back to EMS" className="text-muted-foreground hover:text-primary"><ArrowLeft className="h-5 w-5" /></Link>
         <div><h1 className="text-2xl font-bold text-foreground">Employees</h1><p className="text-sm text-muted-foreground">Profiles and completeness across your organisation</p></div>
@@ -177,12 +187,25 @@ export default function EmsEmployeesPage() {
                 {['Code', 'Name', 'Department', 'Status', 'Import source', 'Completion'].map(heading => <th key={heading} scope="col" className="px-4 py-3 font-semibold">{heading}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-border">{employees.map(employee => <tr key={employee.id} className="cursor-pointer align-top hover:bg-muted/70"
-                // The whole row opens the profile for mouse users; the name link stays the keyboard and screen-reader route.
-                onClick={event => { if ((event.target as HTMLElement).closest('a, button, input, select, textarea') || window.getSelection()?.toString()) return; router.push(`/ems/employees/${encodeURIComponent(employee.id)}`); }}>
+                onClick={event => {
+                  if ((event.target as Element).closest('a, button, input, select, textarea, [role="checkbox"]') || window.getSelection()?.toString()) return;
+                  if (isHr) event.currentTarget.querySelector<HTMLButtonElement>('[data-employee-details]')?.click();
+                  else router.push(`/ems/employees/${encodeURIComponent(employee.id)}`);
+                }}>
                 <td className="px-4 py-3"><Checkbox aria-label={`Select ${[employee.firstName, employee.lastName].filter(Boolean).join(' ')}`}
                   checked={allMatching || selected.has(employee.id)} onCheckedChange={() => toggle(employee)} /></td>
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{employee.employeeCode ?? '—'}</td>
-                <td className="min-w-40 px-4 py-3"><Link href={`/ems/employees/${encodeURIComponent(employee.id)}`} className="font-semibold text-primary underline decoration-primary-foreground underline-offset-2 hover:decoration-primary">{personFullName(employee)}</Link></td>
+                <td className="min-w-40 px-4 py-3">{isHr ? (
+                  <Button type="button" variant="link" data-employee-details aria-haspopup="dialog"
+                    className="h-auto justify-start whitespace-normal p-0 text-left font-semibold"
+                    onClick={event => {
+                      openedFrom.current = event.currentTarget;
+                      event.currentTarget.focus({ preventScroll: true });
+                      setOpenEmployeeId(employee.id);
+                    }}>{personFullName(employee)}</Button>
+                ) : (
+                  <Link href={`/ems/employees/${encodeURIComponent(employee.id)}`} className="font-semibold text-primary underline decoration-primary-foreground underline-offset-2 hover:decoration-primary">{personFullName(employee)}</Link>
+                )}</td>
                 <td className="px-4 py-3 text-muted-foreground">{employee.department?.name ?? '—'}</td>
                 <td className="px-4 py-3"><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${employee.employmentStatus === 'ACTIVE' ? 'bg-success-subtle text-success' : employee.employmentStatus === 'PROBATION' ? 'bg-info-subtle text-info' : 'bg-muted text-muted-foreground'}`}>{EMPLOYMENT_STATUS_LABELS[employee.employmentStatus]}</span>
                   {(() => { const badge = invitationBadge(employee.invitation); return badge && <span className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.tone === 'warn' ? 'bg-warning-subtle text-warning' : 'bg-info-subtle text-info'}`}>{badge.label}</span>; })()}</td>
@@ -209,6 +232,6 @@ export default function EmsEmployeesPage() {
         title={allMatching ? 'Invite selected employees' : `Invite ${selectionCount} employee${selectionCount === 1 ? '' : 's'}`}
         selection={allMatching ? { filters: listFilters, ...(selected.size ? { employeeIds: [...selected.keys()] } : {}) } : { employeeIds: [...selected.keys()] }}
         onClose={() => setInviteOpen(false)} />}
-    </div>
-  </ProtectedRoute>;
+      {isHr && <EmployeeIdentityDialog employeeId={openEmployeeId} returnFocus={openedFrom} onClose={() => setOpenEmployeeId(null)} />}
+    </div>;
 }

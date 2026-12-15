@@ -117,7 +117,6 @@ export interface EmployeeProfile {
   middleName: string | null;
   gender: Gender | null;
   dateOfBirth: string | null;
-  nationalId: string | null;
   nationality: string | null;
 
   // Work Allocation
@@ -247,6 +246,15 @@ export interface EmsDashboard {
   }[];
 }
 
+export interface EmsDashboardSections {
+  workforce: Pick<EmsDashboard["summary"], "total" | "activeOrProbation" | "avgAge" | "avgService"> &
+    Pick<EmsDashboard, "statusCounts" | "genderCounts" | "skillCounts">;
+  completion: Pick<EmsDashboard["summary"], "overallAvg" | "recordsNeedingUpdate"> &
+    Pick<EmsDashboard, "groupSummary" | "priorityEmployees">;
+  departments: Pick<EmsDashboard, "deptBreakdown">;
+  committees: Pick<EmsDashboard, "committeeSummary">;
+}
+
 export interface EmploymentStatusDetail {
   status: EmploymentStatus;
   activityState: 'ACTIVE' | 'INACTIVE';
@@ -271,7 +279,6 @@ export interface UpdateEmployeeEmsPayload {
   middleName?: string;
   gender?: Gender;
   dateOfBirth?: string;
-  nationalId?: string;
   nationality?: string;
 
   // Work Allocation
@@ -638,8 +645,13 @@ export const EmsService = {
     return handleResponse(res);
   },
 
-  async getDashboard(token: string): Promise<EmsDashboard> {
-    const res = await apiClient(`${API_URL}/ems/dashboard`, { headers: authHeaders(token) }, token);
+  async getDashboard(token: string, signal?: AbortSignal): Promise<EmsDashboard> {
+    const res = await apiClient(`${API_URL}/ems/dashboard`, { headers: authHeaders(token), signal }, token);
+    return handleResponse(res);
+  },
+
+  async getDashboardSection<K extends keyof EmsDashboardSections>(section: K, token: string, signal?: AbortSignal): Promise<EmsDashboardSections[K]> {
+    const res = await apiClient(`${API_URL}/ems/dashboard/${section}`, { headers: authHeaders(token), signal }, token);
     return handleResponse(res);
   },
 

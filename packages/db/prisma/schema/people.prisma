@@ -23,6 +23,8 @@ model Employee {
   nationalId   String?
   nationality  String?
   plantBranch  String?
+  identityStatutory EmsIdentityStatutory?
+  identityCorrections EmsIdentityCorrection[]
 
   companyCode     String?
   beesAccessLevel String?

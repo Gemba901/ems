@@ -8,12 +8,14 @@ import { EmailService } from './channels/email.service';
 import { SmsService } from './channels/sms.service';
 import { WhatsappService } from './channels/whatsapp.service';
 import { ChannelDispatcherService } from './channels/channel-dispatcher.service';
+import { EmsIdentityExpiryReminderJob } from '../ems/identity/identity-expiry-reminder.job';
 
 @Module({
   imports: [TenancyModule, ConfigModule, PrismaModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
+    EmsIdentityExpiryReminderJob,
     EmailService,
     SmsService,
     WhatsappService,

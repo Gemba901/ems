@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import type { IdentityExpiryAlert } from "./ems-identity.service";
 const API_URL = "/api";
 
 function authHeaders(token: string) {
@@ -339,7 +340,7 @@ export interface VisitMonthPlan {
 
 // ── Unified agenda ────────────────────────────────────────────────────────────
 
-export type AgendaItemKind = "EVENT" | "VISIT" | "REQUEST" | "BLOCK" | "BIRTHDAY" | "CLIENT_VISIT" | "HOLIDAY";
+export type AgendaItemKind = "EVENT" | "VISIT" | "REQUEST" | "BLOCK" | "BIRTHDAY" | "CLIENT_VISIT" | "HOLIDAY" | "IDENTITY_EXPIRY";
 
 export interface BirthdayDetail {
   employeeId: string;
@@ -352,17 +353,22 @@ export interface HolidayDetail {
   name: string;
 }
 
-export interface AgendaItem {
+export type IdentityExpiryDetail = Pick<IdentityExpiryAlert,
+  "employeeId" | "employeeName" | "documentType" | "documentLabel" | "expiryDate"
+>;
+
+export type AgendaItem = {
   id: string;
-  kind: AgendaItemKind;
   title: string;
   startAt: string; // ISO
   endAt: string;   // ISO
   allDay: boolean;
   color: EventColor | string;
   orgColor?: string | null;
-  detail: HolisticCalendarEvent | CalendarVisit | CalendarRequest | CalendarBlock | BirthdayDetail | HolidayDetail;
-}
+} & (
+  | { kind: "IDENTITY_EXPIRY"; detail: IdentityExpiryDetail }
+  | { kind: Exclude<AgendaItemKind, "IDENTITY_EXPIRY">; detail: HolisticCalendarEvent | CalendarVisit | CalendarRequest | CalendarBlock | BirthdayDetail | HolidayDetail }
+);
 
 export interface AgendaResponse {
   employeeId: string;

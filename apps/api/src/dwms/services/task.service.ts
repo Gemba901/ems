@@ -11,6 +11,7 @@ import {
   AlertType,
   EmployeeActivityStatus,
   NotificationType,
+  type Prisma,
   Priority,
   RecurrenceUnit,
   TaskFrequency,
@@ -22,8 +23,13 @@ import {
   CompleteAssignedTaskDto,
   CreateTaskInstanceCommentDto,
   TaskApprovalActionDto,
+  type TaskLicenceRequirementDto,
 } from '../dto/dwms.dto';
 import { getKenyaPublicHolidays } from '../../calendar/kenya-holidays';
+import {
+  employeeLicenceValidThrough,
+  hasEmployeeLicenceForWork,
+} from '../../ems/identity/licence-eligibility';
 import {
   endOfDayInTimeZone,
   getCurrentUtcDateInTimeZone,
@@ -103,7 +109,20 @@ type OfficeScheduledTask = {
   recurrenceWeekdays?: number[];
   recurrenceDayOfMonth?: number | null;
   recurrenceStartsOn?: Date | null;
+  backupOwnerId?: string | null;
+  licenceRequirementKind?: string | null;
+  licenceRequirementName?: string | null;
 };
+
+export function taskLicenceRequirement(
+  task: Pick<OfficeScheduledTask, 'licenceRequirementKind' | 'licenceRequirementName'>,
+): TaskLicenceRequirementDto | null {
+  const { licenceRequirementKind: kind, licenceRequirementName: requirement } =
+    task;
+  return (kind === 'driving' || kind === 'occupational') && requirement
+    ? { kind, requirement }
+    : null;
+}
 
 type CreateAssignedTaskInput = CreateAssignedTaskDto & {
   activityId?: string;
@@ -453,22 +472,27 @@ export abstract class DwmsTaskService extends DwmsBaseService {
     });
     return owner?.organizationId ?? null;
   }
-  private async getNextOfficeScheduledForTaskDate(
+  private async getFirstAssignmentDate(
     task: OfficeScheduledTask,
     referenceDate: Date,
     organizationId: string,
   ) {
-    const cursor = toUtcDateOnly(referenceDate);
-
-    for (let offset = 1; offset <= 370; offset += 1) {
-      const candidate = new Date(cursor);
-      candidate.setUTCDate(cursor.getUTCDate() + offset);
+    if (task.dueDate) return toUtcDateOnly(task.dueDate);
+    const candidate = toUtcDateOnly(
+      task.recurrenceStartsOn && task.recurrenceStartsOn > referenceDate
+        ? task.recurrenceStartsOn
+        : referenceDate,
+    );
+    // Structured schedules may repeat as seldom as once every 99 months.
+    const horizon = Math.max(370, 31 * ((task.recurrenceInterval ?? 1) + 1));
+    for (let offset = 0; offset < horizon; offset += 1) {
       const scheduledFor = await this.getOfficeScheduledForTaskDate(
         task,
         candidate,
         organizationId,
       );
       if (scheduledFor) return scheduledFor;
+      candidate.setUTCDate(candidate.getUTCDate() + 1);
     }
 
     return null;
@@ -494,14 +518,50 @@ export abstract class DwmsTaskService extends DwmsBaseService {
 
     return assignment?.status === EmployeeActivityStatus.ACTIVE;
   }
+  private async taskLicenceValidThrough(
+    task: OfficeScheduledTask,
+    organizationId: string,
+  ) {
+    const requirement = taskLicenceRequirement(task);
+    if (!requirement) return undefined;
+    if (!task.ownerId) return null;
+    const ownerUntil = await employeeLicenceValidThrough(
+      this.prisma, organizationId, task.ownerId, requirement,
+    );
+    if (!ownerUntil || !task.backupOwnerId || task.backupOwnerId === task.ownerId) {
+      return ownerUntil;
+    }
+    const backupUntil = await employeeLicenceValidThrough(
+      this.prisma, organizationId, task.backupOwnerId, requirement,
+    );
+    return !backupUntil || backupUntil < ownerUntil ? backupUntil : ownerUntil;
+  }
+
   // Ensure task instance exists for a scheduled date
-  async ensureTaskInstance(task: any, scheduledFor: Date, timeZone: string) {
+  async ensureTaskInstance(
+    task: any,
+    scheduledFor: Date,
+    timeZone: string,
+    licenceValidThrough?: string | null,
+  ) {
     if (!(await this.canGenerateTaskInstance(task))) return null;
 
     const effectiveScheduledFor =
       isPlannedTaskFrequency(task.frequency) && task.dueDate
         ? toUtcDateOnly(task.dueDate)
         : scheduledFor;
+    if (taskLicenceRequirement(task)) {
+      if (licenceValidThrough === undefined) {
+        const organizationId = await this.getTaskOrganizationId(task);
+        if (!organizationId) return null;
+        licenceValidThrough = await this.taskLicenceValidThrough(
+          task, organizationId,
+        );
+      }
+      if (!licenceValidThrough || licenceValidThrough < toIsoDate(effectiveScheduledFor)) {
+        return null;
+      }
+    }
     const dueAt = endOfDayInTimeZone(effectiveScheduledFor, timeZone);
     const initialStatus = isRecurringTaskFrequency(task.frequency)
       ? TaskStatus.PENDING
@@ -825,6 +885,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       id: instance.id,
       instanceId: instance.id,
       taskId: task.id,
+      licenceRequirement: taskLicenceRequirement(task),
       title: instance.titleSnapshot ?? task.title,
       description:
         instance.descriptionSnapshot === undefined
@@ -1018,6 +1079,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         description: task.description,
         frequency: task.frequency,
         isActive: task.isActive,
+        licenceRequirement: taskLicenceRequirement(task),
         owner: person(task.owner),
         assignedBy: person(task.assignedBy),
         approvedBy: person(task.approvedBy),
@@ -1154,6 +1216,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
           events: [],
           requiresCompletionDocument: false,
           completionDocumentName: null,
+          licenceRequirement: null,
         };
 
     return {
@@ -1683,6 +1746,28 @@ export abstract class DwmsTaskService extends DwmsBaseService {
     };
   }
 
+  private async assertWorkLicence(
+    organizationId: string,
+    employeeId: string,
+    instance: {
+      scheduledFor: Date;
+      task: Pick<OfficeScheduledTask, 'licenceRequirementKind' | 'licenceRequirementName'>;
+    },
+    nextStatus: TaskStatus,
+  ) {
+    if (nextStatus === TaskStatus.PENDING || nextStatus === TaskStatus.NOT_APPLICABLE) return;
+    const requirement = taskLicenceRequirement(instance.task);
+    if (!requirement) return;
+
+    const timeZone = await this.getOrganizationTimeZone(organizationId);
+    const today = getCurrentUtcDateInTimeZone(timeZone);
+    // Overdue work still requires a current licence. Early updates must cover the scheduled day.
+    const workDate = toIsoDate(instance.scheduledFor > today ? instance.scheduledFor : today);
+    if (!(await hasEmployeeLicenceForWork(this.prisma, organizationId, employeeId, requirement, workDate))) {
+      throw new BadRequestException('A valid licence or certificate is required for this work. Contact HR to check your record.');
+    }
+  }
+
   async updateMyDwmsTaskStatus(
     user: UserPayload,
     instanceId: string,
@@ -1743,6 +1828,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       status,
       completionPercent,
     );
+    await this.assertWorkLicence(user.organizationId, employee.id, existingInstance, status);
 
     const isOverdue = this.isInstanceOverdue(existingInstance);
     const approvalRecipientId = this.resolveCompletionApprovalRecipientId({
@@ -1878,6 +1964,10 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       organizationId ?? (await this.getTaskOrganizationId(task));
     if (!resolvedOrganizationId) return 0;
 
+    const licenceValidThrough = await this.taskLicenceValidThrough(
+      task, resolvedOrganizationId,
+    );
+    if (licenceValidThrough === null) return 0;
     let createdOrEnsured = 0;
     for (const date of dates) {
       const scheduledFor = await this.getOfficeScheduledForTaskDate(
@@ -1891,6 +1981,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         task,
         scheduledFor,
         timeZone,
+        licenceValidThrough,
       );
       if (!instance) continue;
       createdOrEnsured += 1;
@@ -2118,6 +2209,8 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       );
     }
     const isPlanned = frequency === TaskFrequency.PLANNED;
+    const timeZone = await this.getOrganizationTimeZone(user.organizationId);
+    const today = getCurrentUtcDateInTimeZone(timeZone);
     let dueDate: Date | null = null;
 
     if (isPlanned) {
@@ -2130,8 +2223,6 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         throw new BadRequestException('Due date must be a valid date');
       }
 
-      const timeZone = await this.getOrganizationTimeZone(user.organizationId);
-      const today = getCurrentUtcDateInTimeZone(timeZone);
       if (selectedDate < today) {
         throw new BadRequestException('Due date cannot be in the past');
       }
@@ -2214,35 +2305,39 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         'Document name is required when completion document is required',
       );
     }
-    const task = await this.prisma.task.create({
-      data: {
-        title,
-        description: dto.description ?? null,
-        ownerId: dto.assignedToId,
-        assignedById: options.systemGenerated ? null : employee!.id,
-        ownerName,
-        assignedByName,
-        frequency,
-        recurrenceUnit: structuredRecurrence?.unit ?? null,
-        recurrenceInterval: structuredRecurrence?.interval ?? null,
-        recurrenceWeekdays: structuredRecurrence?.weekdays ?? [],
-        recurrenceDayOfMonth: structuredRecurrence?.dayOfMonth ?? null,
-        recurrenceStartsOn: structuredRecurrence?.startsOn ?? null,
-        dueDate,
-        priority: dto.priority ?? Priority.MEDIUM,
-        isAdhoc: dto.isAdhoc ?? true,
-        acknowledgedAt: dto.acknowledgeOnCreate ? new Date() : null,
-        approvedById: dto.approvedById ?? null,
-        backupOwnerId,
-        activityId: activity?.id ?? null,
-        requiresCompletionDocument,
-        completionDocumentName: requiresCompletionDocument
-          ? completionDocumentName
-          : null,
-        departmentId:
-          activity?.mainDepartmentId ?? ownerEmployee.departmentId ?? null,
-      },
-    });
+    const taskData = {
+      title,
+      description: dto.description ?? null,
+      ownerId: dto.assignedToId,
+      assignedById: options.systemGenerated ? null : employee!.id,
+      ownerName,
+      assignedByName,
+      frequency,
+      recurrenceUnit: structuredRecurrence?.unit ?? null,
+      recurrenceInterval: structuredRecurrence?.interval ?? null,
+      recurrenceWeekdays: structuredRecurrence?.weekdays ?? [],
+      recurrenceDayOfMonth: structuredRecurrence?.dayOfMonth ?? null,
+      recurrenceStartsOn: structuredRecurrence?.startsOn ?? null,
+      dueDate,
+      priority: dto.priority ?? Priority.MEDIUM,
+      isAdhoc: dto.isAdhoc ?? true,
+      acknowledgedAt: dto.acknowledgeOnCreate ? new Date() : null,
+      approvedById: dto.approvedById ?? null,
+      backupOwnerId,
+      activityId: activity?.id ?? null,
+      requiresCompletionDocument,
+      completionDocumentName: requiresCompletionDocument ? completionDocumentName : null,
+      licenceRequirementKind: dto.licenceRequirement?.kind ?? null,
+      licenceRequirementName: dto.licenceRequirement?.requirement.trim() ?? null,
+      departmentId: activity?.mainDepartmentId ?? ownerEmployee.departmentId ?? null,
+    } satisfies Prisma.TaskUncheckedCreateInput;
+
+    const requirement = dto.licenceRequirement;
+    const task = requirement
+      ? await this.createLicenceCheckedTask(
+          user.organizationId, taskData, requirement, today,
+        )
+      : await this.prisma.task.create({ data: taskData });
 
     if (activity && isRecurringTaskFrequency(frequency)) {
       await this.prisma.employeeActivityAssignment.upsert({
@@ -2266,10 +2361,9 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         },
       });
     }
-    const timeZone = await this.getOrganizationTimeZone(user.organizationId);
     await this.generateInstancesForTask(
       task,
-      getCurrentUtcDateInTimeZone(timeZone),
+      today,
       TASK_INSTANCE_GENERATION_DAYS,
       timeZone,
       user.organizationId,
@@ -2286,7 +2380,45 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       });
     }
 
-    return { message: 'Assigned task created', task };
+    return {
+      message: 'Assigned task created',
+      task: { ...task, licenceRequirement: taskLicenceRequirement(task) },
+    };
+  }
+
+  private async createLicenceCheckedTask(
+    organizationId: string,
+    data: Prisma.TaskUncheckedCreateInput & Omit<OfficeScheduledTask, 'owner'> & { ownerId: string },
+    requirement: TaskLicenceRequirementDto,
+    today: Date,
+  ) {
+    const firstDate = await this.getFirstAssignmentDate(
+      { ...data, createdAt: today }, today, organizationId,
+    );
+    if (!firstDate) {
+      throw new BadRequestException('No working date could be found for this schedule.');
+    }
+    const workDate = toIsoDate(firstDate);
+
+    return this.prisma.$transaction(async (tx) => {
+      const assignees = [
+        ['Assignee', data.ownerId],
+        ['Backup owner', data.backupOwnerId],
+      ] as const;
+      for (const [role, employeeId] of assignees) {
+        if (!employeeId) continue;
+        const eligible = await hasEmployeeLicenceForWork(
+          tx, organizationId, employeeId, requirement, workDate,
+        );
+        if (!eligible) {
+          const credential = requirement.kind === 'driving' ? 'driving licence class' : 'occupational certificate';
+          throw new BadRequestException(
+            `${role} needs a valid ${credential} "${requirement.requirement}" on ${workDate}. Choose another employee or ask HR to update the EMS record.`,
+          );
+        }
+      }
+      return tx.task.create({ data });
+    });
   }
 
   async getAssignedTasksForMe(user: UserPayload) {
@@ -2895,6 +3027,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       dto.status,
       dto.completionPercent,
     );
+    await this.assertWorkLicence(user.organizationId, employee.id, instance, dto.status);
 
     const isOverdue = this.isInstanceOverdue(instance);
     const approvalRecipientId = this.resolveCompletionApprovalRecipientId({
@@ -3003,6 +3136,7 @@ export abstract class DwmsTaskService extends DwmsBaseService {
     const task = instance.task;
 
     resolveTaskProgress(instance.status, TaskStatus.DONE);
+    await this.assertWorkLicence(user.organizationId, employee.id, instance, TaskStatus.DONE);
 
     const isOverdue = this.isInstanceOverdue(instance);
     const approvalRecipientId = this.resolveCompletionApprovalRecipientId({

@@ -335,6 +335,7 @@ export interface DwmsTaskDefinitionDetail {
     taskId: string;
     title: string;
     description: string | null;
+    licenceRequirement?: DwmsLicenceRequirement | null;
     frequency: string;
     isActive: boolean;
     owner: { id: string; name: string } | null;
@@ -491,6 +492,7 @@ export interface DwmsTaskItem {
   taskId: string;
   title: string;
   description?: string | null;
+  licenceRequirement?: DwmsLicenceRequirement | null;
   status: DwmsTaskStatus;
   dueAt: string;
   frequency: DwmsFrequency;
@@ -813,10 +815,21 @@ export interface CreateDwmsAlertPayload {
   departmentId?: string | null;
 }
 
+export const DWMS_LICENCE_KIND_LABELS = {
+  driving: "Driving licence class",
+  occupational: "Occupational licence or certificate",
+} as const;
+
+export interface DwmsLicenceRequirement {
+  kind: keyof typeof DWMS_LICENCE_KIND_LABELS;
+  requirement: string;
+}
+
 export interface CreateAssignedTaskPayload {
   title: string;
   description?: string | null;
   assignedToId: string;
+  licenceRequirement?: DwmsLicenceRequirement;
   dueDate?: string | null;
   frequency?: string;
   schedule?: DwmsRecurringSchedule;

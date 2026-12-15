@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuthStore } from "@/store/auth.store";
-import { DwmsService, getDwmsErrorMessage } from "@/services/dwms.service";
+import { DWMS_LICENCE_KIND_LABELS, DwmsService, getDwmsErrorMessage } from "@/services/dwms.service";
 import { formatOrganizationDate } from "../../utils/organizationDate";
 import DwmsSelectDropdown from "../../components/DwmsSelectDropdown";
 import DwmsDatePicker from "../../components/DwmsDatePicker";
@@ -121,6 +121,12 @@ function TaskPage() {
                   ["Owner", data.task.owner?.name],
                   ["Assigned by", data.task.assignedBy?.name],
                   ["Approver", data.task.approvedBy?.name],
+                  ...(data.task.licenceRequirement
+                    ? [[
+                        `Required ${DWMS_LICENCE_KIND_LABELS[data.task.licenceRequirement.kind].toLowerCase()}`,
+                        data.task.licenceRequirement.requirement,
+                      ]]
+                    : []),
                 ].map(([name, value]) => (
                   <div key={name}>
                     <dt className="text-xs text-muted-foreground">{name}</dt>

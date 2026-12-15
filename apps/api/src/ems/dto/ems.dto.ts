@@ -1,6 +1,6 @@
 import {
   IsString, IsOptional, IsIn, IsEnum, IsBoolean, IsDateString, IsNumber, Min, IsInt, Max, IsUUID, MinLength, MaxLength,
-  IsArray, ArrayMaxSize, ValidateNested,
+  IsArray, ArrayMaxSize, ValidateNested, IsEmpty,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { optionalProfileDate } from '../employee-profile-dates';
@@ -45,7 +45,8 @@ export class UpdateEmployeeEmsDto {
   @IsEnum(GenderDto) @IsOptional() gender?: GenderDto;
   @Transform(({ value }: {value: unknown}) => optionalProfileDate(value))
   @IsDateString({strict: true}, {message: 'Date of birth must be a valid calendar date.'}) @IsOptional() dateOfBirth?: string;
-  @IsString() @IsOptional() nationalId?: string;
+  // Reject legacy profile submissions explicitly; the global whitelist otherwise drops the field silently.
+  @IsEmpty({ message: 'Use Identity & licences to update identity details.' }) nationalId?: never;
   @IsString() @IsOptional() nationality?: string;
 
   // Work Allocation
@@ -105,20 +106,23 @@ export enum EmployeeListSortDto { BEST_MATCH = 'BEST_MATCH', NAME_ASC = 'NAME_AS
 
 export enum EmployeeInvitationFilterDto { NOT_INVITED = 'NOT_INVITED', PENDING = 'PENDING', ACCEPTED = 'ACCEPTED', ATTENTION = 'ATTENTION' }
 
-export class QueryEmsEmployeesDto {
+export class EmployeeDirectoryPageDto {
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @IsString() @MaxLength(200) @IsOptional() search?: string;
+
+  @Type(() => Number) @IsInt() @Min(1) @Max(2147483647) @IsOptional() page: number = 1;
+  @Type(() => Number) @IsInt() @Min(1) @Max(100) @IsOptional() limit: number = 20;
+}
+
+export class QueryEmsEmployeesDto extends EmployeeDirectoryPageDto {
   @IsEnum(EmployeeInvitationFilterDto) @IsOptional() invitation?: EmployeeInvitationFilterDto;
   @IsEnum(EmployeeActivityStateDto) @IsOptional() activityState?: EmployeeActivityStateDto;
   @IsString() @IsOptional() departmentId?: string;
   @IsEnum(EmploymentStatusDto) @IsOptional() employmentStatus?: EmploymentStatusDto;
 
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
-  @IsString() @MaxLength(200) @IsOptional() search?: string;
   @IsEnum(EmployeeSourceFilterDto) @IsOptional() source?: EmployeeSourceFilterDto;
   @IsString() @MinLength(1) @MaxLength(128) @IsOptional() importBatchId?: string;
   @IsEnum(EmployeeListSortDto) @IsOptional() sort?: EmployeeListSortDto;
-
-  @Type(() => Number) @IsInt() @Min(1) @Max(2147483647) @IsOptional() page: number = 1;
-  @Type(() => Number) @IsInt() @Min(1) @Max(100) @IsOptional() limit: number = 20;
 }
 
 /** Who to invite: explicit employees, or everyone matching the employee-list filters. */

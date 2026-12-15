@@ -40,6 +40,29 @@ export type RecordField =
   | 'grade'
   | 'jobDescription'
   | 'nationalId'
+  | 'avatarUrl'
+  | 'nationalIdExpiryDate'
+  | 'taxPinNumber'
+  | 'socialSecurityNumber'
+  | 'healthInsuranceNumber'
+  | 'passportRequired'
+  | 'passportNumber'
+  | 'passportIssuingCountry'
+  | 'passportExpiryDate'
+  | 'workPermitRequired'
+  | 'workPermitNumber'
+  | 'workPermitExpiryDate'
+  | 'policeClearanceSubmitted'
+  | 'policeClearanceCertificateNumber'
+  | 'policeClearanceIssueDate'
+  | 'policeClearanceNextDueDate'
+  | 'drivingLicenceRequired'
+  | 'drivingLicenceNumber'
+  | 'drivingLicenceClass'
+  | 'drivingLicenceExpiryDate'
+  | 'occupationalLicenceRequired'
+  | 'occupationalLicence'
+  | 'occupationalLicenceExpiryDate'
   | 'skillLevel'
   | 'trainingNeeded';
 
@@ -241,7 +264,32 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
         owners: ['EMPLOYEE', 'HR'],
       },
     ],
-    fields: [f('nationalId', 'National ID number', '5.1')],
+    fields: [
+      f('nationalId', 'National ID number', '5.1'),
+      f('avatarUrl', 'Passport photo', '5.1'),
+      f('nationalIdExpiryDate', 'National ID expiry date', '5.1'),
+      f('taxPinNumber', 'Tax / PIN number', '5.1'),
+      f('socialSecurityNumber', 'Social security number', '5.1'),
+      f('healthInsuranceNumber', 'Health insurance number', '5.1'),
+      f('passportRequired', 'Passport required?', '5.2'),
+      f('passportNumber', 'Passport number', '5.2'),
+      f('passportIssuingCountry', 'Passport issuing country', '5.2'),
+      f('passportExpiryDate', 'Passport expiry date', '5.2'),
+      f('workPermitRequired', 'Work permit required?', '5.2'),
+      f('workPermitNumber', 'Work permit number', '5.2'),
+      f('workPermitExpiryDate', 'Work permit expiry date', '5.2'),
+      f('policeClearanceSubmitted', 'Police clearance submitted?', '5.3'),
+      f('policeClearanceCertificateNumber', 'Police clearance certificate number', '5.3'),
+      f('policeClearanceIssueDate', 'Police clearance issue date', '5.3'),
+      f('policeClearanceNextDueDate', 'Police clearance next renewal date', '5.3'),
+      f('drivingLicenceRequired', 'Driving licence required?', '5.3'),
+      f('drivingLicenceNumber', 'Driving licence number', '5.3'),
+      f('drivingLicenceClass', 'Driving licence class', '5.3'),
+      f('drivingLicenceExpiryDate', 'Driving licence expiry date', '5.3'),
+      f('occupationalLicenceRequired', 'Occupational licence or certificate required?', '5.3'),
+      f('occupationalLicence', 'Occupational licence or certificate', '5.3'),
+      f('occupationalLicenceExpiryDate', 'Occupational licence expiry date', '5.3'),
+    ],
   },
   {
     slug: 'education-skills',

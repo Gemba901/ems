@@ -45,6 +45,7 @@ employee_details.md
 
 # DWMS local development uploads
 dwms-local-uploads/
+.private-identity-uploads/
 packages/db/local-scripts/
 packages/db/seed-output/
 

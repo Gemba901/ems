@@ -75,6 +75,7 @@ const NAV_ITEMS: MainNavItem[] = [
   },
   {
     label: "Employee Master Data",
+    shortLabel: "EMS",
     href: "/ems",
     icon: ClipboardList,
     exact: false,

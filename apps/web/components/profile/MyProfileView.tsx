@@ -12,6 +12,7 @@ import { TenantImage } from "@/components/files/TenantImage";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { profilePhotoAccess } from "@/lib/profile-photo-access";
 import { useToast } from "@/contexts/toast.context";
 import {
   EmsService, EmployeeProfile, CompletionResult, Reportee, PublicHoliday,
@@ -110,6 +111,8 @@ function FieldSection({ title, children }: { title: string; children: ReactNode 
 
 function ProfilePhoto({ employee }: { employee: EmployeeProfile }) {
   const accessToken = useAuthStore((s) => s.accessToken);
+  const viewer = useAuthStore((s) => s.user);
+  const { hasModule, modulesKnown } = useOrgModules();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -136,6 +139,15 @@ function ProfilePhoto({ employee }: { employee: EmployeeProfile }) {
     mutation.mutate(file);
   };
 
+  const access = profilePhotoAccess(modulesKnown, hasModule("EMS"), viewer, true);
+  const avatar = <Avatar src={employee.avatarUrl} firstName={employee.firstName} lastName={employee.lastName} className="h-20 w-20 text-xl" />;
+  if (access !== "self-upload") return (
+    <div className="shrink-0 space-y-1">
+      {avatar}
+      {access === "identity" && <Link href="/ems/lifecycle/identity-statutory-licences/me" className="text-caption text-primary underline underline-offset-4">Manage photo</Link>}
+      {access === "request-correction" && <Link href="/ems/lifecycle/identity-statutory-licences/me?correction=photo" className="text-caption text-primary underline underline-offset-4">Request a photo change</Link>}
+    </div>
+  );
   return (
     <div className="shrink-0">
       <Button variant="ghost"
@@ -146,7 +158,7 @@ function ProfilePhoto({ employee }: { employee: EmployeeProfile }) {
         title="Change profile photo"
         className="group relative block h-auto w-auto rounded-full p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
-        <Avatar src={employee.avatarUrl} firstName={employee.firstName} lastName={employee.lastName} className="h-20 w-20 text-xl" />
+        {avatar}
         <span
           className={`absolute inset-0 flex items-center justify-center rounded-full bg-overlay/50 transition-opacity ${
             mutation.isPending ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -385,7 +397,7 @@ function HolidaysPanel({ holidays }: { holidays: PublicHoliday[] }) {
 
 // ── Profile tab ───────────────────────────────────────────────────────────────
 
-function ProfileDetails({ employee }: { employee: EmployeeProfile }) {
+function ProfileDetails({ employee, hasEms }: { employee: EmployeeProfile; hasEms: boolean }) {
   const person = (p: { firstName: string; lastName: string } | null) => (p ? `${p.firstName} ${p.lastName}` : null);
   return (
     <div className="space-y-5">
@@ -394,7 +406,9 @@ function ProfileDetails({ employee }: { employee: EmployeeProfile }) {
         <Field label="Full name" value={[employee.firstName, employee.middleName, employee.lastName].filter(Boolean).join(" ")} />
         <Field label="Gender" value={employee.gender ? GENDER_LABELS[employee.gender] : null} />
         <Field label="Date of birth" value={formatDate(employee.dateOfBirth)} />
-        <Field label="National ID" value={employee.nationalId} />
+        {hasEms && <Field label="Identity and statutory details" value={
+          <Link href="/ems/lifecycle/identity-statutory-licences/me" className="text-body text-primary underline underline-offset-4">View private record</Link>
+        } />}
         <Field label="Nationality" value={employee.nationality} />
       </FieldSection>
       <FieldSection title="Work allocation">
@@ -588,7 +602,7 @@ export function MyProfileView({ modules, analytics, completeness, breadcrumbs }:
                 />
                 <HolidaysPanel holidays={data?.upcomingHolidays ?? []} />
               </TabsContent>
-              <TabsContent value="profile"><ProfileDetails employee={employee} /></TabsContent>
+              <TabsContent value="profile"><ProfileDetails employee={employee} hasEms={hasModule("EMS")} /></TabsContent>
               {modules && <TabsContent value="modules">{modules}</TabsContent>}
               {analytics && <TabsContent value="analytics">{analytics}</TabsContent>}
               {tabs.some(({ key }) => key === "leave") && (

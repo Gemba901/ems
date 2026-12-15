@@ -34,7 +34,35 @@ describe('EMS employee import provenance', () => {
     const f = fixture();
     const result = await f.service.getEmployeeById('employee', 'org');
     expect(result.sourceImport).toBeNull();
-    expect(result.employee).toBe(f.employee);
+    expect(result.employee).toMatchObject(f.employee);
+  });
+
+  it('keeps identity numbers and their imported copies off the general HR profile', async () => {
+    const f = fixture();
+    const publicNote = { column: 3, heading: 'Workstation', value: 'Line 2', originalValue: 'Line 2', target: null };
+    f.db.employee.findFirst.mockResolvedValue({
+      ...f.employee, nationalId: 'private-1111', identityStatutory: { taxPinNumber: 'private-2222', passportNumber: 'private-passport' },
+      importedExtraFields: [
+        { column: 1, heading: 'Legacy field', target: 'nationalId', value: 'private-1111' },
+        { column: 2, heading: 'Tax/PIN number', target: null, originalValue: 'private-2222' },
+        { column: 4, heading: 'Passport / Issuing country', target: null, originalValue: 'private-country' },
+        { column: 5, heading: 'Travel ID', target: 'workPermitNumber', value: 'private-permit' },
+        { column: 6, heading: 'Police Clearance Certificate No.', target: null, value: 'private-clearance' },
+        { column: 7, heading: 'Road credentials', target: 'drivingLicenceNumber', value: 'private-driving' },
+        { column: 8, heading: 'Occupational certificate expiry', target: null, originalValue: 'private-certificate' },
+        publicNote,
+      ],
+    });
+    const result = await f.service.getEmployeeById('employee', 'org');
+    expect(result.employee.importedExtraFields).toEqual([publicNote]);
+    expect(JSON.stringify(result)).not.toContain('private-');
+  });
+
+  it('directs legacy national ID edits to the private identity form before any write', async () => {
+    const f = fixture();
+    await expect(f.service.updateEmployee('employee', 'org', { nationalId: 'changed' } as never))
+      .rejects.toThrow('Use Identity & licences');
+    expect(f.db.employee.findFirst).not.toHaveBeenCalled();
   });
 
   it('does not look up provenance for a missing or inaccessible employee', async () => {

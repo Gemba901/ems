@@ -9,6 +9,7 @@ import {
   AgendaItem, EVENT_COLOR_CONFIG, EventColor, HolisticCalendarEvent,
 } from "@/services/calendar.service";
 import { AgendaItemBody } from "./AgendaItemBody";
+import { formatCalendarDate } from "./calendarUtils";
 
 function cfg(color: string) {
   return EVENT_COLOR_CONFIG[color as EventColor] ?? EVENT_COLOR_CONFIG.GRAPHITE;
@@ -47,7 +48,9 @@ export function EventPopover({
                 <Clock className="h-3 w-3" /> {fmtDateTime(item.startAt)} – {fmtTime(item.endAt)}
               </p>
             ) : (
-              <p className="mt-0.5 text-xs text-muted-foreground">{fmtDateTime(item.startAt).split(",")[0]} · All day</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {item.kind === "IDENTITY_EXPIRY" ? formatCalendarDate(item.detail.expiryDate) : fmtDateTime(item.startAt).split(",")[0]} · All day
+              </p>
             )}
           </div>
           <Button variant="ghost" aria-label="Close dialog" onClick={onClose} className="shrink-0 text-muted-foreground hover:text-muted-foreground"><X className="h-4 w-4" /></Button>

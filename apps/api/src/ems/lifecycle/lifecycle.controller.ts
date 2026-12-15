@@ -71,6 +71,7 @@ export class EmsLifecycleController {
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR)
   @Header('Cache-Control', 'private, no-store')
   employee(@Param('id') id: string, @Req() request: TenantRequest) {
-    return this.lifecycle.forEmployee(id, this.viewer(request).organizationId);
+    const { organizationId, userId, role } = this.viewer(request);
+    return this.lifecycle.forEmployee(id, organizationId, userId, role);
   }
 }

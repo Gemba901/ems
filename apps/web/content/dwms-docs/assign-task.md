@@ -74,6 +74,7 @@ An activity describes standard work. Creating a task from it does not change the
 - **Title — required:** The task name shown in lists, notifications, and details.
 - **Description — optional:** Instructions the owner reads before doing the work.
 - **Assign to — required:** The one employee who owns and completes the task.
+- **Required licence or certificate — optional:** Choose the requirement type and enter the driving licence class or occupational certificate name recorded in EMS. For example, select **Occupational licence or certificate** and enter **Forklift operator** if that is the certificate HR records. RTM checks the assignee's eligibility on the scheduled work date. If the check fails, choose a qualified assignee or ask HR to update the record and try again.
 - **Frequency — required:** Once, Daily, Weekly, Monthly, Quarterly, or Yearly.
 - **Due date — required for Once:** The working day by which a one-time task must be completed.
 - **Priority — required:** Medium, High, or Critical urgency.

@@ -1,7 +1,10 @@
 "use client";
 
 import { use } from "react";
+import Link from "next/link";
 import { IdentityCard } from "@/components/operations/profile/IdentityCard";
+import { useOrgModules } from "@/hooks/useOrgModules";
+import { profilePhotoAccess } from "@/lib/profile-photo-access";
 import { InfoGrid } from "@/components/operations/profile/InfoGrid";
 import { CommitteesCard } from "@/components/operations/profile/CommitteesCard";
 import { RoleAccess } from "@/components/operations/profile/RoleAccess";
@@ -49,6 +52,7 @@ export default function EmployeeProfilePage({
 }) {
   const { id } = use(params);
   const { accessToken, user: viewer } = useAuthStore();
+  const { hasModule, modulesKnown } = useOrgModules();
   const queryClient = useQueryClient();
 
   const viewerRole = viewer?.roleLevel;
@@ -72,7 +76,7 @@ export default function EmployeeProfilePage({
   });
 
   const loading = empLoading;
-  const error = empError ? (empError as any).message : null;
+  const error = empError?.message;
   const employee = empRaw ? mapToProfileData(empRaw) : null;
 
   const avatarMutation = useMutation({
@@ -122,8 +126,7 @@ export default function EmployeeProfilePage({
     );
   }
 
-  // The employee viewing their own profile can edit their avatar
-  const canEditAvatar = viewer?.userId === employee.userId;
+  const photoAccess = profilePhotoAccess(modulesKnown, hasModule("EMS"), viewer, viewer?.userId === employee.userId);
 
   const handleAvatarSave = async (avatarUrl: string) => {
     await avatarMutation.mutateAsync(avatarUrl);
@@ -168,7 +171,10 @@ export default function EmployeeProfilePage({
         <div className="flex flex-col gap-6">
           <IdentityCard
             employee={employee}
-            canEditAvatar={canEditAvatar}
+            canEditAvatar={photoAccess === "self-upload"}
+            photoNote={photoAccess === "identity"
+              ? <Link href={`/ems/lifecycle/identity-statutory-licences/${id}`} className="text-caption text-primary underline underline-offset-4">Manage identity details and photo</Link>
+              : photoAccess === "request-correction" ? <Link href="/ems/lifecycle/identity-statutory-licences/me?correction=photo" className="text-caption text-primary underline underline-offset-4">Request a photo change</Link> : undefined}
             onAvatarSave={handleAvatarSave}
           />
           <InfoGrid

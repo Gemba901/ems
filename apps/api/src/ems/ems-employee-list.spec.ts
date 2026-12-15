@@ -47,6 +47,28 @@ function fixture(rows: any[] = []) {
   return {prisma,calls,service:new EmsService(prisma)};
 }
 
+test('search returns identity completion without sending the private values', async () => {
+  const f = fixture([employee('a', {
+    avatarUrl: '/photo', nationalId: 'private-123',
+    identityStatutory: {
+      nationalIdExpiryDate: new Date('2028-09-11'), taxPinNumber: 'private-tax',
+      socialSecurityNumber: 'private-social', healthInsuranceNumber: 'private-health',
+      passportNumber: 'private-passport', passportIssuingCountry: 'Kenya', passportExpiryDate: new Date('2031-02-03'),
+      workPermitRequired: true, workPermitNumber: 'private-permit', workPermitExpiryDate: new Date('2028-05-01'),
+      policeClearanceSubmitted: true, policeClearanceCertificateNumber: 'private-clearance',
+      policeClearanceIssueDate: new Date('2026-05-01'), policeClearanceNextDueDate: new Date('2028-05-01'),
+      drivingLicenceRequired: false, drivingLicenceNumber: 'private-old-licence',
+      occupationalLicence: 'private-certificate', occupationalLicenceExpiryDate: new Date('2028-08-01'),
+    },
+  })]);
+  const { data } = await f.service.getEmployees('org', query({ search: 'Anne' }));
+  expect(data).toHaveLength(1);
+  expect(data[0].completion.groups['identity-statutory-licences']).toBe(100);
+  expect(data[0]).not.toHaveProperty('nationalId');
+  expect(data[0]).not.toHaveProperty('identityStatutory');
+  expect(JSON.stringify(data[0])).not.toContain('private-');
+});
+
 test('search finds a full code beyond the first 20 employees before pagination',async()=>{
   const f=fixture([...Array.from({length:25},(_,i)=>employee(String(i))),employee('target',{employeeCode:'GB-0099',firstName:'Zuri'})]);
   const result=await f.service.getEmployees('org',query({search:' gb-0099 '}));
@@ -88,7 +110,7 @@ test('out-of-range pages clamp to the last page using the filtered count',async(
   const result=await f.service.getEmployees('org',query({page:999}));
   expect(result.pagination).toEqual({page:2,limit:20,total:21,pages:2});expect(result.data).toHaveLength(1);
   expect(f.calls[0]).toMatchObject({skip:20,take:20});
-  expect(f.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function),{isolationLevel:'RepeatableRead'});
+  expect(f.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function),{isolationLevel:'RepeatableRead',maxWait:5000,timeout:20000});
 });
 test('empty results keep a valid page without claiming any records',async()=>{
   const result=await fixture().service.getEmployees('org',query({page:9}));

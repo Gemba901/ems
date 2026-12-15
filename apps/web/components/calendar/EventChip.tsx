@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 import { AgendaItem, EVENT_COLOR_CONFIG, EventColor, HolisticCalendarEvent } from "@/services/calendar.service";
 
-const KIND_LABEL: Record<string, string> = {
+const KIND_LABEL: Record<AgendaItem["kind"], string> = {
   EVENT: "Event",
   VISIT: "Visit",
   REQUEST: "Request",
@@ -12,6 +12,7 @@ const KIND_LABEL: Record<string, string> = {
   BIRTHDAY: "Birthday",
   CLIENT_VISIT: "New Client Visit",
   HOLIDAY: "Public Holiday",
+  IDENTITY_EXPIRY: "Document expiry",
 };
 
 function cfg(color: string) {

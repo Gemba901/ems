@@ -6,19 +6,27 @@ import { AuthService } from "@/services/auth.service";
 
 export function useOrgModules() {
     const accessToken = useAuthStore((s) => s.accessToken);
+    const organizationId = useAuthStore((s) => s.user?.organizationId);
     const hasHydrated = useAuthStore((s) => s._hasHydrated);
 
-    const { data, isLoading } = useQuery({
-        queryKey: ["org-modules"],
+    const { data, isLoading, error, refetch } = useQuery({
+        queryKey: ["org-modules", organizationId],
         queryFn: () => AuthService.getMyOrg(accessToken!),
-        enabled: !!accessToken,
+        enabled: !!accessToken && !!organizationId,
         staleTime: 5 * 60 * 1000,
     });
 
+    const organization = data?.id === organizationId ? data : undefined;
+    const configured = organization?.modules ?? [];
+    const modules = organization?.isAdminOrg && !configured.includes("EMS") ? [...configured, "EMS"] : configured;
+
     return {
-        modules: (data?.modules ?? []) as string[],
+        modules,
+        modulesKnown: !!organization,
         isLoading,
+        error,
+        refetch,
         hasHydrated,
-        hasModule: (key: string) => (data?.modules ?? []).includes(key),
+        hasModule: (key: string) => modules.includes(key),
     };
 }

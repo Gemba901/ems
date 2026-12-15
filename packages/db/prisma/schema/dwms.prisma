@@ -21,6 +21,8 @@ model Task {
   completionAttachmentName   String?
   requiresCompletionDocument Boolean                @default(false)
   completionDocumentName     String?
+  licenceRequirementKind     String?
+  licenceRequirementName     String?                @db.VarChar(100)
   dueDate                    DateTime?
   isAdhoc                    Boolean                @default(false)
   isActive                   Boolean                @default(true)

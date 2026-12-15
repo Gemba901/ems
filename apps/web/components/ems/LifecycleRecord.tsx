@@ -43,7 +43,8 @@ export function CompletionByModule({ completion, viewer }: { completion: Lifecyc
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-body">
           <span className="text-section-title tabular-nums">{completion.overall}%</span>{" "}
-          <span className="text-muted-foreground">complete · {completion.filled} of {completion.total} details</span>
+          <span className="text-muted-foreground">complete{completion.total !== null &&
+            <> · {completion.filled} of {completion.total} details</>}</span>
         </p>
       </div>
       <RequiredDetails completion={completion} viewer={viewer} />
@@ -61,7 +62,9 @@ export function CompletionByModule({ completion, viewer }: { completion: Lifecyc
               </p>
             )}
             {viewer === "hr" && row.inBees < row.workbookFieldCount && (
-              <p className="text-caption text-muted-foreground">BEES holds {row.inBees} of this module&apos;s {row.workbookFieldCount} details so far.</p>
+              <p className="text-caption text-muted-foreground">{row.number === 5
+                ? "Completion counts the document fields that apply to this employee. Expiry status and days remaining are calculated automatically."
+                : <>BEES holds {row.inBees} of this module&apos;s {row.workbookFieldCount} details so far.</>}</p>
             )}
           </li>
         ))}
@@ -106,10 +109,11 @@ export function RecordOriginList({ origin, viewer }: { origin: readonly OriginDe
 /** The signed-in person's own life-cycle record (shared by My profile's tabs and the life cycle's cards). */
 export function useMyLifecycle(enabled = true) {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const viewer = useAuthStore((state) => state.user);
   return useQuery({
-    queryKey: ["ems-lifecycle-me"],
+    queryKey: ["ems-lifecycle-me", viewer?.organizationId, viewer?.userId, viewer?.roleLevel],
     queryFn: () => EmsLifecycleService.mine(accessToken!),
-    enabled: enabled && !!accessToken,
+    enabled: enabled && !!accessToken && !!viewer?.organizationId,
   });
 }
 
@@ -182,7 +186,7 @@ export function MyModules() {
                   ? <p className="text-caption text-muted-foreground">Missing: {row.gaps.map((gap) => `${gap.label} (${ownerLabel(gap.owners, "self")})`).join(", ")}</p>
                   : <p className="text-caption text-muted-foreground">Everything BEES holds here is filled in.</p>
               ) : <p className="line-clamp-2 text-caption">{stage.purpose}</p>}
-              {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={href}>Open {stage.shortTitle}</Link>}
+              {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={stage.slug === "identity-statutory-licences" ? `${href}/me` : href}>Open {stage.shortTitle}</Link>}
             </li>
           );
         })}
@@ -237,10 +241,11 @@ export function MyCompletenessPanel() {
 /** HR's view of someone's life cycle, with who imported and who registered them. */
 export function EmployeeLifecycle({ employeeId }: { employeeId: string }) {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const viewer = useAuthStore((state) => state.user);
   const query = useQuery({
-    queryKey: ["ems-lifecycle-employee", employeeId],
+    queryKey: ["ems-lifecycle-employee", employeeId, viewer?.organizationId, viewer?.userId, viewer?.roleLevel],
     queryFn: () => EmsLifecycleService.employee(employeeId, accessToken!),
-    enabled: !!accessToken && !!employeeId,
+    enabled: !!accessToken && !!employeeId && !!viewer?.organizationId,
   });
   if (query.isLoading) return <LoadingState label="Loading life cycle…" />;
   if (query.error) return <ErrorState title="The life cycle couldn't be loaded" description={(query.error as Error).message} onRetry={() => void query.refetch()} />;

@@ -1,0 +1,61 @@
+// National ID and profile photo live on Employee. Tenant ownership of these
+// identity and work authorisation details comes from the employee foreign key.
+model EmsIdentityStatutory {
+  employeeId             String    @id
+  employee               Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  nationalIdExpiryDate   DateTime? @db.Date
+  taxPinNumber           String?
+  socialSecurityNumber   String?
+  healthInsuranceNumber  String?
+  passportRequired       Boolean?
+  passportNumber         String?
+  passportIssuingCountry String?
+  passportExpiryDate     DateTime? @db.Date
+  workPermitRequired     Boolean?
+  workPermitNumber       String?
+  workPermitExpiryDate   DateTime? @db.Date
+  policeClearanceSubmitted         Boolean?
+  policeClearanceCertificateNumber String?
+  policeClearanceIssueDate         DateTime? @db.Date
+  policeClearanceNextDueDate       DateTime? @db.Date
+  drivingLicenceRequired           Boolean?
+  drivingLicenceNumber             String?
+  drivingLicenceClass              String?
+  drivingLicenceExpiryDate         DateTime? @db.Date
+  occupationalLicenceRequired       Boolean?
+  occupationalLicence              String?
+  occupationalLicenceExpiryDate    DateTime? @db.Date
+}
+
+enum EmsIdentityCorrectionStatus {
+  PENDING
+  APPROVED
+  RETURNED
+}
+
+model EmsIdentityCorrection {
+  id             String                      @id @default(uuid())
+  organizationId String
+  employeeId     String
+  employee       Employee                    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  submittedBy    String
+  proofAssetId   String
+  proof          FileAsset                   @relation(fields: [proofAssetId], references: [id], onDelete: NoAction)
+  fields         String[]
+  before         Json
+  changes        Json
+  status         EmsIdentityCorrectionStatus @default(PENDING)
+  createdAt      DateTime                    @default(now())
+  // First HR response, independent of the final approval or return.
+  acknowledgedAt         DateTime?
+  acknowledgedBy         String?
+  acknowledgerName       String?
+  acknowledgementSeconds Int?
+  reviewedAt     DateTime?
+  reviewedBy     String?
+  reviewerName   String?
+  reason         String?
+
+  @@index([organizationId, status, createdAt])
+  @@index([employeeId, createdAt])
+}

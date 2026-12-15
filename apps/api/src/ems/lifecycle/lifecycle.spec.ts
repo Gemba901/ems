@@ -47,11 +47,125 @@ const complete = {
   grade: 'G5',
   jobDescription: 'Runs line A',
   nationalId: '28900111',
+  avatarUrl: '/sample-profile-photo.jpg',
+  identityStatutory: {
+    nationalIdExpiryDate: new Date('2028-05-01'),
+    taxPinNumber: 'test-tax',
+    socialSecurityNumber: 'test-social',
+    healthInsuranceNumber: 'test-health',
+    passportRequired: true,
+    passportNumber: 'test-passport',
+    passportIssuingCountry: 'Kenya',
+    passportExpiryDate: new Date('2031-02-03'),
+    workPermitRequired: true,
+    workPermitNumber: 'test-permit',
+    workPermitExpiryDate: new Date('2028-05-01'),
+    policeClearanceSubmitted: true,
+    policeClearanceCertificateNumber: 'test-clearance',
+    policeClearanceIssueDate: new Date('2026-05-01'),
+    policeClearanceNextDueDate: new Date('2028-05-01'),
+    drivingLicenceRequired: true,
+    drivingLicenceNumber: 'test-driving',
+    drivingLicenceClass: 'B',
+    drivingLicenceExpiryDate: new Date('2029-05-01'),
+    occupationalLicenceRequired: true,
+    occupationalLicence: 'Forklift operator',
+    occupationalLicenceExpiryDate: new Date('2028-05-01'),
+  },
   skillLevel: 'ADVANCED',
   trainingNeeded: false,
 };
 
 describe('life-cycle completion', () => {
+  it('counts imported identity details before an employee has a statutory row', () => {
+    const module = lifecycleCompletion({ nationalId: 'test-id' }).modules.find(
+      (item) => item.number === 5,
+    );
+    expect(module).toMatchObject({ filled: 1, total: 11, inBees: 24 });
+    expect(module?.gaps.map((gap) => gap.field)).toContain('taxPinNumber');
+  });
+
+  it.each([
+    { required: null, total: 19, gaps: ['passportRequired', 'occupationalLicenceRequired'] },
+    { required: false, total: 19, gaps: [] },
+    { required: true, total: 24, gaps: ['passportNumber', 'passportIssuingCountry', 'passportExpiryDate',
+      'occupationalLicence', 'occupationalLicenceExpiryDate'] },
+  ])('counts only applicable passport and occupational licence details when required is $required', ({ required, total, gaps }) => {
+    const result = lifecycleCompletion({
+      ...complete,
+      identityStatutory: {
+        ...complete.identityStatutory,
+        passportRequired: required, passportNumber: '  ', passportIssuingCountry: null, passportExpiryDate: null,
+        occupationalLicenceRequired: required, occupationalLicence: null, occupationalLicenceExpiryDate: null,
+      },
+    });
+    const identity = result.modules.find((item) => item.number === 5)!;
+    expect(identity.gaps.map((gap) => gap.field)).toEqual(gaps);
+    expect(identity).toMatchObject({ total, filled: total - gaps.length, inBees: 24 });
+    expect(result.total - result.filled).toBe(gaps.length);
+  });
+
+  it('keeps scoring existing document details until HR marks them not applicable', () => {
+    const legacy = {
+      ...complete.identityStatutory,
+      passportRequired: null,
+      occupationalLicenceRequired: null,
+    };
+    const score = (identityStatutory: Record<string, unknown>) =>
+      lifecycleCompletion({ ...complete, identityStatutory }).modules.find((item) => item.number === 5)!;
+    expect(score(legacy)).toMatchObject({ total: 22, filled: 22, gaps: [] });
+    const partial = { ...legacy, passportNumber: null, occupationalLicenceExpiryDate: null };
+    expect(score(partial).gaps.map((gap) => gap.field)).toEqual(['passportNumber', 'occupationalLicenceExpiryDate']);
+    expect(score({ ...partial, passportRequired: false, occupationalLicenceRequired: false }))
+      .toMatchObject({ total: 19, filled: 19, gaps: [] });
+  });
+
+  it.each([
+    { required: null, total: 22, gaps: ['workPermitRequired'] },
+    { required: false, total: 22, gaps: [] },
+    { required: true, total: 24, gaps: ['workPermitNumber', 'workPermitExpiryDate'] },
+  ])('uses only applicable permit details when required is $required', ({ required, total, gaps }) => {
+    const result = lifecycleCompletion({
+      ...complete,
+      identityStatutory: {
+        ...complete.identityStatutory,
+        workPermitRequired: required,
+        workPermitNumber: null,
+        workPermitExpiryDate: null,
+      },
+    });
+    const identity = result.modules.find((item) => item.number === 5)!;
+    expect(identity.gaps.map((gap) => gap.field)).toEqual(gaps);
+    expect(identity).toMatchObject({ total, filled: total - gaps.length, inBees: 24 });
+    const allFields = new Set(Object.values(COMPLETION_GROUPS).flat()).size;
+    expect(result.total).toBe(required ? allFields : allFields - 2);
+    expect(result.filled).toBe(result.total - gaps.length);
+  });
+
+  it.each([
+    { submitted: null, driving: null, certificate: null, total: 16,
+      gaps: ['policeClearanceSubmitted', 'drivingLicenceRequired'] },
+    { submitted: false, driving: false, certificate: null, total: 16, gaps: [] },
+    { submitted: true, driving: true, certificate: 'Forklift operator', total: 24,
+      gaps: ['policeClearanceCertificateNumber', 'policeClearanceIssueDate', 'policeClearanceNextDueDate',
+        'drivingLicenceNumber', 'drivingLicenceClass', 'drivingLicenceExpiryDate', 'occupationalLicenceExpiryDate'] },
+  ])('counts applicable clearance and licence details for $submitted/$driving/$certificate', ({ submitted, driving, certificate, total, gaps }) => {
+    const result = lifecycleCompletion({
+      ...complete,
+      identityStatutory: {
+        ...complete.identityStatutory,
+        policeClearanceSubmitted: submitted, policeClearanceCertificateNumber: null,
+        policeClearanceIssueDate: null, policeClearanceNextDueDate: null,
+        drivingLicenceRequired: driving, drivingLicenceNumber: null, drivingLicenceClass: null, drivingLicenceExpiryDate: null,
+        occupationalLicenceRequired: certificate !== null, occupationalLicence: certificate, occupationalLicenceExpiryDate: null,
+      },
+    });
+    const identity = result.modules.find(module => module.number === 5)!;
+    expect(identity.gaps.map(gap => gap.field)).toEqual(gaps);
+    expect(identity).toMatchObject({ total, filled: total - gaps.length, inBees: 24 });
+    expect(result.total - result.filled).toBe(gaps.length);
+  });
+
   it('scores a complete record at 100% with no required gaps', () => {
     const result = lifecycleCompletion(complete);
     expect(result.overall).toBe(100);
@@ -361,7 +475,7 @@ describe('life-cycle service', () => {
       createdAt: new Date(),
     });
     db.emsOnboardingRecord.findFirst.mockResolvedValue(source);
-    const { setup } = await lifecycle.forEmployee('e1', 'org');
+    const { setup } = await lifecycle.forEmployee('e1', 'org', 'hr', Role.HR);
     expect(setup.import).toMatchObject({
       label: 'Plastics main',
       rowNumber: 7,
@@ -371,6 +485,27 @@ describe('life-cycle service', () => {
     expect(db.user.findMany.mock.calls[0][0].where.organizations).toEqual({
       some: { organizationId: 'org' },
     });
+  });
+
+  it('limits private identity gaps and exact counts to HR or the record owner', async () => {
+    const { db, lifecycle } = service();
+    db.employee.findFirst.mockResolvedValue({
+      ...complete, id: 'e1', userId: 'owner', createdAt: new Date(),
+      identityStatutory: { ...complete.identityStatutory, workPermitExpiryDate: null, drivingLicenceNumber: null },
+    });
+    const read = async (viewer: string, role: Role) =>
+      (await lifecycle.forEmployee('e1', 'org', viewer, role)).completion;
+    const hr = await read('hr', Role.HR);
+    expect(hr.modules.find(module => module.number === 5)?.gaps.map(gap => gap.field)).toEqual(['workPermitExpiryDate', 'drivingLicenceNumber']);
+    expect(await read('owner', Role.ADMIN)).toEqual(hr);
+    for (const role of [Role.ADMIN, Role.SUPER_ADMIN]) {
+      const admin = await read('other', role);
+      expect(admin).toMatchObject({ filled: null, total: null, overall: hr.overall, groups: hr.groups });
+      expect(admin.modules.find(module => module.number === 5)).toMatchObject({
+        filled: null, total: null, gaps: [], percent: hr.groups['identity-statutory-licences'],
+      });
+      expect(admin.modules.filter(module => module.number !== 5)).toEqual(hr.modules.filter(module => module.number !== 5));
+    }
   });
 
   it("limits a HOD's overview to their department, without HR's onboarding picture", async () => {

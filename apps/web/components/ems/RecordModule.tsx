@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type UIEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +38,7 @@ import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
 import { employeeModuleHref, lifecycleModule } from "./lifecycle-modules";
 import {
-  band, conditionText, departmentHeadings, emptyText, haveShare, fillQueue, filterPeople, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
+  band, conditionText, departmentHeadings, emptyText, haveShare, fillQueue, filterPeople, bestMatchFirst, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
   pageOf, PEOPLE_SORTS, placeholderFor, queueHref, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
   withReturn, type BandTone, type Draft, type ListState, type PeopleSort,
 } from "./record-module";
@@ -68,14 +68,45 @@ function BandBar({ value, tonePercent, className, label }: { value: number; tone
 }
 
 /** A figure tile tinted by its band, with the band's word so it reads without colour too. */
-function BandTile({ label, value, percent, note }: { label: string; value: ReactNode; percent: number; note?: string }) {
+function BandTile({ label, value, percent, note, className }: { label: string; value: ReactNode; percent: number; note?: string; className?: string }) {
   const { tone, word } = band(percent);
   return (
-    <div className={cn("rounded-xl border p-card", TILE_COLOUR[tone])}>
+    <div className={cn("rounded-xl border p-card", TILE_COLOUR[tone], className)}>
       <p className="text-caption text-muted-foreground">{label}</p>
       <p className={cn("text-section-title tabular-nums", TEXT_COLOUR[tone])}>{value}</p>
       <p className="text-caption text-muted-foreground">{[word, note].filter(Boolean).join(" · ")}</p>
     </div>
+  );
+}
+
+/**
+ * A list kept short: the first few names, then "+N more", which opens the rest in place ("+N more" again closes it).
+ * `after` follows the list, e.g. "(265 each)".
+ */
+function ShortList({ items, shown = 3, after }: { items: string[]; shown?: number; after?: string }) {
+  const [open, setOpen] = useState(false);
+  const more = items.length - shown;
+  if (more <= 0 || open) {
+    return (
+      <>
+        {items.join(", ")}{after ? ` ${after}` : ""}
+        {more > 0 && (
+          <Button variant="link" size="xs" type="button" className="ml-1 h-auto p-0 align-baseline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); }}>
+            show less
+          </Button>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      {items.slice(0, shown).join(", ")}{" "}
+      <Button variant="link" size="xs" type="button" className="h-auto p-0 align-baseline" title={items.join(", ")} aria-label={`Show all ${items.length}: ${items.join(", ")}`}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
+        +{more} more
+      </Button>
+      {after ? ` ${after}` : ""}
+    </>
   );
 }
 
@@ -315,7 +346,7 @@ function ModuleScore({ view }: { view: RecordModuleView }) {
         <p className="font-semibold">{completion.percent}% complete · {completion.filled} of {completion.total} details</p>
         <p className="text-caption text-muted-foreground">
           {completion.gaps.length
-            ? <span className="text-foreground"><span className="font-semibold">Missing:</span> {completion.gaps.map((gap) => gap.label).join(", ")}.</span>
+            ? <span className="text-foreground"><span className="font-semibold">Missing:</span> <ShortList items={completion.gaps.map((gap) => gap.label)} /></span>
             : "Everything this module holds is filled in."}
           {view.access === "self" && completion.gaps.length > 0 && " Ask HR to add anything missing or fix anything wrong."}
         </p>
@@ -518,33 +549,37 @@ function Pager({ page, pages, from, to, total, onPage }: { page: number; pages: 
   );
 }
 
-/** One person's row: name, code, job, department, what's missing, and their score. */
 /** One person's row: name (opens their page), what's missing, their score, and a pencil (opens it ready to edit). */
 function PersonRow({ person, href, from, showDepartment = true }: {
   person: ModulePeople["people"][number]; href: string; from: string; showDepartment?: boolean;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-      <Link className="min-w-0 flex-1 hover:underline" href={withReturn(href, from)}>
+    // Goes by the list's own width, not the screen's (a dialog on a laptop is narrow too). Narrow: the details take the
+    // full width, with the bar, % and pencil on one line under them. Wide: one line, the score level with the name.
+    <li className="flex flex-col gap-1.5 py-2.5 @xl:flex-row @xl:items-start @xl:gap-3">
+      <Link className="min-w-0 hover:underline @xl:flex-1" href={withReturn(href, from)}>
         <span className="font-medium">{person.name}</span>
         {person.preferredName && <span className="text-muted-foreground"> ({person.preferredName})</span>}
+        {/* Each part kept whole when the line wraps ("Chief Commercial Officer" never splits across lines). */}
         <span className="block text-caption text-muted-foreground">
-          {[person.employeeCode, person.jobTitle, showDepartment ? person.department : null].filter(Boolean).join(" · ")}
+          {[person.employeeCode, person.jobTitle, showDepartment ? person.department : null].filter(Boolean).map((part, i) => (
+            <Fragment key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{part}</span></Fragment>
+          ))}
         </span>
         {person.missing.length > 0 && (
           <span className="block text-caption text-foreground">
-            <span className="font-semibold">Missing:</span> {person.missing.join(", ")}
+            <span className="font-semibold">Missing:</span> <ShortList items={person.missing} />
           </span>
         )}
       </Link>
-      <div className="flex w-32 items-center gap-2">
-        <BandBar className="flex-1" value={person.percent} label={`${person.name}: ${person.percent}%`} />
+      <div className="flex items-center gap-2">
+        <BandBar className="flex-1 @xl:w-20 @xl:flex-none" value={person.percent} label={`${person.name}: ${person.percent}%`} />
         <Badge variant={completionTone(person.percent)}>{person.percent}%</Badge>
+        <Button variant="ghost" size="icon-sm" nativeButton={false} aria-label={`Edit ${person.name}`} title={`Edit ${person.name}`}
+          render={<Link href={withReturn(href, from, true)} />}>
+          <Pencil />
+        </Button>
       </div>
-      <Button variant="ghost" size="icon-sm" nativeButton={false} aria-label={`Edit ${person.name}`} title={`Edit ${person.name}`}
-        render={<Link href={withReturn(href, from, true)} />}>
-        <Pencil />
-      </Button>
     </li>
   );
 }
@@ -568,40 +603,35 @@ function GroupDialog({ slug, data, groups, index, from, onIndex, onClose }: {
   // The other filter, inside the group: a department's missing detail, or a gap's department.
   const gap = group.kind === "gap" ? group.key : narrow;
   const department = group.kind === "department" ? group.key : narrow;
-  const shown = sortPeople(filterPeople(inGroup, { search, ...(narrow ? (group.kind === "department" ? { gap: narrow } : { department: narrow }) : {}) }), "lowest");
+  const shown = bestMatchFirst(sortPeople(filterPeople(inGroup, { search, ...(narrow ? (group.kind === "department" ? { gap: narrow } : { department: narrow }) : {}) }), "lowest"), search);
   const paged = pageOf(shown, page, PAGE);
   const queue = gap ? fillQueue(data.people, gap, department || null) : [];
   const personHref = (id: string) => gap ? queueHref(employeeModuleHref(id, slug)!, gap, department || null) : employeeModuleHref(id, slug)!;
   const previous = groups[index - 1];
   const next = groups[index + 1];
-  const go = (to: number) => { setSearch(""); setNarrow(""); setPage(1); setFolded(false); onIndex(to); };
-  // On a phone, scrolling the list down folds the figures and search away; scrolling up a little brings them back.
-  const [folded, setFolded] = useState(false);
-  const lastTop = useRef(0);
-  const onListScroll = (event: UIEvent<HTMLDivElement>) => {
-    const top = event.currentTarget.scrollTop;
-    const delta = top - lastTop.current;
-    if (top < 24) setFolded(false);
-    else if (delta > 8) setFolded(true);
-    else if (delta < -8) setFolded(false);
-    lastTop.current = top;
-  };
-  const fold = folded ? "max-sm:hidden" : "";
+  const go = (to: number) => { setSearch(""); setNarrow(""); setPage(1); listRef.current?.scrollTo({ top: 0 }); onIndex(to); };
+  // The figures sit at the top of the scrolling list, so they scroll away with it; the search row sticks to the top of
+  // the list. Nothing is hidden or shown by code, so the list never jumps under your finger.
+  const listRef = useRef<HTMLDivElement>(null);
   const departmentsHere = [...new Set(inGroup.map((person) => person.department ?? NO_DEPARTMENT))].sort();
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-2xl max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
+      <DialogContent className="flex max-h-[90vh] flex-col gap-3 sm:max-w-2xl max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
         <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
             <DialogTitle>{group.kind === "gap" ? `Missing: ${group.label}` : group.label}</DialogTitle>
             <span className="shrink-0 text-caption tabular-nums text-muted-foreground">{index + 1} of {groups.length}</span>
           </div>
-          <DialogDescription render={<div />} className={fold}>
+        </DialogHeader>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+          <DialogDescription render={<div />} className="pb-2">
             {group.kind === "department" ? (
               <span className="flex flex-col gap-1">
                 <span className="flex items-center gap-3"><BandBar className="flex-1" value={summary.average} />
-                  <span className="tabular-nums">{summary.average}% {band(summary.average).word} · {summary.complete} of {summary.total} complete</span></span>
-                <span>Most missing: {summary.top?.text ?? "nothing"}</span>
+                  <span className="tabular-nums">{summary.average}% · {band(summary.average).word} · {summary.complete} of {summary.total} complete</span></span>
+                <span>Most missing: {summary.top
+                  ? <ShortList items={summary.top.labels} shown={1} after={`(${summary.top.missing}${summary.top.labels.length > 1 ? " each" : ""})`} />
+                  : "nothing"}</span>
               </span>
             ) : (
               <span className="flex flex-col gap-1">
@@ -611,30 +641,29 @@ function GroupDialog({ slug, data, groups, index, from, onIndex, onClose }: {
               </span>
             )}
           </DialogDescription>
-        </DialogHeader>
-        <div className={cn("flex flex-wrap gap-control", fold)}>
-          <Input className="max-w-xs" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            placeholder="Search name, code, job" aria-label={`Search ${group.label}`} />
-          {group.kind === "department" ? (
-            <NativeSelect value={narrow} onChange={(e) => { setNarrow(e.target.value); setPage(1); }} aria-label="Missing detail">
-              <option value="">Any missing detail</option>
-              {summary.gaps.map((g) => <option key={g.label} value={g.label}>Missing {g.label.toLowerCase()} ({g.missing})</option>)}
-            </NativeSelect>
-          ) : (
-            <NativeSelect value={narrow} onChange={(e) => { setNarrow(e.target.value); setPage(1); }} aria-label="Department">
-              <option value="">Every department</option>
-              {departmentsHere.map((name) => <option key={name} value={name}>{name}</option>)}
-            </NativeSelect>
-          )}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto" onScroll={onListScroll}>
+          {/* Search and filter side by side, on a phone too: the search takes the room the filter leaves. */}
+          <div className="sticky top-0 z-10 flex gap-control border-b border-border bg-popover py-2">
+            <Input className="flex-1" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search name or code" aria-label={`Search ${group.label} by name or code`} />
+            {group.kind === "department" ? (
+              <NativeSelect className="max-w-[45%] shrink-0" value={narrow} onChange={(e) => { setNarrow(e.target.value); setPage(1); }} aria-label="Missing detail">
+                <option value="">Any missing detail</option>
+                {summary.gaps.map((g) => <option key={g.label} value={g.label}>Missing {g.label.toLowerCase()} ({g.missing})</option>)}
+              </NativeSelect>
+            ) : (
+              <NativeSelect className="max-w-[45%] shrink-0" value={narrow} onChange={(e) => { setNarrow(e.target.value); setPage(1); }} aria-label="Department">
+                <option value="">Every department</option>
+                {departmentsHere.map((name) => <option key={name} value={name}>{name}</option>)}
+              </NativeSelect>
+            )}
+          </div>
           {paged.rows.length ? (
-            <ul className="divide-y divide-border">
+            <ul className="@container divide-y divide-border">
               {paged.rows.map((person) => <PersonRow key={person.id} person={person} href={personHref(person.id)} from={from} showDepartment={group.kind === "gap"} />)}
             </ul>
           ) : <EmptyState title="Nobody matches" description="Try another name or filter." />}
         </div>
-        <Pager {...paged} total={shown.length} onPage={setPage} />
+        <Pager {...paged} total={shown.length} onPage={(to) => { setPage(to); listRef.current?.scrollTo({ top: 0 }); }} />
         <DialogFooter className="sm:justify-between">
           <div className="flex gap-2">
             <Button variant="outline" disabled={!previous} onClick={() => go(index - 1)}><ChevronLeft /> {previous ? previous.label : "Previous"}</Button>
@@ -679,7 +708,7 @@ function DepartmentHeading({ name, continued, data }: { name: string | null; con
     <li className="bg-muted/50 px-2 py-1.5 text-caption font-semibold">
       {name ?? NO_DEPARTMENT}{continued ? " (continued)" : ""}
       {row && <span className="font-normal text-muted-foreground"> · {row.people} {row.people === 1 ? "person" : "people"} · </span>}
-      {row && <span className={TEXT_COLOUR[tone]}>{row.average}% {word}</span>}
+      {row && <span className={TEXT_COLOUR[tone]}>{row.average}% · {word}</span>}
     </li>
   );
 }
@@ -707,7 +736,13 @@ function ModulePeopleList({ slug }: { slug: string }) {
   const from = `${pathname}${listQuery(state)}`;
   const query = useQuery({ queryKey: ["ems-module-people", slug], queryFn: () => EmsLifecycleService.modulePeople(slug, token!), enabled: !!token });
   const data = query.data;
-  const shown = useMemo(() => (data ? sortPeople(filterPeople(data.people, { search, gap: missing, department }), sort) : []),
+  // Best match first while searching (BEES's people search); the chosen sort otherwise. Grouped by department keeps
+  // its groups (best match first inside each would split them), so there the chosen order stays.
+  const shown = useMemo(() => {
+    if (!data) return [];
+    const sorted = sortPeople(filterPeople(data.people, { search, gap: missing, department }), sort);
+    return sort === "department" ? sorted : bestMatchFirst(sorted, search);
+  },
     [data, search, missing, department, sort]);
   if (!data) return <ModuleState query={query} label="everyone's details" />;
   const PAGE = 25;
@@ -719,11 +754,14 @@ function ModulePeopleList({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-section">
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* On a phone: Average and Complete side by side, Most often missing across both under them. */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <BandTile label="Average for current staff" value={`${data.average}%`} percent={data.average} />
         <BandTile label="Complete" value={`${data.complete} of ${data.people.length}`} percent={haveShare(data.people.length - data.complete, data.people.length)}
           note={`${haveShare(data.people.length - data.complete, data.people.length)}% of staff`} />
-        <BandTile label="Most often missing" value={<span className="text-body font-semibold">{top?.text ?? "Nothing"}</span>}
+        <BandTile className="col-span-2 sm:col-span-1" label="Most often missing" value={<span className="text-body font-semibold">{top
+          ? <ShortList items={top.labels} shown={1} after={`(${top.missing}${top.labels.length > 1 ? " each" : ""})`} />
+          : "Nothing"}</span>}
           percent={top ? haveShare(top.missing, data.people.length) : 100} note={top ? `${haveShare(top.missing, data.people.length)}% have it` : undefined} />
       </div>
       <div className="grid gap-section lg:grid-cols-2">
@@ -739,7 +777,7 @@ function ModulePeopleList({ slug }: { slug: string }) {
           <BarList label="By department" max={100} onOpen={(index) => setOpen({ kind: "department", index })}
             rows={data.departments.map((row) => ({ key: row.name ?? NO_DEPARTMENT, label: row.name ?? NO_DEPARTMENT, value: row.average,
               note: `${row.complete} of ${row.people} complete`, tonePercent: row.average }))}
-            valueText={(value) => `${value}% ${band(value).word}`} />
+            valueText={(value) => `${value}% · ${band(value).word}`} />
         </SectionCard>
       </div>
       <SectionCard title="People" description="Everyone, 25 a page. Search, filter or sort; open someone to see and edit their details."
@@ -748,11 +786,12 @@ function ModulePeopleList({ slug }: { slug: string }) {
             <Pencil /> Fill one by one ({queue.length})
           </Button>
         ) : undefined}>
-        {/* Stays in view while the list scrolls, just under the top bar. On a phone it slides away with the top bar
-            as you scroll down and comes back with it as you scroll up; on a laptop it stays. */}
-        <div className={cn("sticky z-20 -mx-card flex flex-wrap gap-control border-b border-border bg-card px-card py-2 transition-[top,transform] duration-300 motion-reduce:transition-none",
-          barShown ? "top-14 translate-y-0" : "top-0 max-sm:-translate-y-full")}>
-          <Input className="max-w-xs" type="search" value={search} onChange={(e) => update({ q: e.target.value, page: 1 })} placeholder="Search name, code, department" aria-label="Search people" />
+        {/* Stays in view while the list scrolls, just under the top bar, and never hides: when the top bar slides away
+            it slides up by the bar's height with the same motion, so the two move as one. On a phone: search on its
+            own line, the three filters side by side under it. */}
+        <div className={cn("sticky top-14 z-20 -mx-card grid grid-cols-3 gap-control border-b border-border bg-card px-card py-2 transition-transform duration-300 will-change-transform motion-reduce:transition-none sm:flex",
+          barShown ? "translate-y-0" : "-translate-y-14")}>
+          <Input className="col-span-3 sm:min-w-48 sm:flex-1" type="search" value={search} onChange={(e) => update({ q: e.target.value, page: 1 })} placeholder="Search name or code" aria-label="Search people by name or code" />
           <NativeSelect value={missing} onChange={(e) => update({ gap: e.target.value, page: 1 })} aria-label="Missing detail">
             <option value="">Any detail</option>
             {data.gaps.filter((gap) => gap.missing > 0).map((gap) => <option key={gap.label} value={gap.label}>Missing {gap.label.toLowerCase()} ({gap.missing})</option>)}
@@ -766,7 +805,7 @@ function ModulePeopleList({ slug }: { slug: string }) {
           </NativeSelect>
         </div>
         {paged.rows.length ? (
-          <ul className="divide-y divide-border">
+          <ul className="@container divide-y divide-border">
             {(sort === "department" ? departmentHeadings(paged.rows, shown[paged.from - 2]) : paged.rows.map((row) => ({ row, heading: null })))
               .map(({ row: person, heading }) => (
                 <Fragment key={person.id}>

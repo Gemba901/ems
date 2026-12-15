@@ -209,3 +209,17 @@ describe('account verification invitation filters', () => {
     });
   });
 });
+
+test('the preferred name is searched like the other names, best match first', async () => {
+  // Amina Kamau goes by "Mina"; Minah is a first name; Jasmina contains it.
+  const rows = [
+    employee('contains', { firstName: 'Jasmina', lastName: 'Otieno' }),
+    employee('preferred', { firstName: 'Amina', lastName: 'Kamau', emsPersonalDetails: { preferredName: 'Mina' } }),
+    employee('prefix', { firstName: 'Minah', lastName: 'Odhiambo' }),
+    employee('none', { firstName: 'Brian', lastName: 'Otieno', emsPersonalDetails: { preferredName: null } }),
+  ];
+  const f = fixture(rows);
+  expect((await f.service.getEmployees('org', query({ search: 'mina' }))).data.map(e => e.id)).toEqual(['preferred', 'prefix', 'contains']);
+  // The legal name still finds her.
+  expect((await f.service.getEmployees('org', query({ search: 'amina kamau' }))).data.map(e => e.id)).toEqual(['preferred']);
+});

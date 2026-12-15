@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { band, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, listQuery, listStateFrom, safeReturn, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
+import { band, bestMatchFirst, searchRank, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, listQuery, listStateFrom, safeReturn, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
 import { employeeModuleHref } from '../components/ems/lifecycle-modules';
 import type { ModuleFieldView, ModuleSectionView } from '../services/ems-lifecycle.service';
 
@@ -93,7 +93,9 @@ test('people list: filters, sorting without jumps, and pages from the lowest %',
   assert.deepEqual(sortPeople(people, 'department').map((x) => x.name), ['Dan', 'Brian', 'Amina', 'Carol']);
   assert.deepEqual(filterPeople(people, { gap: 'Address', department: 'Moulding' }).map((x) => x.name), ['Brian', 'Dan']);
   assert.deepEqual(filterPeople(people, { department: NO_DEPARTMENT }).map((x) => x.name), ['Carol']);
-  assert.deepEqual(filterPeople(people, { search: 'mould dan' }).map((x) => x.name), ['Dan']);
+  // Search is by name or code only (BEES's people search): a department name doesn't find anyone.
+  assert.deepEqual(filterPeople(people, { search: 'dan' }).map((x) => x.name), ['Dan']);
+  assert.deepEqual(filterPeople(people, { search: 'moulding' }), []);
   const pages = pageOf(sortPeople(people, 'lowest'), 2, 3);
   assert.deepEqual([pages.rows.map((x) => x.name), pages.page, pages.pages, pages.from, pages.to], [['Carol'], 2, 2, 4, 4]);
   assert.equal(pageOf(people, 9, 3).page, 2);
@@ -156,4 +158,21 @@ test('modules without conditional details: a detail with no "applies" from the s
   assert.equal(showsInDraft(plain, { fields: [plain] }, {}), true);
   const waiting = { ...field('spouseName', null), applies: undefined, appliesWhen: { key: 'maritalStatus', in: ['MARRIED'] } };
   assert.equal(showsInDraft(waiting, { fields: [waiting] }, {}), true);
+});
+
+test('people search: name, preferred name or code, every word, best match first', () => {
+  const p = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, percent: 50, department: null, missing: [], ...extra });
+  const people = [
+    p('3', 'Joanne Kamau'), p('2', 'Annette Otieno'), p('1', 'Ann Wanjiru'), p('4', 'Brian Mwangi', { jobTitle: 'Planner' }),
+    p('5', 'Amina Kamau', { preferredName: 'Mina', employeeCode: 'GB-0102' }),
+  ];
+  // A: "ann" → exact, then starts with, then contains; Brian the Planner isn't found (job titles aren't searched).
+  assert.deepEqual(bestMatchFirst(filterPeople(people, { search: 'ann' }), 'ann').map((x) => x.name), ['Ann Wanjiru', 'Annette Otieno', 'Joanne Kamau']);
+  // B: the preferred name and the code find Amina; words in any order.
+  assert.equal(searchRank(people[4], 'mina'), 0);
+  assert.equal(searchRank(people[4], 'gb-01'), 1);
+  assert.equal(searchRank(people[4], 'kamau amina'), 0);
+  assert.equal(searchRank(people[3], 'planner'), null);
+  // C: an empty box keeps the list's own order.
+  assert.deepEqual(bestMatchFirst(people, '  '), people);
 });

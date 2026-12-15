@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { band, bestMatchFirst, searchRank, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, historySummary, listQuery, listStateFrom, profileReturn, returnsToProfile, safeReturn, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
+import { peekPlace, rememberPlace, rememberProfilePlace, takePlace, takeProfilePlace } from '../lib/profile-place';
+import { band, bestMatchFirst, searchRank, conditionText, DEFAULT_LIST, departmentHeadings, haveShare, emptyText, fillQueue, filterPeople, historySummary, listQuery, listStateFrom, profileReturn, returnsToProfile, safeReturn, withPrevious, showsInDraft, withReturn, groupSummary, isNone, nextInQueue, NO_DEPARTMENT, originText, pageOf, placeholderFor, queueHref, sectionChanges, sectionDraft, shownValue, sortPeople, topGaps } from '../components/ems/record-module';
 import { employeeModuleHref } from '../components/ems/lifecycle-modules';
 import type { ModuleFieldView, ModuleSectionView } from '../services/ems-lifecycle.service';
 
@@ -196,4 +197,32 @@ test('the folded change history says how many changes, and the latest, in one li
   assert.equal(historySummary([{ changedByName: 'Jane Wanjiru', createdAt: '2026-12-03T09:00:00Z' }], date), '1 change · last 2026-12-03 by Jane Wanjiru');
   assert.equal(historySummary([{ changedByName: null, createdAt: '2026-12-04T09:00:00Z' }, { changedByName: 'Jane', createdAt: '2026-12-03T09:00:00Z' }], date),
     '2 changes · last 2026-12-04');
+});
+
+test('"Back to the list" lands on the People section, and a fill queue remembers who came before', () => {
+  assert.equal(safeReturn('/ems/lifecycle/personal-contact-address?page=2&q=ama#people'), '/ems/lifecycle/personal-contact-address?page=2&q=ama#people');
+  assert.equal(safeReturn('/ems/lifecycle/personal-contact-address#people'), '/ems/lifecycle/personal-contact-address#people');
+  assert.equal(safeReturn('/ems/lifecycle/x#people/../../evil'), null);
+  assert.equal(withPrevious('/ems/employees/e2/modules/m?gap=Spouse+name&from=%2Fems%2Flifecycle%2Fm', 'e1'),
+    '/ems/employees/e2/modules/m?gap=Spouse+name&from=%2Fems%2Flifecycle%2Fm&prev=e1');
+});
+
+test('the profile remembers its scroll spot for "Back to the profile", once and only for a while', () => {
+  const data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+  rememberProfilePlace('e1', 1234.6, store, 1_000);
+  assert.equal(takeProfilePlace('e1', store, 2_000), 1235);
+  assert.equal(takeProfilePlace('e1', store, 2_000), null); // used once
+  rememberProfilePlace('e1', 500, store, 0);
+  assert.equal(takeProfilePlace('e1', store, 31 * 60 * 1000), null); // too old
+  assert.equal(takeProfilePlace('e2', null), null); // no storage: nothing remembered
+});
+
+test('My profile remembers its tab as well as the spot, so "Back to my profile" reopens the same tab', () => {
+  const data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+  rememberPlace('my-profile', 640, 'modules', store, 1_000);
+  assert.deepEqual(peekPlace('my-profile', store, 2_000), { y: 640, at: 1_000, tab: 'modules' }); // peeking keeps it
+  assert.deepEqual(takePlace('my-profile', store, 2_000), { y: 640, at: 1_000, tab: 'modules' });
+  assert.equal(peekPlace('my-profile', store, 2_000), null);
 });

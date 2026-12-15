@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { DashboardPageTemplate } from "@/components/templates/DashboardPageTemplate";
+import { BackToMyProfile } from "@/components/ems/BackToMyProfile";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -84,7 +85,7 @@ export default function AttendanceLeavePage() {
           title: "Attendance & Leave",
           description: DESCRIPTIONS[view],
           breadcrumbs: [{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: "Attendance & Leave" }],
-          actions: hasLeave || hasWork ? actions : undefined,
+          actions: <><BackToMyProfile />{hasLeave || hasWork ? actions : null}</>,
         }}
         stats={[...leaveStats, ...attendanceStats]}
         charts={[]}

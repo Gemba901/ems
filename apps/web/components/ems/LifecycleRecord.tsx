@@ -158,7 +158,7 @@ export function MyOnboardingDetails() {
   );
 }
 
-/** My profile → Modules: one card per life-cycle module with how complete the person's record is in it. */
+/** My profile → Records: one card per life-cycle module with how complete the person's record is in it. */
 export function MyModules() {
   const query = useMyLifecycle();
   const { hasModule } = useOrgModules();
@@ -173,7 +173,7 @@ export function MyModules() {
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{sentence.head}</p>
           <p className="text-caption text-muted-foreground">
-            {completion.filled} of {completion.total} details across the modules BEES holds today.
+            {completion.filled} of {completion.total} details across the parts of your record BEES holds today.
             {sentence.required && <span className="text-danger"> {sentence.required}</span>}
           </p>
         </div>
@@ -206,7 +206,7 @@ export function MyModules() {
                   {row && row.percent > 0 && <p className="text-caption text-muted-foreground">{row.percent}% of it is already on your record from other parts of BEES.</p>}
                 </>
               )}
-              {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={href}>Open {stage.shortTitle}</Link>}
+              {href && <Link className="text-body text-primary underline-offset-4 hover:underline" href={`${href}?from=my-profile`}>Open {stage.shortTitle}</Link>}
             </li>
           );
         })}

@@ -34,13 +34,14 @@ import {
 } from "@/services/ems-lifecycle.service";
 import { canViewDepartments } from "./organisation-navigation";
 import { useEmsHome, useLifecycleCrumb } from "./EmsBreadcrumbs";
+import { BackToMyProfile } from "./BackToMyProfile";
 import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
 import { employeeModuleHref, HOD_CONTACT_SLUGS, lifecycleModule } from "./lifecycle-modules";
 import {
   band, conditionText, departmentHeadings, searchRank, emptyText, haveShare, fillQueue, filterPeople, bestMatchFirst, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
-  historySummary, pageOf, PEOPLE_SORTS, placeholderFor, queueHref, returnsToProfile, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
-  withReturn, type BandTone, type Draft, type ListState, type PeopleSort,
+  historySummary, pageOf, PEOPLE_SECTION, PEOPLE_SORTS, placeholderFor, queueHref, returnsToProfile, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
+  withPrevious, withReturn, type BandTone, type Draft, type ListState, type PeopleSort,
 } from "./record-module";
 
 const moduleQueryKey = (employeeId: string | "me", slug: string) => ["ems-record-module", employeeId, slug];
@@ -390,7 +391,8 @@ function BackToProfile({ href }: { href: string }) {
 
 /** HR in a fill queue: which detail they're filling, how many are left, and who's next. */
 /** Where a fill queue stands for this person: who's left, who's next and where "Back to the list" goes. */
-function useFillQueue(slug: string, view: RecordModuleView | undefined, gap: string | null | undefined, department: string | null, from: string | null) {
+function useFillQueue(slug: string, view: RecordModuleView | undefined, gap: string | null | undefined, department: string | null, from: string | null,
+  previousId: string | null) {
   const token = useAuthStore((state) => state.accessToken);
   const people = useQuery({
     queryKey: ["ems-module-people", slug],
@@ -404,21 +406,26 @@ function useFillQueue(slug: string, view: RecordModuleView | undefined, gap: str
     const address = queueHref(employeeModuleHref(id, slug)!, gap, department);
     return from ? withReturn(address, from) : address;
   };
+  // Who HR saved (or skipped) just before this person, to step back and check them.
+  const previous = previousId && previousId !== view.person.id
+    ? { name: people.data?.people.find((person) => person.id === previousId)?.name ?? "the previous person", href: href(previousId) }
+    : null;
   return {
     gap,
     department,
     queue,
     next,
-    nextHref: next ? href(next.id) : null,
+    nextHref: next ? withPrevious(href(next.id), view.person.id) : null,
+    previous,
     stillMissing: !!queue?.some((person) => person.id === view.person.id),
     // Back to the list as it was left (filters, page, open dialog), or to the list filtered on this detail.
-    back: from ?? queueHref(`/ems/lifecycle/${slug}`, gap, department),
+    back: from ?? `${queueHref(`/ems/lifecycle/${slug}`, gap, department)}#${PEOPLE_SECTION}`,
   };
 }
 type FillQueue = NonNullable<ReturnType<typeof useFillQueue>>;
 
 function QueueBar({ fill, onFill }: { fill: FillQueue; onFill: (() => void) | null }) {
-  const { gap, department, queue, next, nextHref, stillMissing, back } = fill;
+  const { gap, department, queue, next, nextHref, previous, stillMissing, back } = fill;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-card">
       <div className="min-w-0">
@@ -429,6 +436,7 @@ function QueueBar({ fill, onFill }: { fill: FillQueue; onFill: (() => void) | nu
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
+        {previous && <Button variant="ghost" nativeButton={false} render={<Link href={previous.href} />}><ChevronLeft /> Back to {previous.name}</Button>}
         {onFill && stillMissing && <Button onClick={onFill}><Pencil /> Fill it in</Button>}
         {next
           ? <Button variant={stillMissing ? "outline" : "default"} nativeButton={false}
@@ -446,8 +454,10 @@ function QueueBar({ fill, onFill }: { fill: FillQueue; onFill: (() => void) | nu
  * HR's page for one person's module: /ems/employees/<id>/modules/<slug>. Opened from a fill queue
  * (?gap=<detail>&department=<name>), it shows who's next and opens the section to fill straight away.
  */
-export function EmployeeRecordModule({ employeeId, slug, gap, department, from, edit }: {
+export function EmployeeRecordModule({ employeeId, slug, gap, department, from, edit, previous }: {
   employeeId: string; slug: string; gap?: string | null; department?: string | null;
+  /** In a fill queue: the person HR saved or skipped just before this one. */
+  previous?: string | null;
   /** The list HR came from, to go back to as it was. */
   from?: string | null;
   /** Opened with the pencil: open the first section with a gap (or the first HR edits) straight away. */
@@ -484,7 +494,7 @@ export function EmployeeRecordModule({ employeeId, slug, gap, department, from, 
   const back = safeReturn(from);
   // Opened from the profile's "Change it in …" link: the way back is the profile, at the section it was in.
   const fromProfile = returnsToProfile(back);
-  const fill = useFillQueue(slug, view, gap, department ?? null, fromProfile ? null : back);
+  const fill = useFillQueue(slug, view, gap, department ?? null, fromProfile ? null : back, previous ?? null);
   // "Save & next section" goes to the next section HR edits (2.1 → 2.2 → 2.3).
   const editable = view?.sections.filter((section) => section.canEdit) ?? [];
   const nextAfter = (section: ModuleSectionView) => editable[editable.findIndex((s) => s.code === section.code) + 1] ?? null;
@@ -768,9 +778,16 @@ function ModulePeopleList({ slug }: { slug: string }) {
   const barShown = useTopBarShown();
   const open = state.open ? { kind: state.open.split(":")[0] as Group["kind"], index: Number(state.open.split(":")[1]) } : null;
   const setOpen = (value: { kind: Group["kind"]; index: number } | null) => update({ open: value ? `${value.kind}:${value.index}` : "" });
-  const from = `${pathname}${listQuery(state)}`;
+  const from = `${pathname}${listQuery(state)}#${PEOPLE_SECTION}`;
   const query = useQuery({ queryKey: ["ems-module-people", slug], queryFn: () => EmsLifecycleService.modulePeople(slug, token!), enabled: !!token });
   const data = query.data;
+  // "Back to the list" from a person arrives at #people: once the list has drawn, scroll down to it.
+  const scrolledToList = useRef(false);
+  useEffect(() => {
+    if (!data || scrolledToList.current || window.location.hash !== `#${PEOPLE_SECTION}`) return;
+    scrolledToList.current = true;
+    requestAnimationFrame(() => document.getElementById(PEOPLE_SECTION)?.scrollIntoView({ block: "start" }));
+  }, [data]);
   // Best match first while searching (BEES's people search); the chosen sort otherwise. Grouped by department keeps
   // its groups (best match first inside each would split them), so there the chosen order stays.
   const shown = useMemo(() => {
@@ -817,44 +834,46 @@ function ModulePeopleList({ slug }: { slug: string }) {
             valueText={(value) => `${value}% · ${band(value).word}`} />
         </SectionCard>
       </div>
-      <SectionCard title="People" description="Everyone, 25 a page. Search, filter or sort; open someone to see and edit their details."
-        actions={queue.length ? (
-          <Button nativeButton={false} render={<Link href={withReturn(queueHref(employeeModuleHref(queue[0].id, slug)!, missing, department || null), from)} />}>
-            <Pencil /> Fill one by one ({queue.length})
-          </Button>
-        ) : undefined}>
-        {/* Stays in view while the list scrolls, just under the top bar, and never hides: when the top bar slides away
-            it slides up by the bar's height with the same motion, so the two move as one. On a phone: search on its
-            own line, the three filters side by side under it. */}
-        <div className={cn("sticky top-14 z-20 -mx-card grid grid-cols-3 gap-control border-b border-border bg-card px-card py-2 transition-transform duration-300 will-change-transform motion-reduce:transition-none sm:flex",
-          barShown ? "translate-y-0" : "-translate-y-14")}>
-          <Input className="col-span-3 sm:min-w-48 sm:flex-1" type="search" value={search} onChange={(e) => update({ q: e.target.value, page: 1 })} placeholder="Search name or code" aria-label="Search people by name or code" />
-          <NativeSelect value={missing} onChange={(e) => update({ gap: e.target.value, page: 1 })} aria-label="Missing detail">
-            <option value="">Any detail</option>
-            {data.gaps.filter((gap) => gap.missing > 0).map((gap) => <option key={gap.label} value={gap.label}>Missing {gap.label.toLowerCase()} ({gap.missing})</option>)}
-          </NativeSelect>
-          <NativeSelect value={department} onChange={(e) => update({ department: e.target.value, page: 1 })} aria-label="Department">
-            <option value="">Every department</option>
-            {data.departments.map((row) => <option key={row.name ?? NO_DEPARTMENT} value={row.name ?? NO_DEPARTMENT}>{row.name ?? NO_DEPARTMENT} ({row.people})</option>)}
-          </NativeSelect>
-          <NativeSelect value={sort} onChange={(e) => update({ sort: e.target.value as PeopleSort, page: 1 })} aria-label="Sort">
-            {PEOPLE_SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </NativeSelect>
-        </div>
-        {paged.rows.length ? (
-          <ul className="@container divide-y divide-border">
-            {(sort === "department" ? departmentHeadings(paged.rows, shown[paged.from - 2]) : paged.rows.map((row) => ({ row, heading: null })))
-              .map(({ row: person, heading }) => (
-                <Fragment key={person.id}>
-                  {heading && <DepartmentHeading name={heading.name} continued={heading.continued} data={data} />}
-                  <PersonRow person={person} from={from} showDepartment={sort !== "department"}
-                    href={missing ? queueHref(employeeModuleHref(person.id, slug)!, missing, department || null) : employeeModuleHref(person.id, slug)!} />
-                </Fragment>
-              ))}
-          </ul>
-        ) : <EmptyState title="Nobody matches" description="Try another name, detail or department." />}
-        <Pager {...paged} total={shown.length} onPage={(next) => update({ page: next })} />
-      </SectionCard>
+      <div id={PEOPLE_SECTION} className="scroll-mt-24">
+        <SectionCard title="People" description="Everyone, 25 a page. Search, filter or sort; open someone to see and edit their details."
+          actions={queue.length ? (
+            <Button nativeButton={false} render={<Link href={withReturn(queueHref(employeeModuleHref(queue[0].id, slug)!, missing, department || null), from)} />}>
+              <Pencil /> Fill one by one ({queue.length})
+            </Button>
+          ) : undefined}>
+          {/* Stays in view while the list scrolls, just under the top bar, and never hides: when the top bar slides away
+              it slides up by the bar's height with the same motion, so the two move as one. On a phone: search on its
+              own line, the three filters side by side under it. */}
+          <div className={cn("sticky top-14 z-20 -mx-card grid grid-cols-3 gap-control border-b border-border bg-card px-card py-2 transition-transform duration-300 will-change-transform motion-reduce:transition-none sm:flex",
+            barShown ? "translate-y-0" : "-translate-y-14")}>
+            <Input className="col-span-3 sm:min-w-48 sm:flex-1" type="search" value={search} onChange={(e) => update({ q: e.target.value, page: 1 })} placeholder="Search name or code" aria-label="Search people by name or code" />
+            <NativeSelect value={missing} onChange={(e) => update({ gap: e.target.value, page: 1 })} aria-label="Missing detail">
+              <option value="">Any detail</option>
+              {data.gaps.filter((gap) => gap.missing > 0).map((gap) => <option key={gap.label} value={gap.label}>Missing {gap.label.toLowerCase()} ({gap.missing})</option>)}
+            </NativeSelect>
+            <NativeSelect value={department} onChange={(e) => update({ department: e.target.value, page: 1 })} aria-label="Department">
+              <option value="">Every department</option>
+              {data.departments.map((row) => <option key={row.name ?? NO_DEPARTMENT} value={row.name ?? NO_DEPARTMENT}>{row.name ?? NO_DEPARTMENT} ({row.people})</option>)}
+            </NativeSelect>
+            <NativeSelect value={sort} onChange={(e) => update({ sort: e.target.value as PeopleSort, page: 1 })} aria-label="Sort">
+              {PEOPLE_SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </NativeSelect>
+          </div>
+          {paged.rows.length ? (
+            <ul className="@container divide-y divide-border">
+              {(sort === "department" ? departmentHeadings(paged.rows, shown[paged.from - 2]) : paged.rows.map((row) => ({ row, heading: null })))
+                .map(({ row: person, heading }) => (
+                  <Fragment key={person.id}>
+                    {heading && <DepartmentHeading name={heading.name} continued={heading.continued} data={data} />}
+                    <PersonRow person={person} from={from} showDepartment={sort !== "department"}
+                      href={missing ? queueHref(employeeModuleHref(person.id, slug)!, missing, department || null) : employeeModuleHref(person.id, slug)!} />
+                  </Fragment>
+                ))}
+            </ul>
+          ) : <EmptyState title="Nobody matches" description="Try another name, detail or department." />}
+          <Pager {...paged} total={shown.length} onPage={(next) => update({ page: next })} />
+        </SectionCard>
+      </div>
       {open && (open.kind === "gap" ? gapGroups : departmentGroups)[open.index] && (
         <GroupDialog key={open.kind} slug={slug} data={data} from={from}
           groups={open.kind === "gap" ? gapGroups : departmentGroups} index={open.index}
@@ -925,6 +944,7 @@ export function RecordModuleLanding({ slug }: { slug: string }) {
           title={stage?.title ?? "Module"}
           description={manager ? stage?.purpose : "Your details in this part of your record."}
           breadcrumbs={[{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: stage?.shortTitle ?? "Module" }]}
+          actions={manager ? undefined : <BackToMyProfile />}
         />
         {manager ? <ModulePeopleList slug={slug} /> : (
           <>

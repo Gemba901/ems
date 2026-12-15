@@ -5,6 +5,7 @@ import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { DashboardPageTemplate } from "@/components/templates/DashboardPageTemplate";
 import { PageHeader } from "@/components/patterns/PageHeader";
+import { BackToMyProfile } from "@/components/ems/BackToMyProfile";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { DataTable } from "@/components/patterns/DataTable";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +43,7 @@ function MyOnboarding() {
         title="My onboarding details"
         description="The details BEES needs to register you: where each one came from, and what's still missing."
         breadcrumbs={breadcrumbs}
+        actions={<BackToMyProfile />}
       />
       <MyOnboardingDetails />
     </div>

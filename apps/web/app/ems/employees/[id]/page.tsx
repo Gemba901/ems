@@ -20,6 +20,7 @@ import EmployeeListNav from "@/components/ems/EmployeeListNav";
 import EmployeeImportedInformation from "@/components/ems/EmployeeImportedInformation";
 import { EmployeeLifecycle } from "@/components/ems/LifecycleRecord";
 import { ModuleLink } from "@/components/ems/ModuleLink";
+import { rememberProfilePlace, takeProfilePlace } from "@/lib/profile-place";
 import EmployeePeopleLinksCard from "@/components/ems/EmployeePeopleLinksCard";
 import EmployeeReportingCard from "@/components/ems/EmployeeReportingCard";
 import EmployeeAccessCard from "@/components/ems/EmployeeAccessCard";
@@ -132,6 +133,16 @@ export default function EmployeeDetailPage() {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<Tab>(() => (searchParams.get("tab") === "master-data" ? "master-data" : "profile"));
   const scrolledToSection = useRef(false);
+  // Leaving for a module page (any "Change it in …" or life-cycle link): remember the exact spot to come back to.
+  useEffect(() => {
+    if (!id) return;
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (link?.getAttribute("href")?.startsWith(`/ems/employees/${encodeURIComponent(id)}/modules/`)) rememberProfilePlace(id, window.scrollY);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [id]);
   // Keep the open tab in the address, so stepping back from a module page returns to the same tab.
   const openTab = (tab: Tab) => {
     setActiveTab(tab);
@@ -207,12 +218,18 @@ export default function EmployeeDetailPage() {
   const completion: CompletionResult | null = emsData?.completion ?? null;
   // Once the Master Data tab has drawn, scroll to the section "Back to the profile" asked for (once per arrival).
   const masterDataReady = activeTab === "master-data" && !!employee && !!completion;
+  // Back from a module page: return to the exact spot remembered on the way out, or else to the section in the
+  // address (e.g. a "Back to the profile" link opened in a new tab). Done twice, as late-loading cards shift the page.
   useEffect(() => {
-    const section = window.location.hash.slice(1);
-    if (!masterDataReady || !section || scrolledToSection.current) return;
+    if (!masterDataReady || !id || scrolledToSection.current) return;
     scrolledToSection.current = true;
-    requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ block: "start" }));
-  }, [masterDataReady]);
+    const y = takeProfilePlace(id);
+    const section = window.location.hash.slice(1);
+    const go = () => (y !== null ? window.scrollTo({ top: y }) : section ? document.getElementById(section)?.scrollIntoView({ block: "start" }) : undefined);
+    requestAnimationFrame(go);
+    const later = window.setTimeout(go, 300);
+    return () => window.clearTimeout(later);
+  }, [masterDataReady, id]);
   const userOrg = empRaw?.user?.organizations?.find((o) => o.organizationId === empRaw?.organizationId);
   const systemRole = userOrg?.role?.name?.toUpperCase() ?? "—";
   const canEditAvatar = viewer?.userId === empRaw?.userId;

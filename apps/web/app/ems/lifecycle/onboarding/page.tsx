@@ -14,12 +14,13 @@ import { canViewDepartments } from "@/components/ems/organisation-navigation";
 import { useLifecycleOverview } from "@/components/ems/LifecycleOverview";
 import { MyOnboardingDetails } from "@/components/ems/LifecycleRecord";
 import { longDate } from "@/components/ems/lifecycle-record";
-import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
+import { useEmsHome, useLifecycleCrumb } from "@/components/ems/EmsBreadcrumbs";
 
 /** EMS / Employee life cycle / Onboarding ("EMS" leads to the Dashboard for HR, My profile for everyone else). */
 function useBreadcrumbs() {
   const home = useEmsHome();
-  return [{ label: "EMS", href: home }, { label: "Employee life cycle", href: "/ems/lifecycle" }, { label: "Onboarding Details" }];
+  const lifecycle = useLifecycleCrumb();
+  return [{ label: "EMS", href: home }, lifecycle, { label: "Onboarding Details" }];
 }
 
 function LinkButton({ href, children, primary = false }: { href: string; children: ReactNode; primary?: boolean }) {

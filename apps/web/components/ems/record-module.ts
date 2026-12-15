@@ -258,9 +258,29 @@ export function withReturn(href: string, from: string, edit = false) {
   return `${path}?${params.toString()}`;
 }
 
-/** Only our own life-cycle pages count as somewhere to go back to. */
+/** Only our own life-cycle pages, or a person's profile in Master Data, count as somewhere to go back to. */
 export const safeReturn = (from: string | null | undefined) =>
-  from && /^\/ems\/lifecycle\/[a-z-]+(\?[^#]*)?$/.test(from) ? from : null;
+  from && (/^\/ems\/lifecycle\/[a-z-]+(\?[^#]*)?$/.test(from) || PROFILE_RETURN.test(from)) ? from : null;
+
+const PROFILE_RETURN = /^\/ems\/employees\/[^/?#]+\?tab=master-data(#[a-z-]+)?$/;
+
+/**
+ * Where "Back to the profile" returns: the person's Master Data tab, at the section the link was in,
+ * e.g. /ems/employees/abc?tab=master-data#contact.
+ */
+export const profileReturn = (employeeId: string, section?: string) =>
+  `/ems/employees/${encodeURIComponent(employeeId)}?tab=master-data${section ? `#${section}` : ""}`;
+
+/** True when "back" is a profile (so the button reads "Back to the profile" rather than "Back to the list"). */
+export const returnsToProfile = (back: string | null) => !!back && PROFILE_RETURN.test(back);
+
+/** The folded change history's one line: "12 changes · last 3 Dec 2026 by Jane Wanjiru". Newest change first. */
+export function historySummary(changes: { changedByName: string | null; createdAt: string }[], date: (iso: string) => string) {
+  if (!changes.length) return "No changes yet";
+  const [last] = changes;
+  const count = `${changes.length} ${changes.length === 1 ? "change" : "changes"}`;
+  return `${count} · last ${date(last.createdAt)}${last.changedByName ? ` by ${last.changedByName}` : ""}`;
+}
 
 /** The completion bands BEES already uses (the employee record's Excellent / Good / Fair / Poor). */
 export const BAND_WORDS = { success: "Excellent", info: "Good", warning: "Fair", danger: "Poor" } as const;

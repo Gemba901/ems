@@ -79,8 +79,8 @@ export const RECORD_MODULES: readonly RecordModule[] = [
   {
     slug: 'personal-contact-address',
     number: 2,
-    title: 'Personal, contact & address',
-    shortTitle: 'Personal & contact',
+    title: 'Bio-data & Contacts',
+    shortTitle: 'Bio-data & Contacts',
     sections: [
       { code: '2.1', title: 'Personal information' },
       { code: '2.2', title: 'Contact information' },

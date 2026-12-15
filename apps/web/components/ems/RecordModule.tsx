@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -33,17 +33,16 @@ import {
   type RecordModuleView,
 } from "@/services/ems-lifecycle.service";
 import { canViewDepartments } from "./organisation-navigation";
-import { useEmsHome } from "./EmsBreadcrumbs";
+import { useEmsHome, useLifecycleCrumb } from "./EmsBreadcrumbs";
 import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
 import { employeeModuleHref, lifecycleModule } from "./lifecycle-modules";
 import {
   band, conditionText, departmentHeadings, emptyText, haveShare, fillQueue, filterPeople, bestMatchFirst, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
-  pageOf, PEOPLE_SORTS, placeholderFor, queueHref, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
+  historySummary, pageOf, PEOPLE_SORTS, placeholderFor, queueHref, returnsToProfile, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
   withReturn, type BandTone, type Draft, type ListState, type PeopleSort,
 } from "./record-module";
 
-const LIFECYCLE = { label: "Employee life cycle", href: "/ems/lifecycle" };
 const moduleQueryKey = (employeeId: string | "me", slug: string) => ["ems-record-module", employeeId, slug];
 
 // Band colours (written out in full so the stylesheet keeps them). The kit's bar takes its colour from its parent.
@@ -308,22 +307,36 @@ function EditSectionDialog({ view, section, onClose, onSaved, fill, nextSection,
   );
 }
 
-/** HR: what changed in this module, newest first, with who and when. */
+/**
+ * HR: what changed in this module, newest first, with who and when. Folded by default to one line
+ * ("12 changes · last 3 Dec 2026 by Jane Wanjiru"); "Show changes" opens the list.
+ */
 function ChangeHistory({ employeeId, slug }: { employeeId: string; slug: string }) {
   const token = useAuthStore((state) => state.accessToken);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   const query = useQuery({
     queryKey: ["ems-record-changes", employeeId, slug],
     queryFn: () => EmsLifecycleService.changes(employeeId, token!, slug),
     enabled: !!token,
   });
+  const changes = query.data ?? [];
+  const summary = query.isLoading ? "Loading changes…" : query.error ? null : historySummary(changes, longDate);
   return (
-    <SectionCard title="Change history" description="Every change made on this page: the old and new value, who and when.">
-      {query.isLoading ? <LoadingState label="Loading changes…" />
-        : query.error ? <ErrorState title="The change history couldn't be loaded" description={(query.error as Error).message} onRetry={() => void query.refetch()} />
-        : !query.data?.length ? <p className="text-body text-muted-foreground">No changes yet. Details from the import, or added before this page, show as they were.</p>
-        : (
-          <ol className="divide-y divide-border">
-            {query.data.map((change) => (
+    <SectionCard
+      title="Change history"
+      description={summary ?? "Every change made on this page: the old and new value, who and when."}
+      actions={changes.length > 0 && (
+        <Button variant="ghost" size="sm" type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+          {open ? "Hide changes" : "Show changes"} <ChevronDown className={open ? "rotate-180 transition-transform" : "transition-transform"} />
+        </Button>
+      )}
+    >
+      {query.error ? <ErrorState title="The change history couldn't be loaded" description={(query.error as Error).message} onRetry={() => void query.refetch()} />
+        : !query.isLoading && !changes.length ? <p className="text-body text-muted-foreground">Details from the import, or added before this page, show as they were.</p>
+        : open && (
+          <ol id={listId} className="divide-y divide-border">
+            {changes.map((change) => (
               <li key={change.id} className="space-y-0.5 py-2 first:pt-0 last:pb-0">
                 <p className="text-body"><span className="font-medium">{change.label}</span>: {change.oldValue ?? "empty"} → {change.newValue ?? "empty"}</p>
                 <p className="text-caption text-muted-foreground">{[change.changedByName, longDate(change.createdAt)].filter(Boolean).join(" · ")}</p>
@@ -362,6 +375,19 @@ function ModuleState({ query, label }: { query: { isLoading: boolean; error: unk
 }
 
 /** HR's page for one person's module: /ems/employees/<id>/modules/<slug>. */
+/**
+ * "Back to the profile": a real step back when the profile is the page before (so the profile's own Back still
+ * goes to the list, not here again); opened in a new tab, it goes to the profile's Master Data section instead.
+ */
+function BackToProfile({ href }: { href: string }) {
+  const router = useRouter();
+  return (
+    <Button variant="outline" type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push(href))}>
+      <ChevronLeft /> Back to the profile
+    </Button>
+  );
+}
+
 /** HR in a fill queue: which detail they're filling, how many are left, and who's next. */
 /** Where a fill queue stands for this person: who's left, who's next and where "Back to the list" goes. */
 function useFillQueue(slug: string, view: RecordModuleView | undefined, gap: string | null | undefined, department: string | null, from: string | null) {
@@ -429,6 +455,7 @@ export function EmployeeRecordModule({ employeeId, slug, gap, department, from, 
 }) {
   const token = useAuthStore((state) => state.accessToken);
   const emsHome = useEmsHome();
+  const lifecycleCrumb = useLifecycleCrumb();
   const stage = lifecycleModule(slug);
   const [editing, setEditing] = useState<ModuleSectionView | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -455,7 +482,9 @@ export function EmployeeRecordModule({ employeeId, slug, gap, department, from, 
     setEditing(openFirst);
   }
   const back = safeReturn(from);
-  const fill = useFillQueue(slug, view, gap, department ?? null, back);
+  // Opened from the profile's "Change it in …" link: the way back is the profile, at the section it was in.
+  const fromProfile = returnsToProfile(back);
+  const fill = useFillQueue(slug, view, gap, department ?? null, fromProfile ? null : back);
   // "Save & next section" goes to the next section HR edits (2.1 → 2.2 → 2.3).
   const editable = view?.sections.filter((section) => section.canEdit) ?? [];
   const nextAfter = (section: ModuleSectionView) => editable[editable.findIndex((s) => s.code === section.code) + 1] ?? null;
@@ -466,11 +495,13 @@ export function EmployeeRecordModule({ employeeId, slug, gap, department, from, 
           title={view ? `${view.person.name} · ${title}` : title}
           description={view ? [view.person.legalName !== view.person.name ? `Legal name ${view.person.legalName}` : null,
             view.person.jobTitle, view.person.department, view.person.employeeCode].filter(Boolean).join(" · ") : stage?.title}
-          breadcrumbs={[{ label: "EMS", href: emsHome }, LIFECYCLE, { label: title, href: stage?.href }, { label: view?.person.name ?? "Person" }]}
+          breadcrumbs={[{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: title, href: stage?.href }, { label: view?.person.name ?? "Person" }]}
           actions={(
             <>
-              {back && <Button variant="outline" nativeButton={false} render={<Link href={back} />}><ChevronLeft /> Back to the list</Button>}
-              <Button variant="outline" nativeButton={false} render={<Link href={`/ems/employees/${encodeURIComponent(employeeId)}`} />}>Full profile</Button>
+              {back && (fromProfile
+                ? <BackToProfile href={back} />
+                : <Button variant="outline" nativeButton={false} render={<Link href={back} />}><ChevronLeft /> Back to the list</Button>)}
+              {!fromProfile && <Button variant="outline" nativeButton={false} render={<Link href={`/ems/employees/${encodeURIComponent(employeeId)}`} />}>Full profile</Button>}
             </>
           )}
         />
@@ -835,6 +866,7 @@ export function RecordModuleLanding({ slug }: { slug: string }) {
   const role = useAuthStore((state) => state.user?.roleLevel);
   const manager = canViewDepartments(role);
   const emsHome = useEmsHome();
+  const lifecycleCrumb = useLifecycleCrumb();
   const stage = lifecycleModule(slug);
   return (
     <ProtectedRoute>
@@ -842,7 +874,7 @@ export function RecordModuleLanding({ slug }: { slug: string }) {
         <PageHeader
           title={stage?.title ?? "Module"}
           description={manager ? stage?.purpose : "Your details in this part of your record."}
-          breadcrumbs={[{ label: "EMS", href: emsHome }, LIFECYCLE, { label: stage?.shortTitle ?? "Module" }]}
+          breadcrumbs={[{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: stage?.shortTitle ?? "Module" }]}
         />
         {manager ? <ModulePeopleList slug={slug} /> : <MyRecordModule slug={slug} />}
       </div>

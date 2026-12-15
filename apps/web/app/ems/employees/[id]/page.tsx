@@ -19,6 +19,7 @@ import EmployeeInvitationCard from "@/components/ems/EmployeeInvitationCard";
 import EmployeeListNav from "@/components/ems/EmployeeListNav";
 import EmployeeImportedInformation from "@/components/ems/EmployeeImportedInformation";
 import { EmployeeLifecycle } from "@/components/ems/LifecycleRecord";
+import { ModuleLink } from "@/components/ems/ModuleLink";
 import EmployeePeopleLinksCard from "@/components/ems/EmployeePeopleLinksCard";
 import EmployeeReportingCard from "@/components/ems/EmployeeReportingCard";
 import EmployeeAccessCard from "@/components/ems/EmployeeAccessCard";
@@ -28,7 +29,7 @@ import { employeeBackDestination, safeReviewReturn } from "@/components/ems/onbo
 import { TenantImage } from "@/components/files/TenantImage";
 import { useState, useEffect, useRef, type ElementType } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
@@ -99,12 +100,6 @@ const readonlyCls = `${inputCls} bg-muted text-muted-foreground cursor-default`;
 
 const GENDER_WORDS: Record<string, string> = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
 
-/** Under a detail this form only shows: where to change it (the life-cycle module page keeps a change history). */
-function ModuleLink({ id, slug, label }: { id: string; slug: string; label: string }) {
-  return (
-    <>Change it in <Link className="text-primary underline-offset-4 hover:underline" href={`/ems/employees/${encodeURIComponent(id)}/modules/${slug}`}>{label}</Link> (every change is logged).</>
-  );
-}
 
 const ROLE_COLORS: Record<string, string> = {
   SUPER_ADMIN: "bg-primary/10 text-primary",
@@ -133,7 +128,18 @@ export default function EmployeeDetailPage() {
   };
   const { hasModule } = useOrgModules();
 
-  const [activeTab, setActiveTab] = useState<Tab>("profile");
+  // "Back to the profile" from a module page arrives as ?tab=master-data#contact: open that tab, then that section.
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => (searchParams.get("tab") === "master-data" ? "master-data" : "profile"));
+  const scrolledToSection = useRef(false);
+  // Keep the open tab in the address, so stepping back from a module page returns to the same tab.
+  const openTab = (tab: Tab) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "profile") url.searchParams.delete("tab"); else url.searchParams.set("tab", tab);
+    url.hash = "";
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  };
   const [form, setForm] = useState<UpdateEmployeeEmsPayload>({});
   const [formInitialized, setFormInitialized] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -199,6 +205,14 @@ export default function EmployeeDetailPage() {
 
   const employee: EmployeeProfile | null = emsData?.employee ?? null;
   const completion: CompletionResult | null = emsData?.completion ?? null;
+  // Once the Master Data tab has drawn, scroll to the section "Back to the profile" asked for (once per arrival).
+  const masterDataReady = activeTab === "master-data" && !!employee && !!completion;
+  useEffect(() => {
+    const section = window.location.hash.slice(1);
+    if (!masterDataReady || !section || scrolledToSection.current) return;
+    scrolledToSection.current = true;
+    requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ block: "start" }));
+  }, [masterDataReady]);
   const userOrg = empRaw?.user?.organizations?.find((o) => o.organizationId === empRaw?.organizationId);
   const systemRole = userOrg?.role?.name?.toUpperCase() ?? "—";
   const canEditAvatar = viewer?.userId === empRaw?.userId;
@@ -370,7 +384,7 @@ export default function EmployeeDetailPage() {
             <Button variant="ghost"
               key={tab.id}
               aria-pressed={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => openTab(tab.id)}
               className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
                 activeTab === tab.id
                   ? "border-primary text-primary"
@@ -670,7 +684,7 @@ export default function EmployeeDetailPage() {
             {id && <EmployeeLifecycle employeeId={id} />}
 
             {/* Section 1 — Identity */}
-            <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+            <div id="identity" className="scroll-mt-24 bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
               <CardHeader icon={User} title="Section 1 — Identity" />
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Employee Code">
@@ -685,16 +699,16 @@ export default function EmployeeDetailPage() {
                 <FormField label="Last Name">
                   <Input className={readonlyCls} value={employee.lastName} readOnly />
                 </FormField>
-                <FormField label="Gender" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                <FormField label="Gender" description={<ModuleLink employeeId={id!} slug="personal-contact-address" section="identity" />}>
                   <Input className={readonlyCls} value={GENDER_WORDS[employee.gender ?? ""] ?? ""} readOnly />
                 </FormField>
-                <FormField label="Date of Birth" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                <FormField label="Date of Birth" description={<ModuleLink employeeId={id!} slug="personal-contact-address" section="identity" />}>
                   <Input className={readonlyCls} value={employee.dateOfBirth ? employee.dateOfBirth.split("T")[0] : ""} readOnly />
                 </FormField>
                 <FormField label="National ID">
                   <Input className={inputCls} value={form.nationalId ?? ""} onChange={(e) => set("nationalId", e.target.value)} placeholder="ID number" />
                 </FormField>
-                <FormField label="Nationality" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                <FormField label="Nationality" description={<ModuleLink employeeId={id!} slug="personal-contact-address" section="identity" />}>
                   <Input className={readonlyCls} value={employee.nationality ?? ""} readOnly />
                 </FormField>
               </div>
@@ -794,13 +808,13 @@ export default function EmployeeDetailPage() {
             </div>
 
             {/* Section 4 — Contact */}
-            <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+            <div id="contact" className="scroll-mt-24 bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
               <CardHeader icon={Phone} title="Section 4 — Contact" iconColor="text-success" iconBg="bg-success-subtle" />
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Mobile Number (system)"><Input className={readonlyCls} value={employee.phone ?? ""} readOnly /></FormField>
                 <FormField label="Company Email (system)"><Input className={readonlyCls} value={employee.email ?? ""} readOnly /></FormField>
                 <FormField label="WhatsApp Number"><Input className={inputCls} value={form.whatsappNumber ?? ""} onChange={(e) => set("whatsappNumber", e.target.value)} placeholder="e.g. 254712345678" /></FormField>
-                <FormField label="Home Address" description={<ModuleLink id={id!} slug="personal-contact-address" label="Personal & contact" />}>
+                <FormField label="Home Address" description={<ModuleLink employeeId={id!} slug="personal-contact-address" section="contact" />}>
                   <Input className={readonlyCls} value={employee.homeAddress ?? ""} readOnly />
                 </FormField>
                 <FormField label="Emergency Contact Name"><Input className={inputCls} value={form.emergencyContactName ?? ""} onChange={(e) => set("emergencyContactName", e.target.value)} placeholder="Full name" /></FormField>

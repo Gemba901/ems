@@ -1,8 +1,9 @@
 /**
- * Remembers where someone was on a profile when they opened a module from it, so "Back to the profile" (HR) or
- * "Back to my profile" (staff) returns to the same spot: same tab, same scroll, not the top. Kept for this browser
- * tab only, for 30 minutes, and used once.
+ * Remembers where someone was on a page (a profile, a module's People list) when they opened a person or a module from
+ * it, so "Back to the profile", "Back to my profile" or "Back to the list" returns to the same spot: same tab, same
+ * scroll, not the top. Kept for this browser tab only, for 30 minutes, and used once.
  */
+import { useEffect } from "react";
 const KEY = (place: string) => `ems-profile-place:${place}`;
 const KEEP_FOR_MS = 30 * 60 * 1000;
 
@@ -56,3 +57,36 @@ export const rememberProfilePlace = (employeeId: string, y: number, store?: Stor
   rememberPlace(employeeId, y, undefined, store === undefined ? storage() : store, now);
 export const takeProfilePlace = (employeeId: string, store?: Store | null, now?: number) =>
   takePlace(employeeId, store === undefined ? storage() : store, now)?.y ?? null;
+
+/**
+ * Remembers the spot whenever a link this page leads away by is followed (`leaves` says which links count), with the
+ * current tab when there is one.
+ */
+export function useRememberPlace(place: string | null, leaves: (href: string) => boolean, tab?: () => string | undefined) {
+  useEffect(() => {
+    if (!place) return;
+    const onClick = (event: MouseEvent) => {
+      const href = (event.target as Element | null)?.closest?.("a[href]")?.getAttribute("href");
+      if (href && leaves(href)) rememberPlace(place, window.scrollY, tab?.());
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [place, leaves, tab]);
+}
+
+/**
+ * Back on the page (`ready` = its content has drawn): scroll to the remembered spot. Twice, as cards that load a
+ * moment later push the page down; forgotten only after the second scroll, so a re-run (React's development double
+ * run) still finds it.
+ */
+export function useRestorePlace(place: string | null, ready: boolean) {
+  useEffect(() => {
+    if (!ready || !place) return;
+    const saved = peekPlace(place);
+    if (!saved) return;
+    const go = () => window.scrollTo({ top: saved.y });
+    const first = requestAnimationFrame(go);
+    const later = window.setTimeout(() => { go(); takePlace(place); }, 300);
+    return () => { cancelAnimationFrame(first); window.clearTimeout(later); };
+  }, [place, ready]);
+}

@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { TenantImage } from "@/components/files/TenantImage";
 import { Role } from "@/types/role";
 import { useAuthStore } from "@/store/auth.store";
 import { useOrgModules } from "@/hooks/useOrgModules";
-import { peekPlace, rememberPlace, takePlace } from "@/lib/profile-place";
+import { peekPlace, useRememberPlace, useRestorePlace } from "@/lib/profile-place";
 import { useToast } from "@/contexts/toast.context";
 import {
   EmsService, EmployeeProfile, CompletionResult, Reportee, PublicHoliday,
@@ -29,6 +29,8 @@ type Tab = "overview" | "profile" | "modules" | "analytics" | "leave" | "committ
 const TABS: Tab[] = ["overview", "profile", "modules", "analytics", "leave", "committees"];
 /** The name My profile's remembered spot is kept under (see lib/profile-place.ts). */
 const MY_PROFILE = "my-profile";
+/** Links from My profile to one of my records carry "from=my-profile". */
+const leavesForRecord = (href: string) => href.includes(`from=${MY_PROFILE}`);
 
 const GENDER_LABELS = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -542,15 +544,9 @@ export function MyProfileView({ modules, analytics, completeness, breadcrumbs }:
   });
   const tabsAnchor = useRef<HTMLDivElement>(null);
   const tabNow = useRef(tab);
+  const currentTab = useCallback(() => tabNow.current, []);
   // Opening a record from here ("Open Bio-data & Contacts"): remember the tab and the exact spot.
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest?.("a[href]");
-      if (link?.getAttribute("href")?.includes(`from=${MY_PROFILE}`)) rememberPlace(MY_PROFILE, window.scrollY, tabNow.current);
-    };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, []);
+  useRememberPlace(MY_PROFILE, leavesForRecord, currentTab);
 
   /** Once the tabs have stuck to the top, a new tab starts from its own top rather than mid-page. */
   function changeTab(next: Tab) {
@@ -570,16 +566,7 @@ export function MyProfileView({ modules, analytics, completeness, breadcrumbs }:
   const employee = data?.employee ?? null;
   const completion = data?.completion ?? null;
   const ready = !!employee && !!completion;
-  useEffect(() => {
-    if (!ready) return;
-    const saved = takePlace(MY_PROFILE);
-    if (!saved) return;
-    // Twice: cards that load a moment later push the page down.
-    const go = () => window.scrollTo({ top: saved.y });
-    requestAnimationFrame(go);
-    const later = window.setTimeout(go, 300);
-    return () => window.clearTimeout(later);
-  }, [ready]);
+  useRestorePlace(MY_PROFILE, ready);
   const error = queryError instanceof Error ? queryError.message : null;
 
   const tabs = [

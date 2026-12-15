@@ -14,26 +14,21 @@ import {
   GetObjectCommand,
   GetPublicAccessBlockCommand,
   GetBucketPolicyStatusCommand,
+  HeadBucketCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { PrismaService } from '../prisma/prisma.service';
 import { Readable } from 'node:stream';
 import { SAFE_IMAGE_TYPES, validateUpload } from './upload-policy';
+import { storageConfig } from './storage-config';
 
 @Injectable()
 export class UploadsService {
-  private readonly s3 = new S3Client({
-    region: process.env.AWS_REGION,
-    requestChecksumCalculation: 'WHEN_REQUIRED',
-    maxAttempts: 1,
-    requestHandler: { connectionTimeout: 3000, requestTimeout: 20000 },
-  });
+  private readonly config = storageConfig();
+  private readonly s3 = new S3Client(this.config.client);
   constructor(private readonly db: PrismaService) {}
   private bucket() {
-    const name =
-      process.env.AWS_PRIVATE_UPLOAD_BUCKET ||
-      process.env.AWS_S3_BUCKET_NAME ||
-      process.env.AWS_S3_BUCKET;
+    const name = this.config.bucket;
     if (!name) throw new Error('Configure the private upload bucket');
     return name;
   }
@@ -51,6 +46,7 @@ export class UploadsService {
         'Private upload storage is not ready',
       );
     const key = companyUploadKey(organizationId, folder, fileName);
+    const conditional = this.config.conditionalPut;
     const uploadUrl = await getSignedUrl(
       this.s3,
       new PutObjectCommand({
@@ -58,14 +54,14 @@ export class UploadsService {
         Key: key,
         ContentType: fileType,
         ContentLength: size,
-        IfNoneMatch: '*',
+        ...(conditional ? { IfNoneMatch: '*' } : {}),
       }),
       {
         expiresIn: 60,
         signableHeaders: new Set([
           'content-type',
           'content-length',
-          'if-none-match',
+          ...(conditional ? ['if-none-match'] : []),
         ]),
       },
     );
@@ -84,7 +80,10 @@ export class UploadsService {
     );
     return {
       id: asset.id,
-      uploadHeaders: { 'Content-Type': fileType, 'If-None-Match': '*' },
+      uploadHeaders: {
+        'Content-Type': fileType,
+        ...(conditional ? { 'If-None-Match': '*' } : {}),
+      },
       uploadUrl,
       fileUrl: `/api/uploads/files/${asset.id}`,
       key,
@@ -139,6 +138,7 @@ export class UploadsService {
     });
   }
   async storageReadiness() {
+    if (this.config.endpoint) return this.compatibleStorageReadiness();
     try {
       const [block, policy] = await Promise.all([
         this.s3.send(
@@ -161,6 +161,26 @@ export class UploadsService {
           settings.RestrictPublicBuckets &&
           policy.PolicyStatus?.IsPublic === false
         ),
+        checked: true,
+      };
+    } catch {
+      return { private: false, checked: false };
+    }
+  }
+  /**
+   * S3-compatible stores (Garage, R2) lack AWS's public-access-block APIs, so
+   * we check privacy directly: our keys must reach the bucket, and an
+   * anonymous request for its listing must be refused.
+   */
+  private async compatibleStorageReadiness() {
+    try {
+      await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket() }));
+      const anonymous = await fetch(
+        `${this.config.endpoint}/${encodeURIComponent(this.bucket())}?list-type=2&max-keys=1`,
+        { signal: AbortSignal.timeout(3000), redirect: 'manual' },
+      );
+      return {
+        private: anonymous.status === 401 || anonymous.status === 403,
         checked: true,
       };
     } catch {

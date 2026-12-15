@@ -44,3 +44,37 @@ model EmsRecordChange {
   @@index([organizationId, employeeId, createdAt])
   @@index([employeeId, module])
 }
+
+/// Module 3 (Family, emergency & guarantor): the details BEES didn't hold before. One row per employee.
+/// The emergency contact stays on Employee (it was there first); the module page edits it in place.
+model EmsFamilyDetails {
+  id             String   @id @default(uuid())
+  organizationId String
+  employeeId     String   @unique
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  // 3.1 Family & dependants
+  maritalStatus String? @db.VarChar(20) /// SINGLE | MARRIED | DIVORCED | SEPARATED | WIDOWED
+  spouseName    String? @db.VarChar(200) /// counts only when MARRIED
+  dependants    Int? /// 0 is an answer
+
+  // 3.2 Next of kin (emergency contact: Employee.emergencyContact*)
+  nextOfKinName         String? @db.VarChar(200)
+  nextOfKinRelationship String? @db.VarChar(80)
+  nextOfKinPhone        String? @db.VarChar(32) /// digits without +
+
+  // 3.3 Guarantor: the details count only when a guarantor is required; HR's checks are HR-only
+  guarantorRequired     Boolean?
+  guarantorName         String?   @db.VarChar(200)
+  guarantorRelationship String?   @db.VarChar(80)
+  guarantorPhone        String?   @db.VarChar(32)
+  guarantorAddress      String?   @db.VarChar(500)
+  guarantorHrContacted  Boolean?
+  guarantorContactDate  DateTime? @db.Date
+  guarantorVerification String?   @db.VarChar(20) /// CONFIRMED | NOT_CONFIRMED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+}

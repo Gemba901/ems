@@ -13,7 +13,7 @@ import {
 } from './lifecycle-completion';
 import { recordOrigin, type ImportedValues } from './lifecycle-origin';
 import { LIFECYCLE_CATALOGUE } from './lifecycle-catalogue';
-import { PERSONAL_DETAILS_SELECT, everydayName } from './record-modules';
+import { FAMILY_DETAILS_SELECT, PERSONAL_DETAILS_SELECT, everydayName } from './record-modules';
 
 /** What completion and record origin need from an employee. */
 export const RECORD_SELECT = {
@@ -60,6 +60,7 @@ export const RECORD_SELECT = {
   skillLevel: true,
   trainingNeeded: true,
   emsPersonalDetails: { select: PERSONAL_DETAILS_SELECT },
+  emsFamilyDetails: { select: FAMILY_DETAILS_SELECT },
 } as const;
 
 /** The import values compared with today's record. */
@@ -163,7 +164,8 @@ export class EmsLifecycleService {
         setUpOn: source?.registeredAt ?? emp.createdAt,
         fromImport: !!source,
       },
-      completion: lifecycleCompletion(emp),
+      // The person's own score leaves out HR's own checks (guarantor contacted, result).
+      completion: lifecycleCompletion(emp, 'self'),
       origin: recordOrigin(source as ImportedValues | null, emp),
       team: await this.team(emp, organizationId),
     };

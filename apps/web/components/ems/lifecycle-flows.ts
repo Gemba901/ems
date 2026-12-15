@@ -36,8 +36,10 @@ export const MODULE_FLOWS: Record<string, ModuleFlow> = {
       rec("Nationality → work permit need (Module 5)"), plan("Birthdays on the calendar")],
   },
   "family-emergency-guarantor": {
-    from: [plan("Employee self-service"), live("HR (emergency contact on profiles)"), plan("HR verification")],
-    to: [rec("Emergency contact for incidents (Module 7)"), plan("Dependants for benefits (Module 13)")],
+    from: [live("HR (this module's page, every change logged)"), live("HR guarantor checks (HR only)"),
+      live("Onboarding import (emergency contact)"), plan("Employee self-service")],
+    to: [live("HODs: their department's next of kin and emergency contacts"), rec("Emergency contact for incidents (Module 7)"),
+      plan("Dependants for benefits (Module 13)")],
   },
   "employment-organisation-job": {
     from: [live("HR"), plan("HOD (job description, grade)")],

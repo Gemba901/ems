@@ -4,8 +4,9 @@ model Employee {
   // Current account invitation, if any (EMS onboarding).
   emsInvitation EmsInvitation?
   emsAccountLink EmsAccountLink?
-  // Employee life cycle: details added by Module 2, and every change to the record's life-cycle details.
+  // Employee life cycle: details added by Modules 2 and 3, and every change to the record's life-cycle details.
   emsPersonalDetails EmsPersonalDetails?
+  emsFamilyDetails EmsFamilyDetails?
   emsRecordChanges EmsRecordChange[]
 
   id             String  @id @default(uuid())

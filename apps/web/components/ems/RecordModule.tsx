@@ -38,9 +38,9 @@ import { BackToMyProfile } from "./BackToMyProfile";
 import { peekPlace, useRememberPlace, useRestorePlace } from "@/lib/profile-place";
 import { CompletionDonut } from "./CompletionDonut";
 import { completionTone, longDate } from "./lifecycle-record";
-import { employeeModuleHref, lifecycleModule } from "./lifecycle-modules";
+import { employeeModuleHref, HOD_CONTACT_SLUGS, lifecycleModule } from "./lifecycle-modules";
 import {
-  band, conditionText, departmentHeadings, emptyText, haveShare, fillQueue, filterPeople, bestMatchFirst, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
+  band, conditionText, departmentHeadings, searchRank, emptyText, haveShare, fillQueue, filterPeople, bestMatchFirst, groupSummary, isNone, listQuery, listStateFrom, nextInQueue, NO_DEPARTMENT, originText,
   historySummary, pageOf, PEOPLE_SECTION, PEOPLE_SORTS, placeholderFor, queueHref, returnsToProfile, safeReturn, sectionChanges, sectionDraft, showsInDraft, shownValue, sortPeople, topGaps,
   withPrevious, withReturn, type BandTone, type Draft, type ListState, type PeopleSort,
 } from "./record-module";
@@ -554,8 +554,8 @@ function MyRecordModule({ slug }: { slug: string }) {
  * reads as something to click.
  */
 function BarList({ rows, onOpen, max, valueText, label }: {
-  rows: { key: string; label: string; value: number; note?: string; tonePercent: number }[];
-  onOpen: (index: number) => void; max: number; valueText: (value: number) => string; label: string;
+  rows: { key: string; label: string; value: number; max?: number; note?: string; tonePercent: number }[];
+  onOpen: (index: number) => void; max: number; valueText: (value: number, row: { max?: number }) => string; label: string;
 }) {
   return (
     <ul className="space-y-1" aria-label={label}>
@@ -564,8 +564,8 @@ function BarList({ rows, onOpen, max, valueText, label }: {
           <Button variant="ghost" onClick={() => onOpen(index)} aria-label={`Open ${row.label}`}
             className="group grid h-auto w-full cursor-pointer grid-cols-[minmax(0,11rem)_1fr_auto_auto] items-center gap-3 px-2 py-1.5 text-left font-normal whitespace-normal">
             <span className="truncate text-body font-medium text-primary group-hover:underline">{row.label}</span>
-            <BandBar value={max ? (row.value / max) * 100 : 0} tonePercent={row.tonePercent} />
-            <span className="text-caption tabular-nums text-muted-foreground">{valueText(row.value)}{row.note ? ` · ${row.note}` : ""}</span>
+            <BandBar value={(row.max ?? max) ? (row.value / (row.max ?? max)) * 100 : 0} tonePercent={row.tonePercent} />
+            <span className="text-caption tabular-nums text-muted-foreground">{valueText(row.value, row)}{row.note ? ` · ${row.note}` : ""}</span>
             <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
           </Button>
         </li>
@@ -655,6 +655,9 @@ function GroupDialog({ slug, data, groups, index, from, onIndex, onClose }: {
   // The figures sit at the top of the scrolling list, so they scroll away with it; the search row sticks to the top of
   // the list. Nothing is hidden or shown by code, so the list never jumps under your finger.
   const listRef = useRef<HTMLDivElement>(null);
+  // A gap's figures are out of the people it applies to (spouse name: the married), not everyone.
+  const gapRow = group.kind === "gap" ? data.gaps.find((g) => g.label === group.key) : undefined;
+  const applies = gapRow?.applies ?? data.people.length;
   const departmentsHere = [...new Set(inGroup.map((person) => person.department ?? NO_DEPARTMENT))].sort();
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -677,9 +680,10 @@ function GroupDialog({ slug, data, groups, index, from, onIndex, onClose }: {
               </span>
             ) : (
               <span className="flex flex-col gap-1">
-                <span className="flex items-center gap-3"><BandBar className="flex-1" value={data.people.length ? (summary.total / data.people.length) * 100 : 0}
-                  tonePercent={haveShare(summary.total, data.people.length)} />
-                  <span className="tabular-nums">{summary.total} of {data.people.length} people missing it</span></span>
+                <span className="flex items-center gap-3"><BandBar className="flex-1" value={applies ? (summary.total / applies) * 100 : 0}
+                  tonePercent={haveShare(summary.total, applies)} />
+                  <span className="tabular-nums">{summary.total} of {applies} {gapRow?.condition ? "it applies to" : "people"} missing it</span></span>
+                {gapRow?.condition && <span>Only when {gapRow.condition}. Others aren&rsquo;t counted.</span>}
               </span>
             )}
           </DialogDescription>
@@ -822,8 +826,10 @@ function ModulePeopleList({ slug }: { slug: string }) {
           {gapGroups.length ? (
             <BarList label="Gaps by detail" max={data.people.length} onOpen={(index) => setOpen({ kind: "gap", index })}
               rows={data.gaps.filter((gap) => gap.missing > 0).map((gap) => ({ key: gap.label, label: gap.label, value: gap.missing,
-                tonePercent: haveShare(gap.missing, data.people.length) }))}
-              valueText={(value) => `${value}`} />
+                // A conditional detail is out of the people it applies to: spouse name, 1 of 1 married, not 1 of 1,320.
+                max: gap.applies, note: gap.condition ? `only when ${gap.condition}` : undefined,
+                tonePercent: haveShare(gap.missing, gap.applies) }))}
+              valueText={(value, row) => (row.max === data.people.length ? `${value}` : `${value} of ${row.max}`)} />
           ) : <p className="text-body text-muted-foreground">Nobody is missing anything here.</p>}
         </SectionCard>
         <SectionCard title="By department" description="Click a department to see its people, lowest first.">
@@ -886,9 +892,53 @@ function ModulePeopleList({ slug }: { slug: string }) {
  * The module's life-cycle page (/ems/lifecycle/<slug>): HR, Admin and Super Admin see everyone's scores and open
  * each person; everyone else sees their own details.
  */
+/** HOD: their department's contacts for this module, A to Z, searchable (Module 3: next of kin and emergency contact). */
+function HodContacts({ slug }: { slug: string }) {
+  const token = useAuthStore((state) => state.accessToken);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const query = useQuery({ queryKey: ["ems-module-contacts", slug], queryFn: () => EmsLifecycleService.moduleContacts(slug, token!), enabled: !!token });
+  const data = query.data;
+  if (!data) return <ModuleState query={query} label="your department's contacts" />;
+  // BEES's people search: name, preferred name or code, every word in any order, best match first.
+  const searchable = data.people.map((person) => ({ ...person, name: person.fullName, shownName: person.name, percent: 0, department: null, missing: [] as string[] }));
+  const shown = bestMatchFirst(searchable.filter((person) => searchRank(person, search) !== null), search)
+    .map((person) => ({ ...person, name: person.shownName }));
+  const paged = pageOf(shown, page, 25);
+  return (
+    <SectionCard title={`${data.department ?? "Your department"}: contacts`}
+      description={`${data.sections.map((section) => section.title).join(", ")} for everyone in your department. Only HR can change them.`}>
+      <Input className="max-w-xs" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+        placeholder="Search name or code" aria-label="Search your department by name or code" />
+      {paged.rows.length ? (
+        <ul className="divide-y divide-border">
+          {paged.rows.map((person) => (
+            <li key={person.id} className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-3">
+              <div className="min-w-0">
+                <p className="font-medium">{person.name}</p>
+                {person.jobTitle && <p className="text-caption text-muted-foreground">{person.jobTitle}</p>}
+              </div>
+              <dl className="grid gap-1 text-caption sm:col-span-2 sm:grid-cols-2">
+                {data.sections.length > 0 && person.details.map((detail) => (
+                  <div key={detail.key} className="min-w-0">
+                    <dt className="text-muted-foreground">{detail.label}</dt>
+                    <dd className="break-words">{detail.display ?? <span className="text-muted-foreground">Not provided</span>}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : <EmptyState title="Nobody matches" description="Try another name." />}
+      <Pager {...paged} total={shown.length} onPage={setPage} />
+    </SectionCard>
+  );
+}
+
 export function RecordModuleLanding({ slug }: { slug: string }) {
   const role = useAuthStore((state) => state.user?.roleLevel);
   const manager = canViewDepartments(role);
+  const hod = role === "HOD" && HOD_CONTACT_SLUGS.includes(slug);
   const emsHome = useEmsHome();
   const lifecycleCrumb = useLifecycleCrumb();
   const stage = lifecycleModule(slug);
@@ -901,7 +951,12 @@ export function RecordModuleLanding({ slug }: { slug: string }) {
           breadcrumbs={[{ label: "EMS", href: emsHome }, lifecycleCrumb, { label: stage?.shortTitle ?? "Module" }]}
           actions={manager ? undefined : <BackToMyProfile />}
         />
-        {manager ? <ModulePeopleList slug={slug} /> : <MyRecordModule slug={slug} />}
+        {manager ? <ModulePeopleList slug={slug} /> : (
+          <>
+            {hod && <HodContacts slug={slug} />}
+            <MyRecordModule slug={slug} />
+          </>
+        )}
       </div>
     </ProtectedRoute>
   );

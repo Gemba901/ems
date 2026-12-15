@@ -2,6 +2,7 @@ import { isReportingBody } from '../reporting-bodies';
 import {
   LIFECYCLE_CATALOGUE,
   fieldOwners,
+  type CatalogueField,
   type CatalogueModule,
   type Owner,
   type RecordField,
@@ -33,12 +34,35 @@ export function isFieldFilled(
         emp.reportsToBoard === true ||
         isReportingBody(emp.reportingBody)
       );
-    default: {
-      // Module 2's own details sit in emsPersonalDetails when the record comes straight from the database.
-      const own = emp.emsPersonalDetails as Record<string, unknown> | null | undefined;
-      return filled(emp[field] ?? own?.[field]);
-    }
+    default:
+      return filled(recordValue(field, emp));
   }
+}
+
+/**
+ * A detail's value on the record. Modules 2 and 3 keep their own details in emsPersonalDetails / emsFamilyDetails
+ * when the record comes straight from the database.
+ */
+export function recordValue(field: RecordField, emp: Record<string, unknown>): unknown {
+  if (emp[field] !== undefined && emp[field] !== null) return emp[field];
+  for (const own of ['emsPersonalDetails', 'emsFamilyDetails'] as const) {
+    const value = (emp[own] as Record<string, unknown> | null | undefined)?.[field];
+    if (value !== undefined && value !== null) return value;
+  }
+  return emp[field] ?? null;
+}
+
+/** Who a score is for: HR (every detail) or the person and their HOD (HR's own checks left out). */
+export type Audience = 'hr' | 'self';
+
+/**
+ * Whether a detail counts for this record: a conditional one only when the other detail has one of its values
+ * (spouse name when married), and HR's own checks only in HR's score.
+ */
+export function fieldApplies(field: CatalogueField, emp: Record<string, unknown>, audience: Audience = 'hr') {
+  if (field.hrOnly && audience !== 'hr') return false;
+  if (!field.appliesWhen) return true;
+  return field.appliesWhen.in.includes(recordValue(field.appliesWhen.field, emp) as string | boolean);
 }
 
 export interface CompletionGap {
@@ -78,15 +102,17 @@ const percent = (part: number, whole: number) =>
 export function moduleCompletion(
   module: CatalogueModule,
   emp: Record<string, unknown>,
+  audience: Audience = 'hr',
 ): ModuleCompletion {
-  const gaps = module.fields
+  const counted = module.fields.filter((field) => fieldApplies(field, emp, audience));
+  const gaps = counted
     .filter((field) => !isFieldFilled(field.field, emp))
     .map((field) => ({
       field: field.field,
       label: field.label,
       owners: fieldOwners(module, field),
     }));
-  const total = module.fields.length;
+  const total = counted.length;
   return {
     slug: module.slug,
     number: module.number,
@@ -94,21 +120,24 @@ export function moduleCompletion(
     total,
     percent: percent(total - gaps.length, total),
     gaps,
-    inBees: total,
+    inBees: module.fields.length,
     workbookFieldCount: module.workbookFieldCount,
   };
 }
 
 export function lifecycleCompletion(
   emp: Record<string, unknown>,
+  audience: Audience = 'hr',
 ): LifecycleCompletion {
   const modules = LIFECYCLE_CATALOGUE.filter(
     (module) => module.fields.length > 0,
-  ).map((module) => moduleCompletion(module, emp));
+  ).map((module) => moduleCompletion(module, emp, audience));
   const fields = [
     ...new Set(
       LIFECYCLE_CATALOGUE.flatMap((module) =>
-        module.fields.map((field) => field.field),
+        module.fields
+          .filter((field) => fieldApplies(field, emp, audience))
+          .map((field) => field.field),
       ),
     ),
   ];

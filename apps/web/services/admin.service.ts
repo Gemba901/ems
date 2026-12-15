@@ -213,15 +213,6 @@ export const AdminService = {
         return handleResponse<any>(res);
     },
 
-    async updateCompanyTheme(token: string, primaryColor: string): Promise<{ id: string; primaryColor: string }> {
-        const res = await apiClient(`${API_URL}/employee/company/theme`, {
-            method: "PATCH",
-            headers: authHeaders(token),
-            body: JSON.stringify({ primaryColor }),
-        }, token);
-        return handleResponse<{ id: string; primaryColor: string }>(res);
-    },
-
     async setAdminOrg(token: string, orgId: string): Promise<{ message: string; organization: Organization }> {
         const res = await apiClient(`${API_URL}/organizations/${orgId}/set-admin-org`, {
             method: "PATCH",

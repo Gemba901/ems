@@ -28,7 +28,7 @@ const LIST_PAGE_SIZE = 10;
 
 const CATEGORY_CONFIG: Record<SuggestionCategory, { label: string; dot: string; text: string }> = {
   QUALITY:    { label: "Quality",    dot: "bg-info",    text: "text-info"    },
-  COST:       { label: "Cost",       dot: "bg-warning",   text: "text-warning"   },
+  COST:       { label: "Cost",       dot: "bg-warning-mark",   text: "text-warning"   },
   DELIVERY:   { label: "Delivery",   dot: "bg-success", text: "text-success" },
   SAFETY:     { label: "Safety",     dot: "bg-danger",     text: "text-danger"     },
   MORALE:     { label: "Morale",     dot: "bg-danger",    text: "text-danger"    },
@@ -68,7 +68,7 @@ function PointsBadge({ status }: { status: SuggestionStatus }) {
           : "bg-muted text-muted-foreground"
       }`}
     >
-      {isImplemented && <Star className="h-2.5 w-2.5 fill-warning stroke-warning" />}
+      {isImplemented && <Star className="h-2.5 w-2.5 fill-warning-mark stroke-warning-mark" />}
       {pts} {pts === 1 ? "pt" : "pts"}
     </span>
   );

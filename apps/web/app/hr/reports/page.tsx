@@ -306,7 +306,7 @@ function ReportsContent() {
                     labelColor="text-warning"
                     subColor="text-warning"
                     loading={loading}
-                    ring={{ pct: pendingPct, color: "stroke-warning", track: "stroke-warning-subtle" }}
+                    ring={{ pct: pendingPct, color: "stroke-warning-mark", track: "stroke-warning-subtle" }}
                 />
                 <KpiCard
                     label="New This Month"
@@ -380,7 +380,7 @@ function ReportsContent() {
                                 ADMIN:       { bar: "bg-primary", track: "bg-primary/10" },
                                 MANAGEMENT:  { bar: "bg-info",   track: "bg-info-subtle"   },
                                 HR:          { bar: "bg-destructive",   track: "bg-destructive/10"   },
-                                HOD:         { bar: "bg-warning",  track: "bg-warning-subtle"  },
+                                HOD:         { bar: "bg-warning-mark",  track: "bg-warning-subtle"  },
                                 EMPLOYEE:    { bar: "bg-muted-foreground",  track: "bg-muted"  },
                             };
                             const c = colorMap[role.name] ?? { bar: "bg-muted-foreground", track: "bg-muted" };

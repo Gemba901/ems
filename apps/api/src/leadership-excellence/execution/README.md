@@ -67,26 +67,27 @@ A verification UI is outside this Area 04 workspace.
 
 ### Shared delivery actions
 
-`UPDATE_ACTION` payload:
+The action carries the milestones and weights planned in Area 03. An untouched
+older action with no milestones receives one 100% completion step. The owner
+uses `UPDATE_ACTION` with `{ actionKey, status: 'IN_PROGRESS' | 'BLOCKED', note?, delayReason? }`
+to start, block or resume work. A blocked action requires a delay reason.
 
-```json
-{
-  "actionKey": "<document-id>/action/<action-id>",
-  "status": "IN_PROGRESS",
-  "progress": 30,
-  "note": "First machine setup checked",
-  "evidence": "",
-  "delayReason": ""
-}
-```
+- `SUBMIT_MILESTONE` takes `{ actionKey, milestoneId, evidence }` from the owner.
+- `CHECK_MILESTONE` takes `{ actionKey, milestoneId, decision: 'VERIFY' | 'RETURN', note? }`
+  from a separate authorised checker (management or the department HOD). A return
+  requires a reason. The owner can resubmit the corrected evidence.
+- Include the form's `planningRevision` in the payload to detect changes to the plan.
 
-Allowed update statuses: `IN_PROGRESS`, `BLOCKED`, `PENDING_CHECK`. The existing
-single `ownerId` is the only person who can update the action. A blocked action
-requires a delay reason. Completion check requires 100%, a note and evidence.
+The server sums the verified weights and completes the action when every step is
+verified. Submitting evidence leaves progress unchanged. An update stores the
+latest submission and review per milestone, plus an audit trail of earlier decisions.
+Action progress and KPI achievement are independent.
 
-`CHECK_ACTION` uses `{ actionKey, decision: 'COMPLETE' | 'RETURN', note }`.
-Management or the owning HOD can check an action, but cannot self-check an action
-they own. Action progress never changes the KPI achievement or verified actual.
+Older active actions use the same 100% step and carry their last manual percentage
+in `legacyReportedProgress`. Their verified progress starts at zero. An older
+action already sent for its final check still accepts `CHECK_ACTION` with
+`{ actionKey, decision: 'COMPLETE' | 'RETURN', note }`. Returning it starts the
+milestone flow. Previously completed actions retain their historical completion.
 Actions created after goal approval are included only with an exact approved,
 effective parent. Existing Area 03 action progress appears as historical fallback.
 

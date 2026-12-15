@@ -19,6 +19,7 @@ import { Button, control, ErrorList, Field, Modal } from "./PlanningUi";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
+import { ActionMilestoneFields, usePlannedMilestones } from "./ActionMilestoneFields";
 
 type Plan = PlanningView["documents"][number];
 export type ProgrammeActionSeed = {
@@ -157,6 +158,7 @@ export function ProgrammeActionList({
     (ProgrammeActionRow & { complete?: boolean }) | null
   >(null);
   const [evidence, setEvidence] = useState("");
+  const [editingMilestones, setEditingMilestones] = useState<ProgrammeActionRow | null>(null);
   const [error, setError] = useState("");
   const canEdit = ["ADMIN", "SUPER_ADMIN", "MANAGEMENT", "HOD"].includes(
     data.actor.role,
@@ -269,6 +271,12 @@ export function ProgrammeActionList({
                       Update in My actions
                     </Link>
                   )}
+                  {(row.action.goalId || row.action.parent) && !row.readOnly && !state &&
+                    (row.readOnly === false || plan?.permissions.canEdit || plan?.permissions.canConfigure) && (
+                      <Button variant="outline" onClick={() => setEditingMilestones(row)}>
+                        Edit milestones
+                      </Button>
+                    )}
                   {canEdit &&
                     !row.readOnly &&
                     !row.action.goalId &&
@@ -307,6 +315,7 @@ export function ProgrammeActionList({
           )}
         </div>
       </details>
+      {editingMilestones && <EditActionMilestones row={editingMilestones} onClose={() => setEditingMilestones(null)} />}
       {selected && (
         <Modal
           title={
@@ -350,6 +359,14 @@ export function ProgrammeActionList({
               </div>
             ))}
           </dl>
+          {!!selected.action.milestones?.length && (
+            <div className="mb-4">
+              <h4 className="text-sm font-semibold">Milestones</h4>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
+                {selected.action.milestones.map((step) => <li key={step.id}>{step.title} ({step.weight}%)</li>)}
+              </ol>
+            </div>
+          )}
           {selected.complete && (
             <Field label="Completion evidence">
               <Textarea
@@ -362,6 +379,32 @@ export function ProgrammeActionList({
         </Modal>
       )}
     </>
+  );
+}
+
+function EditActionMilestones({ row, onClose }: { row: ProgrammeActionRow; onClose: () => void }) {
+  const { data, run, busy } = usePlanning();
+  const [revision] = useState(data.revision);
+  const [error, setError] = useState("");
+  const draft = usePlannedMilestones(row.action.milestones);
+  async function save() {
+    if (draft.error) { setError(draft.error); return; }
+    try {
+      await run("SAVE_ITEM", { kind: "action", id: row.action.id, data: { ...row.action, milestones: draft.values } }, row.documentId, revision);
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save milestones.");
+    }
+  }
+  return (
+    <Modal title="Edit action milestones" onClose={onClose} footer={<>
+      <Button variant="outline" onClick={onClose}>Cancel</Button>
+      <Button disabled={busy} onClick={() => void save()}>Save milestones</Button>
+    </>}>
+      <ErrorList error={error} />
+      <p className="mb-3 font-semibold">{row.action.title}</p>
+      <ActionMilestoneFields draft={draft} />
+    </Modal>
   );
 }
 
@@ -383,10 +426,15 @@ export function ProgrammeActionEditor({
   const [expected, setExpected] = useState("");
   const [proof, setProof] = useState("");
   const [support, setSupport] = useState("");
+  const milestones = usePlannedMilestones();
   const [error, setError] = useState("");
   const bounds = planningPeriodBounds(cycle);
   const [revision, setRevision] = useState(data.revision);
   async function save() {
+    if (seed.goal && milestones.error) {
+      setError(milestones.error);
+      return;
+    }
     if (!department) {
       setError("Choose the responsible department.");
       return;
@@ -428,6 +476,7 @@ export function ProgrammeActionEditor({
             expectedResult: expected,
             completionEvidence: proof,
             support,
+            ...(seed.goal ? { milestones: milestones.values } : {}),
             sources: seed.sources || [],
           },
         },
@@ -534,6 +583,7 @@ export function ProgrammeActionEditor({
           />
         </Field>
       </div>
+      {seed.goal && <div className="mt-4"><ActionMilestoneFields draft={milestones} /></div>}
     </Modal>
   );
 }

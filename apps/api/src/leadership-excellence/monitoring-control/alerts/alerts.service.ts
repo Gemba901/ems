@@ -210,6 +210,29 @@ export class AlertsService {
     );
   }
 
+  /**
+   * Existing active alert records for Area 07, with the same handling scope as
+   * list(). Reporting must not create/update alerts; the Area 05 screen and
+   * scheduled sync remain responsible for refreshing conditions.
+   */
+  async listForIntelligence(user: AccessTokenPayload) {
+    const [assignments, actor, alerts] = await Promise.all([
+      this.planning.listApprovedAssignments(user.organizationId),
+      loadActor(this.prisma, user),
+      this.prisma.lexMonitoringAlert.findMany({
+        where: {
+          organizationId: user.organizationId,
+          status: { not: 'CLOSED' },
+        },
+        orderBy: { openedAt: 'desc' },
+      }),
+    ]);
+    const verifierOf = new Map(assignments.map((a) => [a.id, a.verifierId]));
+    return alerts.filter((alert) =>
+      this.canHandle(actor, alert, verifierOf.get(alert.assignmentId ?? '')),
+    );
+  }
+
   /** Records a note. Does NOT close the alert: a measured gap stays until the data changes. */
   async acknowledge(user: AccessTokenPayload, alertId: string, note: string) {
     const { actor, alert } = await this.loadForAction(user, alertId);

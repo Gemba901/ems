@@ -29,13 +29,14 @@ export function executionActionProgress(
   });
 }
 
-export function actionHasExecutionRecords(
-  value: unknown,
-  actionKey: string,
-): boolean {
+export function executionRecordedActionKeys(value: unknown): Set<string> {
   const state = value as Partial<ExecutionState> | null;
-  return (
-    !!state?.actionUpdates?.some((update) => update.actionKey === actionKey) ||
-    !!state?.supportRequests?.some((request) => request.actionKey === actionKey)
-  );
+  const keys = new Set(state?.actionUpdates?.map((row) => row.actionKey));
+  for (const request of state?.supportRequests || [])
+    if (request.actionKey) keys.add(request.actionKey);
+  return keys;
+}
+
+export function actionHasExecutionRecords(value: unknown, actionKey: string): boolean {
+  return executionRecordedActionKeys(value).has(actionKey);
 }

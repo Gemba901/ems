@@ -45,12 +45,12 @@ const ACTIVE_STATUSES = new Set<SgaStatus>([
 
 const STATUS_BAR: Record<SgaStatus, string> = {
   DRAFT: "bg-muted-foreground",
-  PENDING_HOD_APPROVAL: "bg-warning",
-  RETURNED_FOR_REVISION: "bg-warning",
+  PENDING_HOD_APPROVAL: "bg-warning-mark",
+  RETURNED_FOR_REVISION: "bg-warning-mark",
   REJECTED: "bg-danger",
   IN_PROGRESS: "bg-primary",
   PENDING_VERIFICATION: "bg-primary",
-  RETURNED_FOR_REWORK: "bg-warning",
+  RETURNED_FOR_REWORK: "bg-warning-mark",
   VERIFIED_CLOSED: "bg-success",
 };
 

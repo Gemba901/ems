@@ -68,7 +68,7 @@ export function CompanyLogoSetup({ onContinue }: { onContinue: () => void }) {
         </div>
         <div className="space-y-2">
           <label
-            className={`${secondaryButtonClass} relative cursor-pointer focus-within:ring-3 focus-within:ring-gemba-navy/20`}
+            className={`${secondaryButtonClass} relative cursor-pointer focus-within:ring-1 focus-within:ring-ring/30`}
           >
             {busy && <Loader2 size={17} className="animate-spin" />}
             {busy ? "Saving logo…" : "Choose file"}

@@ -195,9 +195,9 @@ export function FindingConnections({
     <div className="mt-2 flex flex-wrap gap-2">
       {connections.length ? (
         connections.map(({ document, kind, item }) => (
-          <UiButton variant="ghost"
+          <UiButton variant="outline"
             key={`${document.id}/${kind}/${item.id}`}
-            className="rounded border border-border bg-muted px-2 py-1 text-left text-xs hover:bg-muted h-auto whitespace-normal"
+            className="rounded px-2 py-1 text-left text-xs h-auto whitespace-normal"
             onClick={() => onOpen(document, kind, { ...item })}
           >
             {kind === "objective" ? "Objective" : "Action"}: {item.code} ·{" "}

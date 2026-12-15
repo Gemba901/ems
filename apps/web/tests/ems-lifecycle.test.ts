@@ -57,10 +57,10 @@ test('HR, Admin and Super Admin get the full EMS menu', () => {
   }
 });
 
-test('everyone else gets the organisation chart, the life cycle and their own items', () => {
+test('everyone else gets the organisation chart, then My records with their own items', () => {
   for (const role of ['EMPLOYEE', 'HOD', 'MANAGEMENT']) {
     const nav = emsNavigation(role, key => key === 'CALENDAR');
-    assert.deepEqual(nav.groups.map(g => g.items.map(i => i.href)), [['/ems/organisation/chart', '/ems/lifecycle'], ['/ems/my-profile', '/calendar']]);
+    assert.deepEqual(nav.groups.map(g => g.items.map(i => i.href)), [['/ems/organisation/chart'], ['/ems/my-profile', '/ems/lifecycle', '/calendar']]);
     assert.equal(nav.homeHref, '/ems/my-profile');
   }
 });

@@ -183,7 +183,7 @@ export default function TaskCalendar({
                 <div
                   key={dateKey}
                   onClick={() => onSelectDate(dateKey)}
-                  className={`min-h-24 min-w-0 cursor-pointer border-b border-r border-border p-2 transition-colors ${index % 7 === 6 ? "border-r-0" : ""} ${isSelected ? "bg-info-subtle" : isOutsideMonth ? "bg-muted/70 hover:bg-muted" : "bg-card hover:bg-muted"}`}
+                  className={`min-h-24 min-w-0 cursor-pointer border-b border-r border-border p-2 transition-colors ${index % 7 === 6 ? "border-r-0" : ""} ${isSelected ? "bg-info-subtle" : isOutsideMonth ? "bg-muted/70 hover:bg-muted/70" : "bg-card hover:bg-muted/70"}`}
                 >
                   <Button
                     variant="ghost"

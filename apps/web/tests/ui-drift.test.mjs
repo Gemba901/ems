@@ -57,3 +57,17 @@ test("checks relative imports, re-exports and lazy module imports", async () => 
     "ui-drift/cross-module-import",
   ]);
 });
+
+test("flags ghost Buttons that paint their own fill", async () => {
+  assert.deepEqual(await check(`
+    import { Button } from "@/components/ui/button";
+    export const example = (
+      <>
+        <Button variant="ghost" className="bg-primary text-primary-foreground">Save</Button>
+        <Button variant="ghost" className={\`px-4 \${active ? "bg-accent" : ""}\`}>Tab</Button>
+        <Button variant="ghost" className="hover:bg-muted bg-transparent">Plain</Button>
+        <Button variant="outline" className="bg-card">Card</Button>
+      </>
+    );
+  `), ["ui-drift/ghost-override"]);
+});

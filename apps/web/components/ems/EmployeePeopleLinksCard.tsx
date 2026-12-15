@@ -65,7 +65,7 @@ export default function EmployeePeopleLinksCard({employeeId, token}: {employeeId
           {!hodChoosing && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">What will this save change?</summary>
             <p className="mt-1">The shared HOD for everyone in {scope}. The person’s workplace and access role stay the same.</p></details>}
           {saveHod.error && <p role="alert" className="text-sm text-danger">{saveHod.error.message}</p>}
-          {!hodChoosing && <Button variant="ghost" type="button" disabled={busy || !hod || !hodChanged || !hodAllowed} onClick={() => {if (hodChanged && hodAllowed) saveHod.mutate();}} className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50 h-auto whitespace-normal">{busy ? 'Saving…' : 'Save department HOD'}</Button>}
+          {!hodChoosing && <Button variant="default" type="button" disabled={busy || !hod || !hodChanged || !hodAllowed} onClick={() => {if (hodChanged && hodAllowed) saveHod.mutate();}} className="rounded-lg px-3 py-2 text-sm disabled:opacity-50 h-auto whitespace-normal">{busy ? 'Saving…' : 'Save department HOD'}</Button>}
         </div> : <Button variant="ghost" type="button" disabled={!!editing || !data.departmentId} onClick={() => begin('hod')} className="text-sm font-medium text-primary underline disabled:opacity-50 h-auto whitespace-normal">Change department HOD</Button>}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -80,8 +80,8 @@ export default function EmployeePeopleLinksCard({employeeId, token}: {employeeId
         </div>
         <p className="text-xs text-muted-foreground">Keep a pending choice or replace it with a registered employee. Replacing it prevents the old pending link from being applied later.</p>
         {saveRelievers.error && <p role="alert" className="text-sm text-danger">{saveRelievers.error.message}</p>}
-        <Button variant="ghost" type="button" disabled={busy || !first || !second || (first !== 'NONE' && first === second)} onClick={() => saveRelievers.mutate()}
-          className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50 h-auto whitespace-normal">{busy ? 'Saving…' : 'Save relievers'}</Button>
+        <Button variant="default" type="button" disabled={busy || !first || !second || (first !== 'NONE' && first === second)} onClick={() => saveRelievers.mutate()}
+          className="rounded-lg px-3 py-2 text-sm disabled:opacity-50 h-auto whitespace-normal">{busy ? 'Saving…' : 'Save relievers'}</Button>
       </div> : <Button variant="ghost" type="button" disabled={!!editing} onClick={() => begin('relievers')} className="text-sm font-medium text-primary underline disabled:opacity-50 h-auto whitespace-normal">Change relievers</Button>}
       {editing && <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditing(null)} className="rounded-lg border border-border px-3 py-2 text-sm h-auto whitespace-normal">Cancel changes</Button>}
     </>}

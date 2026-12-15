@@ -40,10 +40,9 @@ export function emsNavigation(role: string | null | undefined, hasModule: (key: 
     // Everyone can see the organisation chart and their own life-cycle records. Departments stay HR-only until
     // the shared visibility policy decides what staff may see there.
     groups.push({
-      name: "Employee management",
+      name: "Organisation",
       items: [
         { key: "organisation", label: "Organisation chart", shortLabel: "Org chart", href: ORG_CHART_PATH },
-        { key: "lifecycle", label: "Employee life cycle", shortLabel: "Life cycle", href: "/ems/lifecycle" },
       ],
     });
   }
@@ -53,6 +52,8 @@ export function emsNavigation(role: string | null | undefined, hasModule: (key: 
       name: "My",
       items: [
         { key: "profile", label: "My profile", shortLabel: "Profile", href: "/ems/my-profile" },
+        // Staff only ever see their own life-cycle records, so theirs sits with the other "My" items.
+        ...(manager ? [] : [{ key: "lifecycle" as const, label: "My records", shortLabel: "Records", href: "/ems/lifecycle" }]),
         ...(hasModule("LEAVE") ? [{ key: "leave" as const, label: "My leave", shortLabel: "Leave", href: "/leave" }] : []),
         ...(hasModule("CALENDAR") ? [{ key: "calendar" as const, label: "Calendar", href: "/calendar" }] : []),
       ],

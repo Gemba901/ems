@@ -4,7 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { calendarPeriods } from './planning-calendar';
+import { calendarPeriods, planningCalendarIssues } from './planning-calendar';
 import { measurementValueIssue } from './planning-measurements';
 import {
   cleanNumber,
@@ -56,11 +56,16 @@ export function programmeItemIssues(
   id: string,
   state: PlanningState,
   refs: PlanningReferences,
+  today: string,
 ): string[] {
   const item = (
     kind === 'objective' ? document.data.objectives : document.data.goals
   ).find((i) => i.id === id);
   if (!item) return ['Select an existing commitment in this plan.'];
+  // Whole-plan approval carries forward the version of each locked goal.
+  if (document.kind === 'DEPARTMENT' && programmeItemLocked(document, kind, id))
+    return [];
+  const calendarIssues = planningCalendarIssues(document, refs, item);
   const errors: string[] = [];
   const need = (value: unknown, message: string) => {
     if (!value) errors.push(message);
@@ -183,6 +188,12 @@ export function programmeItemIssues(
     );
   } else {
     const g = item as Goal;
+    // Older department plans can contain an explicitly justified ongoing duty
+    // or a contribution linked to an approved company goal instead of an objective.
+    const legacyDepartmentGoal =
+      document.kind === 'DEPARTMENT' &&
+      document.planningModel !== 'PROGRAMME' &&
+      (g.parent ? g.parent.itemKind !== 'OBJECTIVE' : !!g.ongoingReason?.trim());
     if (document.kind === 'INDIVIDUAL')
       need(
         g.ownerId === document.scopeId,
@@ -197,7 +208,7 @@ export function programmeItemIssues(
       'Choose the measurement review frequency.',
     );
     need(
-      g.parent,
+      g.parent || legacyDepartmentGoal,
       document.kind === 'INDIVIDUAL'
         ? 'Choose an approved department goal for this individual plan.'
         : 'Choose an approved company objective for this department goal.',
@@ -215,7 +226,8 @@ export function programmeItemIssues(
     if (document.kind === 'DEPARTMENT') {
       errors.push(...departmentGoalSmartIssues(g));
       need(
-        Number.isSafeInteger(g.goalNo) && Number(g.goalNo) >= 1,
+        (legacyDepartmentGoal && !g.parent) ||
+          (Number.isSafeInteger(g.goalNo) && Number(g.goalNo) >= 1),
         'Save this contribution with its approved parent to generate its goal code.',
       );
       need(
@@ -228,10 +240,22 @@ export function programmeItemIssues(
         ),
         'This department goal ID already exists. Resolve the duplicate before approval.',
       );
+      // Keep assignment and action codes intact so a readiness link opens
+      // the editor for the record that actually needs attention.
+      const relatedIssues = legacyDepartmentGoal
+        ? validatePlan(document, state, refs, today, id)
+        : assignmentReadinessIssues(document, state, refs, id);
+      return [
+        ...new Set([
+          ...calendarIssues,
+          ...errors.map((issue) => `${item.code}: ${issue}`),
+          ...relatedIssues,
+        ]),
+      ];
     }
     errors.push(...assignmentReadinessIssues(document, state, refs, id));
   }
-  return errors;
+  return [...calendarIssues, ...errors];
 }
 
 /** The workspace badges, submit checks and final approval share one validator. */
@@ -246,11 +270,14 @@ export function planningReadinessIssues(
       ? document.data.objectives
       : document.data.goals;
   const programme =
-    ['COMPANY', 'DEPARTMENT', 'INDIVIDUAL'].includes(document.kind) &&
-    (document.planningModel === 'PROGRAMME' ||
-      rows.some((row) => row.direction));
+    document.kind === 'DEPARTMENT' ||
+    (['COMPANY', 'INDIVIDUAL'].includes(document.kind) &&
+      (document.planningModel === 'PROGRAMME' ||
+        rows.some((row) => row.direction)));
   if (!programme) return validatePlan(document, state, refs, today);
   const errors = planSetupIssues(document, state, refs);
+  if (document.kind === 'DEPARTMENT')
+    errors.push(...planningCalendarIssues(document, refs));
   if (!rows.length) errors.push('Add at least one measurable commitment.');
   if (document.kind === 'COMPANY')
     for (const allocation of objectiveAllocations(
@@ -271,6 +298,7 @@ export function planningReadinessIssues(
         row.id,
         state,
         refs,
+        today,
       ),
     );
   errors.push(...assignmentReadinessIssues(document, state, refs));
@@ -331,7 +359,14 @@ export function programmeResultPeriods(
       ? (item as Objective).reviewFrequency
       : (item as Goal).frequency
   ) as Frequency;
-  const periods = calendarPeriods(start, end, frequency, snapshot.calendar);
+  const purpose = document.kind === 'COMPANY' ? 'REVIEW' : 'REPORTING';
+  const periods = calendarPeriods(
+    start,
+    end,
+    frequency,
+    snapshot.calendar,
+    purpose,
+  );
   const effective = (entry: typeof snapshot) =>
     entry.version === first.version ? start : entry.effectiveDate;
   const activeAt = (date: string) => history.filter((entry) => effective(entry) <= date).at(-1);
@@ -357,12 +392,16 @@ export function programmeResultPeriods(
       if (active?.version !== version) continue;
       const segmentEnd =
         index + 1 < cuts.length ? previousDay(cuts[index + 1]) : period.end;
-      const segment = calendarPeriods(
-        segmentStart,
-        segmentEnd,
-        frequency,
-        snapshot.calendar,
-      )[0];
+      const segment =
+        segmentStart === period.start && segmentEnd === period.end
+          ? period
+          : calendarPeriods(
+              segmentStart,
+              segmentEnd,
+              frequency,
+              snapshot.calendar,
+              purpose,
+            )[0];
       result.push({
         ...segment,
         id: `${segmentStart}/${segmentEnd}`,

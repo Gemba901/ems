@@ -58,7 +58,7 @@ export function CompletionByModule({ completion, viewer, moduleHref, live }: {
         {moduleRows(completion).map((row) => (
           <li key={row.slug} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding information" : viewer === "hr" ? `Module ${row.number} · ${row.shortTitle}` : row.shortTitle}</span>
+              <span className="min-w-0 font-medium">{row.number === 0 ? "Onboarding Details" : viewer === "hr" ? `Module ${row.number} · ${row.shortTitle}` : row.shortTitle}</span>
               <span className="flex items-center gap-2">
                 {moduleHref?.(row.slug) && (
                   <Link className="text-caption text-primary underline-offset-4 hover:underline" href={moduleHref(row.slug)!}>

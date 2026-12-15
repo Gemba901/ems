@@ -22,9 +22,9 @@ export function ChatWidget() {
         </div>
       )}
 
-      <Button variant="ghost"
+      <Button variant="default"
         onClick={isOpen ? close : open}
-        className="h-12 w-12 rounded-full bg-info text-info-foreground shadow-lg hover:bg-info transition-colors flex items-center justify-center whitespace-normal"
+        className="h-12 w-12 rounded-full shadow-lg flex items-center justify-center whitespace-normal"
       >
         {isOpen ? <X size={20} /> : <MessageCircle size={20} />}
       </Button>

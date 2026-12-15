@@ -1,7 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
+import type { CalendarPeriod } from '../common/contracts';
 import type {
   Frequency,
+  Goal,
+  Objective,
   PlanningCalendar,
+  PlanningDocument,
+  PlanningReferences,
   TargetPeriod,
 } from './planning.types';
 
@@ -15,6 +20,8 @@ const FREQUENCIES: Frequency[] = [
   'FORTNIGHTLY',
   'TWICE_MONTHLY',
   'MONTHLY',
+  'EVERY_TWO_MONTHS',
+  'CUSTOM',
   'QUARTERLY',
   'HALF_YEARLY',
   'YEARLY',
@@ -59,7 +66,10 @@ export function validatePlanningCalendar(calendar: PlanningCalendar): void {
     (!Array.isArray(calendar.frequencies) ||
       !calendar.frequencies.length ||
       calendar.frequencies.some(
-        (frequency) => !FREQUENCIES.includes(frequency),
+        (frequency) =>
+          !FREQUENCIES.includes(frequency) ||
+          (['CUSTOM', 'EVERY_TWO_MONTHS'].includes(frequency) &&
+            !calendar.area02),
       ))
   )
     throw new BadRequestException(
@@ -140,6 +150,15 @@ export function resolveAssignmentCalendar(
         'The reporting calendar settings are invalid.',
       );
     const overrides = supplied as Record<string, unknown>;
+    if (
+      calendar.source === 'AREA_02' &&
+      ((overrides.id !== undefined && overrides.id !== calendar.id) ||
+        (overrides.version !== undefined &&
+          String(overrides.version) !== String(calendar.version)))
+    )
+      throw new BadRequestException(
+        'The selected calendar version was not resolved. Select an applicable approved publication.',
+      );
     for (const key of [
       'weekStart',
       'fortnightAnchor',
@@ -166,12 +185,179 @@ export function resolveAssignmentCalendar(
   return calendar;
 }
 
+type PeriodPurpose = 'REPORTING' | 'REVIEW';
+type PublishedPeriod = Omit<CalendarPeriod, 'frequency'> & {
+  reviewDate?: string;
+};
+
+/** The published period key and local deadlines survive clipping to an assignment or revision. */
+function publishedPeriods(
+  start: string,
+  end: string,
+  frequency: Frequency,
+  calendar: PlanningCalendar,
+  publication: NonNullable<PlanningCalendar['area02']>,
+  purpose: PeriodPurpose,
+): TargetPeriod[] {
+  const exceptions = new Map(
+    publication.exceptions.map((entry) => [entry.date, entry.kind]),
+  );
+  function workingDays(from: string, until: string) {
+    let count = 0;
+    for (let day = from; day <= until; day = addDays(day, 1)) {
+      const exception = exceptions.get(day);
+      if (
+        exception === 'WORKING' ||
+        (exception !== 'NON_WORKING' &&
+          calendar.workingDays.includes(new Date(day).getUTCDay()))
+      )
+        count++;
+    }
+    return count;
+  }
+
+  const reviewSchedule =
+    purpose === 'REVIEW' && frequency === publication.reviewFrequency;
+  const saved: PublishedPeriod[] | undefined = reviewSchedule
+    ? publication.reviews.map(({ start, end, completeBy }) => ({
+        key: `review:${start}/${end}`,
+        start,
+        end,
+        naturalStart: start,
+        naturalEnd: end,
+        partial: false,
+        workingDays: workingDays(start, end),
+        scheduled: !!completeBy,
+        reasons: [],
+        submitBy: null,
+        verifyBy: null,
+        reviewDate: completeBy ?? undefined,
+      }))
+    : publication.periods[frequency];
+  if (!saved)
+    throw new BadRequestException(
+      'The approved calendar has no published periods for this frequency.',
+    );
+  const periods = saved.filter(
+    (period) => period.start <= end && period.end >= start,
+  );
+  if (periods.length > MAX_TARGET_PERIODS)
+    throw new BadRequestException(TARGET_PERIOD_LIMIT_MESSAGE);
+
+  let next = start;
+  const rows = periods.map((period): TargetPeriod => {
+    const from = period.start < start ? start : period.start;
+    const until = period.end > end ? end : period.end;
+    if (!realDate(from) || !realDate(until) || from !== next || until < from)
+      throw new BadRequestException(
+        'The approved calendar periods are incomplete or overlap. Ask the calendar owner to check this publication.',
+      );
+    next = addDays(until, 1);
+    const clipped = from !== period.start || until !== period.end;
+    const working = clipped ? workingDays(from, until) : period.workingDays;
+    const scheduled = period.scheduled && working > 0;
+    return {
+      id: `${from}/${until}`,
+      label: from === until ? from : `${from} – ${until}`,
+      start: from,
+      end: until,
+      target: null,
+      upper: null,
+      scheduled,
+      calendarPeriodKey: period.key,
+      naturalStart: period.naturalStart,
+      naturalEnd: period.naturalEnd,
+      partial: clipped || period.partial,
+      workingDays: working,
+      reasons: [...period.reasons],
+      ...(scheduled && period.submitBy
+        ? {
+            submissionDate: period.submitBy.date,
+            submissionTime: period.submitBy.time,
+            submissionTimeZone: period.submitBy.timeZone,
+          }
+        : {}),
+      ...(scheduled && period.reviewDate
+        ? { reviewDate: period.reviewDate }
+        : {}),
+      ...(scheduled && period.verifyBy
+        ? { verificationDate: period.verifyBy }
+        : {}),
+      verificationPendingSubmission:
+        scheduled && period.verificationPendingSubmission === true,
+    };
+  });
+  if (next <= end)
+    throw new BadRequestException(
+      'The approved calendar does not cover all requested dates.',
+    );
+  return rows;
+}
+
+/** Incomplete drafts are valid; finalisation checks the saved publication and its coverage. */
+export function planningCalendarIssues(
+  document: PlanningDocument,
+  refs: PlanningReferences,
+  item?: Objective | Goal,
+): string[] {
+  if (
+    document.kind === 'SWOT' ||
+    document.status === 'APPROVED' ||
+    (item &&
+      document.itemApprovals?.some(
+        (approval) =>
+          approval.itemId === item.id && approval.status === 'APPROVED',
+      ))
+  )
+    return [];
+  const calendar = document.data.calendar || document.versions.at(-1)?.calendar;
+  if (refs.calendars === undefined && !calendar?.area02) return [];
+  if (!calendar?.approved || !calendar.area02)
+    return [
+      'Choose an applicable approved Area 02 calendar in plan settings before approval.',
+    ];
+
+  const issues: string[] = [];
+  if (
+    (document.data.startDate && document.data.startDate < calendar.startDate) ||
+    (document.data.endDate && document.data.endDate > calendar.endDate)
+  )
+    issues.push('Plan dates must stay within the selected approved calendar.');
+  if (item) {
+    const purpose = document.kind === 'COMPANY' ? 'REVIEW' : 'REPORTING';
+    const frequency =
+      purpose === 'REVIEW'
+        ? (item as Objective).reviewFrequency
+        : (item as Goal).frequency;
+    const from = item.startDate || document.data.startDate;
+    if (frequency && realDate(from) && realDate(item.endDate)) {
+      try {
+        calendarPeriods(
+          from,
+          item.endDate,
+          frequency as Frequency,
+          calendar,
+          purpose,
+        );
+      } catch (error) {
+        issues.push(
+          error instanceof Error
+            ? error.message
+            : 'Check the approved calendar schedule.',
+        );
+      }
+    }
+  }
+  return issues;
+}
+
 /** Date-only periods; deadlines use organisation-local calendar dates, never UTC instants. */
 export function calendarPeriods(
   start: string,
   end: string,
   frequency: Frequency,
   calendar?: PlanningCalendar,
+  purpose: PeriodPurpose = 'REPORTING',
 ): TargetPeriod[] {
   if (
     !realDate(start) ||
@@ -189,11 +375,29 @@ export function calendarPeriods(
       throw new BadRequestException(
         'Assignment dates must stay inside the approved reporting calendar.',
       );
-    if (calendar.frequencies && !calendar.frequencies.includes(frequency))
+    if (
+      calendar.frequencies &&
+      !calendar.frequencies.includes(frequency) &&
+      !(purpose === 'REVIEW' && calendar.area02?.reviewFrequency === frequency)
+    )
       throw new BadRequestException(
         'Choose a reporting frequency supported by the approved calendar.',
       );
+    if (calendar.source === 'AREA_02' && calendar.area02)
+      return publishedPeriods(
+        start,
+        end,
+        frequency,
+        calendar,
+        calendar.area02,
+        purpose,
+      );
   }
+  if (frequency === 'CUSTOM' || frequency === 'EVERY_TWO_MONTHS')
+    throw new BadRequestException(
+      'This frequency needs its published Area 02 calendar periods.',
+    );
+  // Older snapshots contain only rules. Preserve their original target-period calculations.
   const workingDays = new Set(calendar?.workingDays ?? [0, 1, 2, 3, 4, 5, 6]);
   const holidays = new Set(calendar?.holidays ?? []);
   const rows: TargetPeriod[] = [];

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -33,9 +33,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 type ContextValue = {
   service: StrategicObjectivesService;
   session: DemoSession | null;
-  registerLeaveGuard: (guard: () => boolean) => () => void;
-  confirmLeave: () => boolean;
+  /** A guard answers at once (true/false) or after asking the person (a promise). */
+  registerLeaveGuard: (guard: LeaveGuard) => () => void;
+  confirmLeave: () => boolean | Promise<boolean>;
 };
+type LeaveGuard = () => boolean | Promise<boolean>;
 const DemoContext = createContext<ContextValue | null>(null);
 export function useStrategicObjectives() {
   const value = useContext(DemoContext);
@@ -69,14 +71,22 @@ export function StrategicObjectivesShell({
   const [session, setSession] = useState<DemoSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const leaveGuard = useRef<(() => boolean) | null>(null);
-  const registerLeaveGuard = useCallback((guard: () => boolean) => {
+  const router = useRouter();
+  const leaveGuard = useRef<LeaveGuard | null>(null);
+  const registerLeaveGuard = useCallback((guard: LeaveGuard) => {
     leaveGuard.current = guard;
     return () => {
       if (leaveGuard.current === guard) leaveGuard.current = null;
     };
   }, []);
   const confirmLeave = useCallback(() => leaveGuard.current?.() ?? true, []);
+  /** For Link onNavigate: lets the link through, or holds it until the guard agrees. */
+  const guardNavigation = (href: string) => (event: { preventDefault(): void }) => {
+    const leave = confirmLeave();
+    if (leave === true) return;
+    event.preventDefault();
+    if (leave !== false) void leave.then((ok) => ok && router.push(href));
+  };
   useEffect(() => {
     let active = true;
     void service
@@ -96,7 +106,7 @@ export function StrategicObjectivesShell({
   }, [service]);
 
   async function switchRole(next: DemoRole) {
-    if (next === role || !confirmLeave()) return;
+    if (next === role || !(await confirmLeave())) return;
     setBusy(true);
     setError("");
     try {
@@ -130,9 +140,7 @@ export function StrategicObjectivesShell({
             <div className="min-w-0 flex-1">
               <Link
                 href="/leadership-excellence"
-                onNavigate={(event) => {
-                  if (!confirmLeave()) event.preventDefault();
-                }}
+                onNavigate={guardNavigation("/leadership-excellence")}
                 className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-success focus-visible:outline-2 focus-visible:outline-success"
               >
                 <ArrowLeft size={14} aria-hidden="true" />
@@ -200,9 +208,7 @@ export function StrategicObjectivesShell({
                   <Link
                     key={href}
                     href={href}
-                    onNavigate={(event) => {
-                      if (!confirmLeave()) event.preventDefault();
-                    }}
+                    onNavigate={guardNavigation(href)}
                     aria-current={active ? "page" : undefined}
                     className={classes}
                   >

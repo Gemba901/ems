@@ -80,8 +80,8 @@ function Chart({batch,busy,onViewRecord}:Props) {
               {badge&&<span className="mt-1 text-[10px] font-semibold leading-3 text-warning">{badge}</span>}
               {isReportingBody(node.id)&&<span className="mt-1 text-[10px] text-primary">Reporting hierarchy</span>}
             </Button>
-            {node.children.length>0&&<Button variant="ghost" type="button" onClick={()=>toggle(node.id)} aria-expanded={!collapsed.has(node.id)} aria-label={`${collapsed.has(node.id)?'Expand':'Collapse'} reports of ${node.name}`}
-              title={`${node.children.length} direct reports shown`} className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full border-2 border-primary bg-card text-xs font-bold text-primary shadow-sm h-auto whitespace-normal" style={{bottom:-15,minWidth:32,height:28,padding:'0 6px'}}>{collapsed.has(node.id)?'+':'−'} <span className="ml-1 text-[10px] font-normal">{node.children.length}</span></Button>}
+            {node.children.length>0&&<Button variant="outline" type="button" onClick={()=>toggle(node.id)} aria-expanded={!collapsed.has(node.id)} aria-label={`${collapsed.has(node.id)?'Expand':'Collapse'} reports of ${node.name}`}
+              title={`${node.children.length} direct reports shown`} className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full border-2 border-primary text-xs font-bold text-primary shadow-sm h-auto whitespace-normal" style={{bottom:-15,minWidth:32,height:28,padding:'0 6px'}}>{collapsed.has(node.id)?'+':'−'} <span className="ml-1 text-[10px] font-normal">{node.children.length}</span></Button>}
           </div>;})}
         </div>
       </div>}

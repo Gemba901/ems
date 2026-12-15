@@ -1,3 +1,10 @@
+import type {
+  ApprovedCalendarSnapshot,
+  CalendarPeriod as Area02CalendarPeriod,
+  CalendarRules,
+} from "@/components/leadership-excellence/organisation-framework/rules-calendar/calendar-model";
+import type { CalendarAudience } from "@/components/leadership-excellence/organisation-framework/rules-calendar/calendar-audience.types";
+
 // Wire contract mirrors the Area 03 API; validation remains server-side.
 export type Pillar = "LEX" | "PEX" | "OPX" | "CMX" | "SGEX" | "FPEX";
 export type PlanKind =
@@ -19,9 +26,11 @@ export type Frequency =
   | "FORTNIGHTLY"
   | "TWICE_MONTHLY"
   | "MONTHLY"
+  | "EVERY_TWO_MONTHS"
   | "QUARTERLY"
   | "HALF_YEARLY"
-  | "YEARLY";
+  | "YEARLY"
+  | "CUSTOM";
 export interface SourceLink {
   documentId: string;
   findingId: string;
@@ -163,9 +172,16 @@ export interface TargetPeriod {
   upper: number | null;
   scheduled?: boolean;
   submissionDate?: string;
+  submissionTime?: string;
+  submissionTimeZone?: string;
+  verificationDate?: string;
+  reviewDate?: string;
+  verificationPendingSubmission?: boolean;
+  partial?: boolean;
 }
 export interface PlanningCalendar {
   id: string;
+  name?: string;
   version: string | number;
   source: "AREA_02" | "WORK_SETTINGS";
   approved: boolean;
@@ -180,6 +196,17 @@ export interface PlanningCalendar {
   fortnightAnchor: string;
   twiceMonthlySplit: number;
   submissionDueDays: number;
+  /** Exact approved Area 02 publication, when provided by the owning integration. */
+  area02?: {
+    audience: CalendarAudience;
+    periods: Partial<Record<Frequency, Area02CalendarPeriod[]>>;
+    reviews: ApprovedCalendarSnapshot["reviews"];
+    responsibilities: CalendarRules["responsibilities"];
+    reviewFrequency: Frequency;
+    exceptions: CalendarRules["exceptions"];
+    approvedAt: string;
+    approvedByUserId: string;
+  };
 }
 export interface Assignment extends Stamp {
   ownerId?: string;
@@ -200,7 +227,13 @@ export interface Assignment extends Stamp {
   upper: number | null;
   targets: TargetPeriod[];
 }
+export interface ActionMilestone {
+  id: string;
+  title: string;
+  weight: number;
+}
 export interface DeliveryAction extends Stamp {
+  milestones?: ActionMilestone[];
   parent?: ParentGoal | null;
   title: string;
   goalId: string;
@@ -226,6 +259,7 @@ export interface SharedAction {
   action: DeliveryAction;
 }
 export interface PlanData {
+  calendar?: PlanningCalendar;
   title: string;
   ownerId: string;
   approverId: string;
@@ -312,6 +346,9 @@ export interface KpiDefinition {
   inputA: string;
   inputB: string;
   aggregation: "SUM" | "RATIO" | "CLOSING" | "MILESTONE";
+  /** Optional for historical definitions created before the approved library. */
+  dataSource?: string;
+  suggestedFrequency?: Frequency | "";
   source: "REFERENCE" | "CUSTOM";
   adaptedFromId?: string;
 }
@@ -343,6 +380,7 @@ export interface PlanningReferences {
   /** Absent until Area 01 publishes a versioned, approved allocation. */
   pillarWeights?: PlanningPillarWeights;
   calendar?: PlanningCalendar;
+  calendars?: PlanningCalendar[];
   refreshedAt?: string;
   sourceUpdatedAt?: string;
   source?: string;
@@ -399,7 +437,7 @@ export interface PlanningView {
   programmeResults?: ProgrammeResult[];
   programmeReviews?: ProgrammeReview[];
   programmeActionProgress?: ProgrammeActionProgress[];
-  programmeActions?: { documentId: string; action: DeliveryAction }[];
+  programmeActions?: { documentId: string; action: DeliveryAction; readOnly?: boolean }[];
   revision: number;
   references: PlanningReferences;
   actor: PlanningActor;

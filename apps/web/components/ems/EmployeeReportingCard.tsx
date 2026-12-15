@@ -50,7 +50,7 @@ export default function EmployeeReportingCard({ employeeId, token }: { employeeI
           {query.data?.options.map(o => <option key={o.target} value={o.target}>{[o.name, o.designation, o.department, o.branch, o.employeeCode].filter(Boolean).join(' · ')}</option>)}
         </NativeSelect>
         <p className="text-xs text-muted-foreground">Saving replaces the current or pending assignment. For a named owner or committee member, choose the person; use a top-level body only when reporting to that body itself.</p>
-        <Button variant="ghost" type="button" onClick={() => save.mutate()} disabled={!target || save.isPending} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 h-auto whitespace-normal">
+        <Button variant="default" type="button" onClick={() => save.mutate()} disabled={!target || save.isPending} className="rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">
           {save.isPending ? 'Saving…' : 'Save reporting assignment'}
         </Button>
         {save.isSuccess && <p role="status" className="text-sm text-success">Reporting assignment saved.</p>}

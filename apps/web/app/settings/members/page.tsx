@@ -155,7 +155,7 @@ function MemberRow({
                                     <Button
                                         onClick={handleSave}
                                         disabled={saveState === "saving"}
-                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary-foreground bg-primary rounded-lg hover:bg-primary transition-colors disabled:opacity-50"
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
                                     >
                                         {saveState === "saving" ? (
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -466,7 +466,7 @@ function MembersContent() {
                                     </p>
                                     <Button
                                         onClick={handleImportCommit}
-                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary"
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold"
                                     >
                                         Confirm Sync
                                     </Button>

@@ -110,12 +110,12 @@ export default function EmployeeDashboard({
         ) : (
           reportees.map((employee, index) => (
             <Button
-              variant="ghost"
+              variant="outline"
               key={employee.id}
               type="button"
               onClick={() => onSelectEmployee?.(employee.id)}
               aria-label={`View ${employee.name}'s employee performance`}
-              className="flex w-full flex-col gap-4 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info sm:flex-row sm:items-center sm:justify-between"
+              className="flex w-full flex-col gap-4 rounded-2xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info sm:flex-row sm:items-center sm:justify-between"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground">

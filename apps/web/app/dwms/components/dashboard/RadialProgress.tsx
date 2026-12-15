@@ -13,7 +13,7 @@ export default function RadialProgress({ percent, size = 60, strokeWidth = 6 }: 
 
   let color = 'stroke-danger';
   if (percent >= 80) color = 'stroke-success';
-  else if (percent >= 50) color = 'stroke-warning';
+  else if (percent >= 50) color = 'stroke-warning-mark';
 
   return (
     <div className="relative flex items-center justify-center font-sans" style={{ width: size, height: size }}>

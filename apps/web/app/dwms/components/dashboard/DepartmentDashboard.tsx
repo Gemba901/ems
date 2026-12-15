@@ -100,7 +100,7 @@ export default function DepartmentDashboard({ departmentData, onSelectEmployee, 
             const selectable = canSelectEmployee(employee.id);
             return (
               <Button
-                variant="ghost"
+                variant="outline"
                 key={employee.id}
                 type="button"
                 disabled={!selectable}
@@ -110,7 +110,7 @@ export default function DepartmentDashboard({ departmentData, onSelectEmployee, 
                 aria-label={selectable
                   ? `View ${employee.name}'s employee performance`
                   : `${employee.name}'s employee performance is not available`}
-                className={`flex w-full flex-col gap-4 rounded-2xl border border-border bg-card p-4 text-left transition-colors sm:flex-row sm:items-center sm:justify-between ${selectable ? 'hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info' : 'cursor-default'}`}
+                className={`flex w-full flex-col gap-4 rounded-2xl p-4 text-left sm:flex-row sm:items-center sm:justify-between ${selectable ? 'hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info' : 'cursor-default'}`}
               >
               <span className="flex min-w-0 items-center gap-3">
                 <span className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold bg-muted text-muted-foreground shrink-0">

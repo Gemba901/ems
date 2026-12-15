@@ -243,7 +243,7 @@ function NoticesContent() {
                             <Button
                                 type="submit"
                                 disabled={isSaving}
-                                className="inline-flex items-center gap-2 bg-primary text-primary-foreground text-sm font-semibold px-5 py-2 rounded-xl hover:bg-primary disabled:opacity-50 transition-colors"
+                                className="inline-flex items-center gap-2 text-sm font-semibold px-5 py-2 rounded-xl disabled:opacity-50 transition-colors"
                             >
                                 {isSaving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</> : <><CheckCircle2 className="h-3.5 w-3.5" /> {editing ? "Save Changes" : "Post Notice"}</>}
                             </Button>

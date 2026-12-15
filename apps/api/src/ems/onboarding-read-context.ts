@@ -5,7 +5,7 @@ import { Prisma } from 'db';
 const EMPLOYEE_SELECT = {
   id: true, firstName: true, middleName: true, lastName: true,
   employeeCode: true, phone: true, email: true, userId: true,
-  jobTitle: true, plantBranch: true, departmentId: true,
+  jobTitle: true, plantBranch: true, departmentId: true, gender: true,
   department: { select: { name: true } },
   emsOnboardingRecord: { select: { id: true } },
   reportingManagerId: true, reportsToBoard: true, reportingBody: true, pendingReportingRecordId: true,

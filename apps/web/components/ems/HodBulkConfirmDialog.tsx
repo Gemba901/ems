@@ -42,8 +42,8 @@ export default function HodBulkConfirmDialog({ open, suggestions, individual, ru
         {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" type="button" disabled={running} onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50 h-auto whitespace-normal">Close</Button>
-          <Button variant="ghost" type="button" disabled={running || picked.size === 0} onClick={() => onConfirm(suggestions.filter(s => picked.has(s.key)).map(s => s.key))}
-            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary disabled:opacity-50 h-auto whitespace-normal">
+          <Button variant="default" type="button" disabled={running || picked.size === 0} onClick={() => onConfirm(suggestions.filter(s => picked.has(s.key)).map(s => s.key))}
+            className="rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50 h-auto whitespace-normal">
             {running ? `Confirming… ${progress ?? ""}` : `Confirm ${picked.size} ${picked.size === 1 ? "HOD" : "HODs"}`}
           </Button>
         </div>

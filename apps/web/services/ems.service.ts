@@ -677,12 +677,6 @@ export const EmsService = {
     const res = await apiClient(`${API_URL}/ems/employees/${id}/reporting`, { headers: authHeaders(token) }, token);
     return handleResponse(res);
   },
-  async updateEmployeeReporting(id: string, target: string, token: string): Promise<EmployeeReportingDetail> {
-    const res = await apiClient(`${API_URL}/ems/employees/${id}/reporting`, {
-      method: 'PATCH', headers: authHeaders(token), body: JSON.stringify({ target }),
-    }, token);
-    return handleResponse(res);
-  },
 
   async getEmployee(id: string, token: string): Promise<{ employee: EmployeeProfile; completion: CompletionResult; sourceImport?: EmployeeImportSource | null }> {
     const res = await apiClient(`${API_URL}/ems/employees/${id}`, { headers: authHeaders(token) }, token);

@@ -129,8 +129,8 @@ describe('valid pending assignment lifecycle', () => {
   });
   it('does not let a normal profile save clear an unrelated pending manager', async () => {
     const {service,employees}=setup();await service.registerOnboardingBatch('org','batch', Role.ADMIN);
-    await service.updateEmployee(employees[0].id,'org',{reportingManagerId:'',jobTitle:'Senior Operator'});
-    expect(employees[0]).toMatchObject({pendingReportingRecordId:'manager',reportingManagerId:null,jobTitle:'Senior Operator'});
+    await service.updateEmployee(employees[0].id,'org',{reportingManagerId:'',plantBranch:'ROTO'});
+    expect(employees[0]).toMatchObject({pendingReportingRecordId:'manager',reportingManagerId:null,plantBranch:'ROTO'});
   });
 });
 

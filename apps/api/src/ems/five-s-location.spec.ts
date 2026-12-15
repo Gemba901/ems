@@ -33,9 +33,9 @@ function fixture() {
 }
 test('profile can change and clear category, preserve status, and ignore omission on unrelated edits', async () => {
   const f = fixture();
-  await f.service.updateEmployee('person', 'org', plainToInstance(UpdateEmployeeEmsDto, {fiveSLocationCategory: 'Office', jobTitle: 'Supervisor'}));
-  expect(f.employee).toMatchObject({fiveSLocationCategory: 'OFFICE', jobTitle: 'Supervisor', employmentStatus: 'RETIRED'});
-  await f.service.updateEmployee('person', 'org', {jobTitle: 'Manager'});
+  await f.service.updateEmployee('person', 'org', plainToInstance(UpdateEmployeeEmsDto, {fiveSLocationCategory: 'Office', plantBranch: 'Head Office'}));
+  expect(f.employee).toMatchObject({fiveSLocationCategory: 'OFFICE', plantBranch: 'Head Office', employmentStatus: 'RETIRED'});
+  await f.service.updateEmployee('person', 'org', {plantBranch: 'ROTO'});
   expect(f.employee.fiveSLocationCategory).toBe('OFFICE');
   await f.service.updateEmployee('person', 'org', {fiveSLocationCategory: null});
   expect(f.employee.fiveSLocationCategory).toBeNull();

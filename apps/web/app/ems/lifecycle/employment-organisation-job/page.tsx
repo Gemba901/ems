@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { FolderOpen } from "lucide-react";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { DashboardPageTemplate } from "@/components/templates/DashboardPageTemplate";
 import { DataTable } from "@/components/patterns/DataTable";
+import { LoadingState } from "@/components/patterns/LoadingState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,7 +34,9 @@ export default function EmploymentOrganisationJobPage() {
   const role = useAuthStore((s) => s.user?.roleLevel);
   return (
     <ProtectedRoute>
-      {role && MANAGES.has(role) ? <ManagerView hod={role === "HOD"} /> : <OwnView />}
+      {role && MANAGES.has(role)
+        ? <Suspense fallback={<LoadingState label="Loading employment records…" />}><ManagerView hod={role === "HOD"} /></Suspense>
+        : <OwnView />}
     </ProtectedRoute>
   );
 }
@@ -58,7 +62,9 @@ function OwnView() {
 function ManagerView({ hod }: { hod: boolean }) {
   const token = useAuthStore((s) => s.accessToken);
   const breadcrumbs = useBreadcrumbs();
-  const [openId, setOpenId] = useState<string | null>(null);
+  // ?employee=<id> opens that person's record, e.g. from the Master Data profile.
+  const linked = useSearchParams().get("employee");
+  const [openId, setOpenId] = useState<string | null>(linked);
   const [showLeavers, setShowLeavers] = useState(false);
   const query = useQuery({
     queryKey: [EMPLOYMENT_QUERY_KEY, "people"],

@@ -35,7 +35,7 @@ import { normalisePhone, storedPhone, phoneLookupDigits } from './onboarding-pho
 import { resolveReporting, ReportingRow } from './onboarding-hierarchy';
 import { createDuplicateIndex } from './onboarding-duplicates';
 import { duplicateImportPerson, duplicateFindings, refreshedDuplicateRecord, ONBOARDING_TEXT_FIELDS } from './onboarding-duplicate-context';
-import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, lifecycleCompletion } from './lifecycle/lifecycle-completion';
+import { COMPLETION_GROUPS as EMS_GROUPS, COMPLETION_GROUP_LABELS as GROUP_LABELS, JD_ACKNOWLEDGED_SELECT, lifecycleCompletion } from './lifecycle/lifecycle-completion';
 
 class OnboardingDuplicateConflict extends BadRequestException {
   constructor(readonly findings: ReturnType<typeof duplicateFindings>) {
@@ -101,7 +101,8 @@ const EMS_EMPLOYEE_SELECT = {
   hrRecordOwnerId: true,
   hrRecordOwner: { select: { id: true, firstName: true, lastName: true } },
 
-  // Role & Responsibility
+  // Role & Responsibility. The JD itself lives in the Module 4 library; completion reads the acknowledged issue.
+  ...JD_ACKNOWLEDGED_SELECT,
   jobDescription: true, level: true, grade: true, jobCategory: true,
   primaryWorkRole: true, machineProcess: true,
   canBeAssignedTasks: true, canBeMember: true, canBeLeader: true,
@@ -181,6 +182,17 @@ function notApplicableMessage(field: string): string {
   return field === 'reportingToName'
     ? 'N/A is not accepted. Choose a reporting person, or leave this blank and enter Board, Committee, Management Committee or Owner in the Reporting to job title field.'
     : 'This field applies to every employee, so N/A is not accepted';
+}
+
+/** Owned by Module 4 (Employment & job), which keeps their history and issues the JD. The profile save may echo them unchanged but never change them. */
+export const MODULE4_PROFILE_FIELDS = ['jobTitle', 'level', 'grade', 'jobDescription', 'reportingManagerId'] as const;
+type Module4Current = { [K in (typeof MODULE4_PROFILE_FIELDS)[number]]: string | null };
+
+export function assertNoModule4Change(dto: Partial<Record<(typeof MODULE4_PROFILE_FIELDS)[number], string | undefined>>, current: Module4Current) {
+  const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim();
+  const changed = MODULE4_PROFILE_FIELDS.filter((f) => dto[f] !== undefined && !same(dto[f], current[f]));
+  if (changed.length)
+    throw new BadRequestException('Change job title, level, grade, reporting and job description in Employment & job, which keeps their history.');
 }
 
 @Injectable()
@@ -374,21 +386,21 @@ export class EmsService {
       await this.lockReporting(tx, organizationId);
       const current = await tx.employee.findFirst({
         where: { id: employeeId, organizationId },
-        select: { id: true, employmentStatus: true, reportingManagerId: true, pendingReportingRecordId: true, reportsToBoard: true, reportingBody: true },
+        select: { id: true, employmentStatus: true, reportingManagerId: true, pendingReportingRecordId: true, reportsToBoard: true, reportingBody: true,
+          departmentId: true, jobTitle: true, level: true, grade: true, jobDescription: true },
       });
       if (!current) throw new NotFoundException('Employee not found');
       if (dto.employmentStatus !== undefined && dto.employmentStatus !== current.employmentStatus)
         throw new BadRequestException('Use Change employment status on the profile, with a reason and confirmation.');
+      assertNoModule4Change(dto, current);
       const DATE_FIELDS = new Set(['dateOfBirth', 'dateJoined']);
       const updateData: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(dto)) {
+        if ((MODULE4_PROFILE_FIELDS as readonly string[]).includes(key)) continue;
         if (['fiveSLocationCategory', 'employmentStatus', 'employmentStatusRevision', 'employmentStatusChanges', 'reportingManagerId', 'firstRelieverId', 'secondRelieverId', 'pendingFirstRelieverRecordId', 'pendingSecondRelieverRecordId', 'hodName', 'hodDesignation'].includes(key) || value === undefined || value === '') continue;
         updateData[key] = DATE_FIELDS.has(key) ? new Date(value as string) : value;
       }
       if (dto.fiveSLocationCategory !== undefined) updateData.fiveSLocationCategory = fiveSCategory;
-      if (dto.reportingManagerId && dto.reportingManagerId !== current.reportingManagerId) {
-        Object.assign(updateData, await this.reportingAssignmentData(tx, organizationId, employeeId, `employee:${dto.reportingManagerId}`));
-      }
       const result = await tx.employee.update({ where: { id: employeeId, organizationId }, data: updateData, select: EMS_EMPLOYEE_SELECT });
       await this.resolvePendingAssignments(tx, organizationId);
       return result;

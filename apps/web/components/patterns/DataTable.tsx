@@ -32,6 +32,10 @@ interface DataTableBaseProps<T> {
   columns: DataTableColumn<T>[];
   getRowId: (row: T) => string;
   searchText?: (row: T) => string;
+  /** Optional ranked search, used instead of searchText: lower ranks first, null hides the row. Column sorting still wins. */
+  searchRank?: (row: T, query: string) => number | null;
+  /** Visible label of the search box, e.g. to say which fields it looks at. */
+  searchLabel?: string;
   pageSize?: number;
   rowActions?: (row: T) => ReactNode;
   loading?: boolean;
@@ -60,6 +64,8 @@ export function DataTable<T>({
   columns,
   getRowId,
   searchText,
+  searchRank,
+  searchLabel,
   filters = [],
   matchesFilters,
   dateRange = false,
@@ -77,9 +83,18 @@ export function DataTable<T>({
     ? Math.max(1, Math.floor(pageSize))
     : 10;
   const query = values.search.trim().toLocaleLowerCase();
-  const filtered = rows.filter(
+  const ranked =
+    query && searchRank
+      ? rows
+          .map((row, index) => ({ row, index, rank: searchRank(row, query) }))
+          .filter((r): r is { row: T; index: number; rank: number } => r.rank !== null)
+          .sort((a, b) => a.rank - b.rank || a.index - b.index)
+          .map((r) => r.row)
+      : rows;
+  const filtered = ranked.filter(
     (row) =>
       (!query ||
+        searchRank ||
         !searchText ||
         searchText(row).toLocaleLowerCase().includes(query)) &&
       (!matchesFilters || matchesFilters(row, values)),
@@ -109,9 +124,10 @@ export function DataTable<T>({
   const shown = sorted.slice(current * size, (current + 1) * size);
   return (
     <div className="space-y-4">
-      {searchText || filters.length || dateRange ? (
+      {searchText || searchRank || filters.length || dateRange ? (
         <FilterBar
-          searchable={!!searchText}
+          searchable={!!(searchText || searchRank)}
+          searchLabel={searchLabel}
           value={values}
           filters={filters}
           dateRange={dateRange}

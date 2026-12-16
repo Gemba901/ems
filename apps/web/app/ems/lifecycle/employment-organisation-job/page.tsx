@@ -19,6 +19,7 @@ import { useEmsHome } from "@/components/ems/EmsBreadcrumbs";
 import { EMPLOYMENT_QUERY_KEY, EmsEmploymentService } from "@/services/ems-employment.service";
 import { EmploymentRecordCard } from "@/components/ems/employment/EmploymentRecordCard";
 import { JobDescriptionLibrary } from "@/components/ems/employment/JobDescriptionLibrary";
+import { personSearchRank } from "@/components/ems/employment/people-search";
 import type { EmploymentPerson, JdStatus, RenewalStatus } from "@/components/ems/employment/employment-types";
 import {
   JD_STATUS_LABELS, JD_STATUS_TONES, RENEWAL_LABELS, calendarDay, daysRemainingLabel, renewalLabel, renewalTone,
@@ -112,7 +113,8 @@ function ManagerView({ hod }: { hod: boolean }) {
               error={query.error?.message}
               onRetry={() => query.refetch()}
               emptyTitle="No people match"
-              searchText={(p) => [p.name, p.employeeCode, p.jobTitle, p.department?.name, p.manager].filter(Boolean).join(" ")}
+              searchRank={(p, q) => personSearchRank(q, p)}
+              searchLabel="Search by name or employee code"
               filters={[
                 ...(hod ? [] : [{ id: "department", label: "Department", options: departmentOptions(all) }]),
                 { id: "renewal", label: "Renewal", options: [

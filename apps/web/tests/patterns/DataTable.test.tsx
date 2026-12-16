@@ -158,3 +158,18 @@ test("numeric sorting preserves input and filter-only tables omit search", async
   expect(cells.map((c) => c.textContent)).toEqual(["2", "10", "Missing"]);
   expect(data.map((r) => r.id)).toEqual(["a", "b", "c"]);
 });
+test("ranked search hides non-matches and lists better matches first", async () => {
+  const user = userEvent.setup();
+  render(
+    <DataTable
+      {...props}
+      searchText={undefined}
+      searchRank={(r, q) => (r.name.toLowerCase() === q ? 0 : r.name.toLowerCase().includes(q) ? 1 : null)}
+      searchLabel="Search by name"
+      rows={[...rows, { id: "4", name: "Bra", status: "OPEN", date: "2026-10-30" }]}
+    />,
+  );
+  await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "bra");
+  const cells = screen.getAllByRole("cell").map((c) => c.textContent);
+  expect(cells).toEqual(["Bra", "Bravo"]);
+});

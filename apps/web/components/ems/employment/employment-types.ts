@@ -49,6 +49,8 @@ export interface EmploymentRecord {
   employeeCode: string | null;
   employmentStatus: string;
   can: EmploymentPermissions;
+  /** Today in the company's time zone ("YYYY-MM-DD"), the latest allowed effective date. */
+  today: string | null;
   contract: {
     employmentType: string | null;
     dateJoined: string | null;

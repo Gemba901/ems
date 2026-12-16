@@ -12,6 +12,25 @@ export type ContractStatus = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The organisation's time zone when none is set, matching the Organization.timeZone default. */
+export const DEFAULT_TIME_ZONE = 'Africa/Nairobi';
+
+/**
+ * Today's calendar day in the company's time zone, as midnight UTC (the value a @db.Date column holds).
+ * Kenya is UTC+3, so between midnight and 3 am the UTC date is still yesterday.
+ */
+export function companyToday(timeZone?: string | null, now: Date = new Date()): Date {
+  let zone = timeZone || DEFAULT_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+  } catch {
+    zone = DEFAULT_TIME_ZONE;
+  }
+  const parts = new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)!.value;
+  return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00.000Z`);
+}
+
 /** Calendar day (UTC) as a day number, so time of day never shifts the count. */
 function dayNumber(date: Date): number {
   return Math.floor(

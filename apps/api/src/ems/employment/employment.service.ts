@@ -13,7 +13,7 @@ import { EmsService } from '../ems.service';
 import { ACTIVE_EMPLOYMENT_STATUSES, isActiveEmployment } from '../employment-status';
 import { isReportingBody, REPORTING_BODIES, reportingBodyLabel } from '../reporting-bodies';
 import { retryOnboardingTransaction } from '../onboarding-transaction';
-import { contractStatus } from './contract-status';
+import { companyToday, contractStatus } from './contract-status';
 import { backdatedReportingProblem } from './reporting-order';
 import { displayJobTitle, holdsPosition, positionKey } from './position-key';
 import {
@@ -72,7 +72,6 @@ function currentReporting(p: Person): { value: string | null; label: string | nu
 
 /** "YYYY-MM-DD" → midnight UTC, the value a @db.Date column holds. */
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const todayUtc = () => day(new Date().toISOString().slice(0, 10));
 const isoDay = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
 
 /** Where an employee reads and acknowledges their JD (the page shows their own record). */
@@ -93,6 +92,12 @@ export class EmsEmploymentService {
       select: { id: true, departmentId: true },
     });
     return { organizationId, userId, role, employeeId: own?.id ?? null, departmentId: own?.departmentId ?? null };
+  }
+
+  /** Today in the company's time zone, so late-night work in Kenya doesn't count as yesterday. */
+  private async today(organizationId: string) {
+    const org = await this.db.organization.findUnique({ where: { id: organizationId }, select: { timeZone: true } });
+    return companyToday(org?.timeZone);
   }
 
   private async person(db: Prisma.TransactionClient | PrismaService, organizationId: string, employeeId: string) {
@@ -116,7 +121,8 @@ export class EmsEmploymentService {
     const can = employmentPermissions(viewer, person);
     requirePermission(can.view, 'You can only see your own record or, as a HOD, your department.');
 
-    const [contract, history, jd, issues] = await Promise.all([
+    const [today, contract, history, jd, issues] = await Promise.all([
+      this.today(organizationId),
       this.db.emsEmploymentContract.findFirst({ where: { employeeId, organizationId } }),
       this.db.emsReportingChange.findMany({
         where: { employeeId, organizationId },
@@ -139,6 +145,8 @@ export class EmsEmploymentService {
       employeeCode: person.employeeCode,
       employmentStatus: person.employmentStatus,
       can,
+      /** Today in the company's time zone, the latest allowed effective date. */
+      today: isoDay(today),
       contract: {
         employmentType: person.employmentType,
         dateJoined: isoDay(person.dateJoined),
@@ -146,7 +154,7 @@ export class EmsEmploymentService {
         startDate: isoDay(contract?.startDate),
         endDate: isoDay(contract?.endDate),
         // No contract recorded yet: no status rather than "No end date".
-        ...(contract ? contractStatus(contract.endDate) : { renewalStatus: null, daysRemaining: null }),
+        ...(contract ? contractStatus(contract.endDate, today) : { renewalStatus: null, daysRemaining: null }),
       },
       reporting: {
         department: person.department,
@@ -230,7 +238,7 @@ export class EmsEmploymentService {
     ]);
     const contractOf = new Map(contracts.map((c) => [c.employeeId, c]));
     const jdOf = new Map(jds.map((jd) => [`${jd.departmentId}\u0000${jd.positionKey}`, jd.versions[0] ?? null]));
-    const today = todayUtc();
+    const today = await this.today(organizationId);
 
     return people.map((p) => {
       const contract = contractOf.get(p.id);
@@ -321,7 +329,7 @@ export class EmsEmploymentService {
     if (dto.reporting === undefined && dto.departmentId === undefined)
       throw new BadRequestException('Choose a new manager or department.');
     const effectiveDate = day(dto.effectiveDate);
-    if (effectiveDate > todayUtc()) throw new BadRequestException('The effective date cannot be in the future.');
+    if (effectiveDate > (await this.today(organizationId))) throw new BadRequestException('The effective date cannot be in the future.');
 
     await retryOnboardingTransaction(() =>
       this.db.$transaction(async (tx) => {

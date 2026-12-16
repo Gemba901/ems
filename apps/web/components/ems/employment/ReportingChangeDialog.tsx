@@ -49,7 +49,9 @@ function ReportingChangeForm({ record, onDone }: { record: EmploymentRecord; onD
   const currentDepartment = reporting.department?.id ?? "";
   const [manager, setManager] = useState(currentManager);
   const [department, setDepartment] = useState(currentDepartment);
-  const [effectiveDate, setEffectiveDate] = useState(todayInput());
+  // The company's day from the API, so "today" doesn't depend on the browser's clock or time zone.
+  const today = record.today || todayInput();
+  const [effectiveDate, setEffectiveDate] = useState(today);
   // History comes newest first; a change can't be dated before the latest one (the API refuses it too).
   const latestEffective = reporting.history[0]?.effectiveDate || undefined;
   const [reason, setReason] = useState("");
@@ -70,7 +72,6 @@ function ReportingChangeForm({ record, onDone }: { record: EmploymentRecord; onD
 
   const managerChanged = can.changeManager && manager !== currentManager && manager !== "";
   const departmentChanged = can.changeDepartment && department !== currentDepartment && department !== "";
-  const today = todayInput();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

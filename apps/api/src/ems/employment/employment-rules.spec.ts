@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Role } from 'src/common/enum/role.enum';
-import { contractStatus } from './contract-status';
+import { companyToday, contractStatus } from './contract-status';
 import { backdatedReportingProblem } from './reporting-order';
 import { holdsPosition, positionKey, displayJobTitle } from './position-key';
 import {
@@ -11,6 +11,25 @@ import {
 } from './employment-access';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+describe('companyToday', () => {
+  it('uses the company time zone, so 1 am in Nairobi is already the next day', () => {
+    const lateNight = new Date('2026-12-15T22:30:00.000Z'); // 01:30 on 16 Dec in Nairobi
+    expect(companyToday('Africa/Nairobi', lateNight)).toEqual(d('2026-12-16'));
+    expect(companyToday('UTC', lateNight)).toEqual(d('2026-12-15'));
+  });
+
+  it('falls back to Nairobi when the time zone is missing or unknown', () => {
+    const lateNight = new Date('2026-12-15T22:30:00.000Z');
+    expect(companyToday(null, lateNight)).toEqual(d('2026-12-16'));
+    expect(companyToday('Not/AZone', lateNight)).toEqual(d('2026-12-16'));
+  });
+
+  it('counts contract days from the company day', () => {
+    const lateNight = new Date('2026-12-15T22:30:00.000Z');
+    expect(contractStatus(d('2026-12-16'), companyToday('Africa/Nairobi', lateNight)).daysRemaining).toBe(0);
+  });
+});
 
 describe('contractStatus', () => {
   const today = new Date('2026-12-07T15:30:00.000Z');

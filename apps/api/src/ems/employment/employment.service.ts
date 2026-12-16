@@ -14,6 +14,7 @@ import { ACTIVE_EMPLOYMENT_STATUSES, isActiveEmployment } from '../employment-st
 import { isReportingBody, REPORTING_BODIES, reportingBodyLabel } from '../reporting-bodies';
 import { retryOnboardingTransaction } from '../onboarding-transaction';
 import { contractStatus } from './contract-status';
+import { backdatedReportingProblem } from './reporting-order';
 import { displayJobTitle, holdsPosition, positionKey } from './position-key';
 import {
   canManageJobDescriptionsFor,
@@ -336,6 +337,15 @@ export class EmsEmploymentService {
         if (managerChanges)
           requirePermission(can.changeManager, 'Only HR, or the HOD of this department, can change the manager.');
         if (departmentChanges) requirePermission(can.changeDepartment, 'Only HR can move someone to another department.');
+
+        // Only the latest-dated change can become "current"; refuse one dated before it.
+        const latest = await tx.emsReportingChange.findFirst({
+          where: { organizationId, employeeId },
+          orderBy: { effectiveDate: 'desc' },
+          select: { effectiveDate: true },
+        });
+        const outOfOrder = backdatedReportingProblem(isoDay(effectiveDate)!, isoDay(latest?.effectiveDate));
+        if (outOfOrder) throw new BadRequestException(outOfOrder);
 
         const data: Prisma.EmployeeUncheckedUpdateInput = {};
         let toReporting = before;

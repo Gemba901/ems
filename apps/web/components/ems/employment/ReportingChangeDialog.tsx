@@ -14,7 +14,7 @@ import { ErrorState } from "@/components/patterns/ErrorState";
 import { useAuthStore } from "@/store/auth.store";
 import { EMPLOYMENT_QUERY_KEY, EmsEmploymentService } from "@/services/ems-employment.service";
 import type { EmploymentRecord, ReportingChangeInput } from "./employment-types";
-import { todayInput } from "./renewal-status";
+import { calendarDay, todayInput } from "./renewal-status";
 
 interface Props {
   record: EmploymentRecord;
@@ -50,6 +50,8 @@ function ReportingChangeForm({ record, onDone }: { record: EmploymentRecord; onD
   const [manager, setManager] = useState(currentManager);
   const [department, setDepartment] = useState(currentDepartment);
   const [effectiveDate, setEffectiveDate] = useState(todayInput());
+  // History comes newest first; a change can't be dated before the latest one (the API refuses it too).
+  const latestEffective = reporting.history[0]?.effectiveDate || undefined;
   const [reason, setReason] = useState("");
 
   const options = useQuery({
@@ -115,8 +117,10 @@ function ReportingChangeForm({ record, onDone }: { record: EmploymentRecord; onD
           </NativeSelect>
         </FormField>
       )}
-      <FormField label="Effective date" required description="The day the change took or takes effect. It can't be later than today.">
-        <Input type="date" value={effectiveDate} max={today} required onChange={(e) => setEffectiveDate(e.target.value)} disabled={save.isPending} />
+      <FormField label="Effective date" required description={latestEffective
+        ? `The day the change took effect. It must be between ${calendarDay(latestEffective)} (the latest change) and today.`
+        : "The day the change took effect. It can't be later than today."}>
+        <Input type="date" value={effectiveDate} min={latestEffective} max={today} required onChange={(e) => setEffectiveDate(e.target.value)} disabled={save.isPending} />
       </FormField>
       <FormField label="Reason" description="Optional. Shown in the reporting history.">
         <Textarea value={reason} maxLength={500} rows={3} onChange={(e) => setReason(e.target.value)} disabled={save.isPending} />

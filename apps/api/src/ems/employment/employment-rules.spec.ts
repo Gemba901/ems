@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Role } from 'src/common/enum/role.enum';
 import { contractStatus } from './contract-status';
+import { backdatedReportingProblem } from './reporting-order';
 import { holdsPosition, positionKey, displayJobTitle } from './position-key';
 import {
   canManageJobDescriptionsFor,
@@ -80,5 +81,17 @@ describe('employment access', () => {
     expect(jobDescriptionScope(viewer(Role.HOD))).toEqual({ departmentId: 'd1' });
     expect(() => jobDescriptionScope(viewer(Role.EMPLOYEE))).toThrow(ForbiddenException);
     expect(canManageJobDescriptionsFor(viewer(Role.HOD), 'd2')).toBe(false);
+  });
+});
+
+describe('back-dated reporting changes', () => {
+  it('allows the first change, a same-day change and a later one', () => {
+    expect(backdatedReportingProblem('2026-03-01', null)).toBeNull();
+    expect(backdatedReportingProblem('2026-04-10', '2026-04-10')).toBeNull();
+    expect(backdatedReportingProblem('2026-05-01', '2026-04-10')).toBeNull();
+  });
+  it('refuses a change dated before the latest one, naming that date', () => {
+    expect(backdatedReportingProblem('2026-03-01', '2026-04-10')).toBe(
+      'The latest reporting change took effect on 10 Apr 2026. Use that date or a later one, so the history stays in order.');
   });
 });

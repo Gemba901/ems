@@ -202,4 +202,22 @@ describe('buildSnapshot', () => {
     const c = buildSnapshot({ ...base, official: [official(sep, 1)] });
     expect(fingerprint(a)).not.toBe(fingerprint(c));
   });
+
+  it('matches a snapshot read back from jsonb with its keys reordered', () => {
+    const a = buildSnapshot({ ...base, official: [official(sep, 90)] });
+    // jsonb orders keys by length, then bytewise; reversing is enough to differ.
+    const reorder = (v: unknown): unknown =>
+      Array.isArray(v)
+        ? v.map(reorder)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(
+              Object.entries(v as Record<string, unknown>)
+                .reverse()
+                .map(([k, x]) => [k, reorder(x)]),
+            )
+          : v;
+    const stored = reorder(JSON.parse(JSON.stringify(a)));
+    expect(JSON.stringify(stored)).not.toBe(JSON.stringify(a));
+    expect(fingerprint(stored)).toBe(fingerprint(a));
+  });
 });

@@ -64,3 +64,11 @@ ENV PORT=3001
 
 # Start the NestJS application
 CMD ["node", "apps/api/dist/main.js"]
+
+# Stage 5: Migration runner. CI runs this once per deploy, before swapping the API
+# container. Built FROM runner so it reuses every API layer and only adds prisma/.
+FROM runner AS migrator
+COPY --from=sourcer --chown=nestjs:nestjs /app/packages/db/prisma ./packages/db/prisma
+COPY --from=sourcer --chown=nestjs:nestjs /app/packages/db/prisma.config.ts ./packages/db/prisma.config.ts
+WORKDIR /app/packages/db
+CMD ["node_modules/.bin/prisma", "migrate", "deploy"]

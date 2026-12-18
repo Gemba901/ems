@@ -53,12 +53,25 @@ jobs:
         with:
           context: .
           file: apps/api/Dockerfile
+          # The last stage is now "migrator"; the API image is "runner".
+          target: runner
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:${{ steps.vars.outputs.channel }}
           cache-from: type=gha,scope=api-${{ steps.vars.outputs.channel }}
           cache-to: type=gha,mode=max,scope=api-${{ steps.vars.outputs.channel }}
+
+      # Same layers as the API image plus packages/db/prisma, so this is quick.
+      - name: Build and push migration image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrator
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}-migrate
+          cache-from: type=gha,scope=api-${{ steps.vars.outputs.channel }}
 
   deploy-api:
     name: Deploy API to VPS (${{ github.ref_name }})
@@ -79,11 +92,13 @@ jobs:
             echo "port=5000"                  >> "$GITHUB_OUTPUT"
             echo "memory=2g"                  >> "$GITHUB_OUTPUT"
             echo "envfile=/home/deploy/.env"  >> "$GITHUB_OUTPUT"
+            echo "db=gemba_prod"              >> "$GITHUB_OUTPUT"
           else
             echo "name=gemba-api-staging"             >> "$GITHUB_OUTPUT"
             echo "port=5001"                          >> "$GITHUB_OUTPUT"
             echo "memory=1g"                          >> "$GITHUB_OUTPUT"
             echo "envfile=/home/deploy/.env.staging"  >> "$GITHUB_OUTPUT"
+            echo "db=gemba_staging"                   >> "$GITHUB_OUTPUT"
           fi
 
       - name: Pull and restart container
@@ -92,6 +107,9 @@ jobs:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_REF: ${{ env.IMAGE }}:${{ github.sha }}
+          MIGRATE_REF: ${{ env.IMAGE }}:${{ github.sha }}-migrate
+          DB_NAME: ${{ steps.cfg.outputs.db }}
+          SHA: ${{ github.sha }}
           NAME: ${{ steps.cfg.outputs.name }}
           HOST_PORT: ${{ steps.cfg.outputs.port }}
           MEMORY: ${{ steps.cfg.outputs.memory }}
@@ -101,7 +119,7 @@ jobs:
           username: deploy
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
-          envs: GHCR_USER,GHCR_TOKEN,IMAGE_REF,NAME,HOST_PORT,MEMORY,ENV_FILE
+          envs: GHCR_USER,GHCR_TOKEN,IMAGE_REF,MIGRATE_REF,DB_NAME,SHA,NAME,HOST_PORT,MEMORY,ENV_FILE
           script_stop: true
           script: |
             set -eu
@@ -109,7 +127,22 @@ jobs:
             # The job token expires when the job ends; log out anyway so nothing lingers.
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull "$IMAGE_REF"
+            docker pull "$MIGRATE_REF"
             docker logout ghcr.io
+
+            # Back up before touching the schema; keep the newest 10 per database.
+            mkdir -p ~/backups
+            BACKUP=~/backups/${DB_NAME}_$(date +%F_%H%M%S)_$(echo "$SHA" | cut -c1-7).dump
+            docker exec gemba-db pg_dump -U gemba -Fc "$DB_NAME" > "$BACKUP"
+            test -s "$BACKUP"
+            echo "Backup: $BACKUP ($(du -h "$BACKUP" | cut -f1))"
+            ls -1t ~/backups/${DB_NAME}_*.dump | tail -n +11 | xargs -r rm --
+
+            # Migrate while the old container still serves. On failure, set -e stops
+            # here and the old container keeps running. Migrations must therefore
+            # work with the previous code for the few seconds before the swap.
+            docker run --rm --network gemba --env-file "$ENV_FILE" "$MIGRATE_REF"
+            docker rmi "$MIGRATE_REF" || true
 
             # Remember what was running so a rollback is one command.
             PREV=$(docker inspect --format '{{.Config.Image}}' "$NAME" 2>/dev/null || echo none)
@@ -142,4 +175,6 @@ jobs:
             echo "Health check FAILED. Last logs:"
             docker logs --tail 50 "$NAME" || true
             echo "Roll back with: docker rm -f $NAME && docker run ... $PREV"
+            echo "Rolling back the image does not undo migrations. Schema rollback, if needed:"
+            echo "  docker exec -i gemba-db pg_restore -U gemba -d $DB_NAME --clean --if-exists < $BACKUP"
             exit 1

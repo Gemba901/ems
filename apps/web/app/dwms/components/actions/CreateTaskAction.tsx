@@ -16,6 +16,7 @@ import {
 import {
   DwmsService,
   getDwmsErrorMessage,
+  type DwmsAssignedTaskForEdit,
   type DwmsEmployeeOption,
   type DwmsFrequency,
   type DwmsPriority,
@@ -141,6 +142,27 @@ const TASK_STAGE_HELP: Record<string, FormHelpContent> = {
   },
 };
 
+const EDIT_REVIEW_HELP: FormHelpContent = {
+  title: "Review",
+  options: [
+    {
+      label: "Check",
+      description:
+        "Confirm the owner, schedule, priority, approver and evidence requirements.",
+    },
+    {
+      label: "Progress",
+      description:
+        "Work already recorded on the task is kept. Occurrences nobody has started are rebuilt from the new schedule.",
+    },
+    {
+      label: "Save changes",
+      description:
+        "Update the task. The assignee gets a notification. If you change the assignee, both people are told.",
+    },
+  ],
+};
+
 function formatDesignationLabel(designation?: string | null) {
   if (!designation) return "Employee";
   return designation;
@@ -247,39 +269,74 @@ function getHolidayName(dateKey: string) {
     (holiday) => holiday.date === dateKey,
   )?.name;
 }
-export default function CreateTaskAction() {
+type CreateTaskActionProps = {
+  // When set, the form edits this task instead of assigning a new one
+  editTask?: DwmsAssignedTaskForEdit;
+  // Where to go after saving an edit
+  returnTo?: string;
+};
+
+export default function CreateTaskAction({
+  editTask,
+  returnTo,
+}: CreateTaskActionProps = {}) {
   const router = useRouter();
   const { accessToken, user } = useAuthStore();
   const organizationToday = getOrganizationTodayKey(user?.organizationTimeZone);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [assignedToId, setAssignedToId] = useState("");
+  const isEditing = Boolean(editTask);
+  // An edited task may already be past its original due or start date. Keeping that date is
+  // allowed; moving to another past date is not.
+  const originalDueDate = editTask?.dueDate ?? null;
+  const scheduleToday =
+    editTask?.schedule && editTask.schedule.startsOn < organizationToday
+      ? editTask.schedule.startsOn
+      : organizationToday;
+  const [title, setTitle] = useState(editTask?.title ?? "");
+  const [description, setDescription] = useState(editTask?.description ?? "");
+  const [assignedToId, setAssignedToId] = useState(
+    editTask?.assignedToId ?? "",
+  );
   const [users, setUsers] = useState<DwmsEmployeeOption[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [approverCandidates, setApproverCandidates] = useState<
     DwmsEmployeeOption[]
   >([]);
-  const [dueDate, setDueDate] = useState(organizationToday);
+  const [dueDate, setDueDate] = useState(originalDueDate ?? organizationToday);
   const [isDueDateCalendarOpen, setIsDueDateCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() =>
-    startOfMonth(new Date(`${organizationToday}T00:00:00`)),
+    startOfMonth(
+      new Date(`${originalDueDate ?? organizationToday}T00:00:00`),
+    ),
   );
   const [workingDays, setWorkingDays] =
     useState<number[]>(DEFAULT_WORKING_DAYS);
-  const [priority, setPriority] = useState<DwmsPriority>("MEDIUM");
-  const [frequency, setFrequency] = useState<DwmsFrequency>("PLANNED");
-  const [schedule, setSchedule] = useState<DwmsRecurringSchedule | null>(null);
+  const [priority, setPriority] = useState<DwmsPriority>(
+    editTask?.priority ?? "MEDIUM",
+  );
+  const [frequency, setFrequency] = useState<DwmsFrequency>(
+    editTask?.frequency ?? "PLANNED",
+  );
+  const [schedule, setSchedule] = useState<DwmsRecurringSchedule | null>(
+    editTask?.schedule ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
   const dueDateCalendarRef = useRef<HTMLDivElement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [activeStage, setActiveStage] = useState("details");
 
-  const [approvedById, setApprovedById] = useState("");
-  const [backupOwnerId, setBackupOwnerId] = useState("");
-  const [requiresCompletionDocument, setRequiresCompletionDocument] =
-    useState(false);
-  const [completionDocumentName, setCompletionDocumentName] = useState("");
+  const [approvedById, setApprovedById] = useState(
+    editTask?.approvedById ?? "",
+  );
+  const [backupOwnerId, setBackupOwnerId] = useState(
+    editTask?.backupOwnerId ?? "",
+  );
+  const [requiresCompletionDocument, setRequiresCompletionDocument] = useState(
+    editTask?.requiresCompletionDocument ?? false,
+  );
+  const [completionDocumentName, setCompletionDocumentName] = useState(
+    editTask?.completionDocumentName ?? "",
+  );
   const canAssignToAnyone = user
     ? [Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.MANAGEMENT].includes(
         user.roleLevel,
@@ -295,6 +352,7 @@ export default function CreateTaskAction() {
 
   function getDueDateBlockReason(date: Date) {
     const dateKey = toDateKey(date);
+    if (dateKey === originalDueDate) return null;
     if (dateKey < todayDateStr) return "Past date";
     const holidayName = getHolidayName(dateKey);
     if (holidayName) return holidayName;
@@ -305,10 +363,13 @@ export default function CreateTaskAction() {
   const dueDateBlockReason = dueDate
     ? getDueDateBlockReason(new Date(`${dueDate}T00:00:00`))
     : "Select a due date";
-  const activeHelp = TASK_STAGE_HELP[activeStage];
+  const activeHelp =
+    isEditing && activeStage === "review"
+      ? EDIT_REVIEW_HELP
+      : TASK_STAGE_HELP[activeStage];
   const detailsReady = Boolean(title.trim() && assignedToId);
   const scheduleReady = schedule
-    ? isRecurringScheduleReady(schedule, organizationToday)
+    ? isRecurringScheduleReady(schedule, scheduleToday)
     : Boolean(dueDate && !dueDateBlockReason);
   const completionReady =
     !requiresCompletionDocument || Boolean(completionDocumentName.trim());
@@ -504,7 +565,7 @@ export default function CreateTaskAction() {
       return;
     }
 
-    if (schedule && !isRecurringScheduleReady(schedule, organizationToday)) {
+    if (schedule && !isRecurringScheduleReady(schedule, scheduleToday)) {
       setMessage(
         "Check the repeat interval, start date, and selected days in When to do.",
       );
@@ -522,7 +583,7 @@ export default function CreateTaskAction() {
     }
 
     if (isPlanned) {
-      if (dueDate < todayDateStr) {
+      if (dueDate < todayDateStr && dueDate !== originalDueDate) {
         setMessage("Due date cannot be in the past");
         setLoading(false);
         return;
@@ -538,7 +599,7 @@ export default function CreateTaskAction() {
     submittingRef.current = true;
     try {
       const token = useAuthStore.getState().accessToken ?? "";
-      await DwmsService.createAssignedTask(token, {
+      const payload = {
         title: title.trim(),
         description,
         assignedToId,
@@ -554,7 +615,14 @@ export default function CreateTaskAction() {
         completionDocumentName: requiresCompletionDocument
           ? completionDocumentName.trim()
           : undefined,
-      });
+      };
+      if (editTask) {
+        await DwmsService.updateAssignedTask(token, editTask.id, payload);
+        setMessage("Task updated successfully!");
+        router.push(returnTo ?? "/dwms/tasks?view=by-me");
+        return;
+      }
+      await DwmsService.createAssignedTask(token, payload);
       setTitle("");
       setDescription("");
       setAssignedToId("");
@@ -570,7 +638,12 @@ export default function CreateTaskAction() {
 
       router.push("/dwms/tasks?view=by-me");
     } catch (err: unknown) {
-      setMessage(getDwmsErrorMessage(err, "Failed to create assigned task"));
+      setMessage(
+        getDwmsErrorMessage(
+          err,
+          editTask ? "Failed to save the task" : "Failed to create assigned task",
+        ),
+      );
       submittingRef.current = false;
       setLoading(false);
     }
@@ -647,8 +720,12 @@ export default function CreateTaskAction() {
         <div className="min-w-0 w-full rounded-2xl border border-border bg-card p-4 sm:p-6 lg:col-span-8">
           <form onSubmit={handleSubmit} className="space-y-6">
             <GuidedForm
-              title="Assign a task"
-              description="Start with the work and its owner, then continue one section at a time. You can go back to change your entries."
+              title={isEditing ? "Edit task" : "Assign a task"}
+              description={
+                isEditing
+                  ? "Change what is needed, then save from Review. The assignee is notified of your changes."
+                  : "Start with the work and its owner, then continue one section at a time. You can go back to change your entries."
+              }
               steps={formSteps}
               onStepChange={setActiveStage}
             >
@@ -713,7 +790,7 @@ export default function CreateTaskAction() {
                   </label>
                   <RecurrenceBuilder
                     value={schedule}
-                    today={organizationToday}
+                    today={scheduleToday}
                     allowOnce
                     workingDays={workingDays}
                     isClosedDate={(dateKey) => Boolean(getHolidayName(dateKey))}
@@ -951,7 +1028,11 @@ export default function CreateTaskAction() {
               </GuidedFormSection>
               <GuidedFormSection
                 id="review"
-                description="Check who will receive the task and what they need to do before assigning it."
+                description={
+                  isEditing
+                    ? "Check the changes before saving. Work already done on the task is kept."
+                    : "Check who will receive the task and what they need to do before assigning it."
+                }
               >
                 <GuidedFormReview
                   ready={taskReady}
@@ -997,7 +1078,15 @@ export default function CreateTaskAction() {
                   disabled={loading}
                   className="mt-2 flex w-full cursor-pointer select-none items-center justify-center gap-2 rounded-md border border-border bg-primary py-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                 >
-                  <span>{loading ? "Assigning..." : "Assign task"}</span>
+                  <span>
+                    {isEditing
+                      ? loading
+                        ? "Saving..."
+                        : "Save changes"
+                      : loading
+                        ? "Assigning..."
+                        : "Assign task"}
+                  </span>
                 </Button>
               </GuidedFormSection>
             </GuidedForm>

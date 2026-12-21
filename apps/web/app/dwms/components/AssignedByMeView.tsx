@@ -15,7 +15,7 @@ import {
   getDwmsErrorMessage,
   type DwmsAssignedTaskHistoryItem,
 } from "@/services/dwms.service";
-import { Clock, Paperclip, PlusCircle, Repeat } from "lucide-react";
+import { Clock, Paperclip, Pencil, PlusCircle, Repeat } from "lucide-react";
 import {
   formatOrganizationDate,
   isTodayInOrganizationTimeZone,
@@ -170,6 +170,10 @@ export default function AssignedByMeView({ rightContent }: { rightContent: React
     );
     const completedOrSubmitted =
       task.status === "DONE" || task.status === "APPROVAL_PENDING";
+    const editable =
+      Boolean(task.taskId) &&
+      !completedOrSubmitted &&
+      task.status !== "NOT_APPLICABLE";
     return (
       <article
         onClick={() => openTaskDetails(task)}
@@ -195,11 +199,24 @@ export default function AssignedByMeView({ rightContent }: { rightContent: React
               {task.acknowledgedAt ? "Acknowledged" : "Not acknowledged"}
             </p>
           </div>
-          <span
-            className={`shrink-0 rounded-lg px-2 py-1 text-xs font-medium ${getStatusBadgeColor(task.status)}`}
-          >
-            {formatLabel(task.status)}
-          </span>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <span
+              className={`rounded-lg px-2 py-1 text-xs font-medium ${getStatusBadgeColor(task.status)}`}
+            >
+              {formatLabel(task.status)}
+            </span>
+            {editable && (
+              <Link
+                href={`/dwms/actions/edit/${task.taskId}?returnTo=${encodeURIComponent("/dwms/tasks?view=by-me")}`}
+                onClick={(event) => event.stopPropagation()}
+                aria-label={`Edit ${task.title}`}
+                className="inline-flex min-h-8 items-center gap-1 rounded px-1 text-xs font-medium text-info hover:underline focus-visible:outline-2 focus-visible:outline-info"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Edit
+              </Link>
+            )}
+          </div>
         </div>
         {task.description && (
           <p className="line-clamp-1 break-words text-xs text-muted-foreground">

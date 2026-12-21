@@ -18,6 +18,7 @@ import {
 } from 'db';
 import {
   CreateAssignedTaskDto,
+  UpdateAssignedTaskDto,
   UpdateProgressDto,
   CompleteAssignedTaskDto,
   CreateTaskInstanceCommentDto,
@@ -2082,15 +2083,23 @@ export abstract class DwmsTaskService extends DwmsBaseService {
     };
   }
 
-  async createAssignedTask(
+  // Checks shared by creating and editing an assigned task. When editing, `previous` holds the
+  // task's current values: a due date or start date that is unchanged may already be in the past,
+  // and the assignee, approver and backup owner are only re-checked when they change.
+  private async validateAssignedTaskInput(
     user: UserPayload,
-    dto: CreateAssignedTaskInput,
-    options: { notifyAssignee?: boolean; systemGenerated?: boolean } = {},
+    dto: CreateAssignedTaskDto,
+    options: {
+      systemGenerated?: boolean;
+      previous?: {
+        dueDate: Date | null;
+        ownerId: string | null;
+        approvedById: string | null;
+        backupOwnerId: string | null;
+      };
+    } = {},
   ) {
-    const employee = options.systemGenerated
-      ? null
-      : await this.getEmployee(user.userId, user.organizationId);
-
+    const previous = options.previous;
     const title = dto.title?.trim();
     if (!title) throw new BadRequestException('Task title is required');
 
@@ -2130,15 +2139,22 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         throw new BadRequestException('Due date must be a valid date');
       }
 
-      const timeZone = await this.getOrganizationTimeZone(user.organizationId);
-      const today = getCurrentUtcDateInTimeZone(timeZone);
-      if (selectedDate < today) {
-        throw new BadRequestException('Due date cannot be in the past');
+      const unchanged =
+        !!previous?.dueDate &&
+        toUtcDateOnly(previous.dueDate).getTime() === selectedDate.getTime();
+      if (!unchanged) {
+        const timeZone = await this.getOrganizationTimeZone(
+          user.organizationId,
+        );
+        const today = getCurrentUtcDateInTimeZone(timeZone);
+        if (selectedDate < today) {
+          throw new BadRequestException('Due date cannot be in the past');
+        }
+        await this.assertDueDateIsOfficeOpen(
+          user.organizationId,
+          dto.dueDate.slice(0, 10),
+        );
       }
-      await this.assertDueDateIsOfficeOpen(
-        user.organizationId,
-        dto.dueDate.slice(0, 10),
-      );
       dueDate = selectedDate;
     }
 
@@ -2149,16 +2165,33 @@ export abstract class DwmsTaskService extends DwmsBaseService {
       throw new BadRequestException('Assignee not found');
     }
 
-    const { users: assignees } = options.systemGenerated
-      ? { users: [{ id: dto.assignedToId }] }
-      : await this.listReportees(user);
-    if (!assignees.some((candidate) => candidate.id === dto.assignedToId)) {
+    const isDailyOrWeekly =
+      frequency === TaskFrequency.DAILY || frequency === TaskFrequency.WEEKLY;
+    const backupOwnerId = isDailyOrWeekly ? (dto.backupOwnerId ?? null) : null;
+    const ownerChanged = !previous || previous.ownerId !== dto.assignedToId;
+    const backupChanged =
+      !!backupOwnerId && (!previous || previous.backupOwnerId !== backupOwnerId);
+
+    let assignees: { id: string }[] = [];
+    if (ownerChanged || backupChanged) {
+      ({ users: assignees } = options.systemGenerated
+        ? { users: [{ id: dto.assignedToId }] }
+        : await this.listReportees(user));
+    }
+    if (
+      ownerChanged &&
+      !assignees.some((candidate) => candidate.id === dto.assignedToId)
+    ) {
       throw new ForbiddenException('You cannot assign tasks to this employee');
     }
 
-    if (dto.approvedById) {
+    const approvedById = dto.approvedById ?? null;
+    if (
+      approvedById &&
+      (ownerChanged || !previous || previous.approvedById !== approvedById)
+    ) {
       await this.validateDwmsEmployee(
-        dto.approvedById,
+        approvedById,
         user.organizationId,
         'Approver must belong to the current organization',
       );
@@ -2166,35 +2199,14 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         user,
         dto.assignedToId,
       );
-      if (!approvers.some((candidate) => candidate.id === dto.approvedById)) {
+      if (!approvers.some((candidate) => candidate.id === approvedById)) {
         throw new BadRequestException(
           'Select an eligible approver for this assignee',
         );
       }
     }
 
-    const activity = dto.activityId
-      ? await this.prisma.activity.findFirst({
-          where: { id: dto.activityId, organizationId: user.organizationId },
-          select: { id: true, frequency: true, mainDepartmentId: true },
-        })
-      : null;
-    if (dto.activityId && !activity) {
-      throw new BadRequestException(
-        'Activity must belong to the current organization',
-      );
-    }
-
-    const ownerName =
-      `${ownerEmployee.firstName} ${ownerEmployee.lastName}`.trim();
-    const assignedByName = options.systemGenerated
-      ? null
-      : `${employee!.firstName} ${employee!.lastName}`.trim();
-
-    const isDailyOrWeekly =
-      frequency === TaskFrequency.DAILY || frequency === TaskFrequency.WEEKLY;
-    const backupOwnerId = isDailyOrWeekly ? (dto.backupOwnerId ?? null) : null;
-    if (backupOwnerId) {
+    if (backupChanged) {
       await this.validateDwmsEmployee(
         backupOwnerId,
         user.organizationId,
@@ -2214,6 +2226,60 @@ export abstract class DwmsTaskService extends DwmsBaseService {
         'Document name is required when completion document is required',
       );
     }
+
+    return {
+      title,
+      frequency,
+      structuredRecurrence,
+      dueDate,
+      ownerEmployee,
+      approvedById,
+      backupOwnerId,
+      requiresCompletionDocument,
+      completionDocumentName,
+    };
+  }
+
+  async createAssignedTask(
+    user: UserPayload,
+    dto: CreateAssignedTaskInput,
+    options: { notifyAssignee?: boolean; systemGenerated?: boolean } = {},
+  ) {
+    const employee = options.systemGenerated
+      ? null
+      : await this.getEmployee(user.userId, user.organizationId);
+
+    const {
+      title,
+      frequency,
+      structuredRecurrence,
+      dueDate,
+      ownerEmployee,
+      backupOwnerId,
+      requiresCompletionDocument,
+      completionDocumentName,
+    } = await this.validateAssignedTaskInput(user, dto, {
+      systemGenerated: options.systemGenerated,
+    });
+
+    const activity = dto.activityId
+      ? await this.prisma.activity.findFirst({
+          where: { id: dto.activityId, organizationId: user.organizationId },
+          select: { id: true, frequency: true, mainDepartmentId: true },
+        })
+      : null;
+    if (dto.activityId && !activity) {
+      throw new BadRequestException(
+        'Activity must belong to the current organization',
+      );
+    }
+
+    const ownerName =
+      `${ownerEmployee.firstName} ${ownerEmployee.lastName}`.trim();
+    const assignedByName = options.systemGenerated
+      ? null
+      : `${employee!.firstName} ${employee!.lastName}`.trim();
+
     const task = await this.prisma.task.create({
       data: {
         title,
@@ -2287,6 +2353,323 @@ export abstract class DwmsTaskService extends DwmsBaseService {
     }
 
     return { message: 'Assigned task created', task };
+  }
+
+  // Only the person who assigned a task edits it, and only until it is completed. Tasks created by
+  // other modules (Kaizen, SGA, 5S) are edited at their source.
+  private async findAssignedTaskForEditing(
+    user: UserPayload,
+    taskId: string,
+  ) {
+    const employee = await this.getEmployee(user.userId, user.organizationId);
+    const task = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        assignedById: employee.id,
+        isAdhoc: true,
+        sourceModule: null,
+        owner: { organizationId: user.organizationId },
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found');
+    return { employee, task };
+  }
+
+  private assignedTaskLockReason(task: {
+    isActive: boolean;
+    status: TaskStatus;
+  }): string | null {
+    if (!task.isActive) return 'This task is no longer active.';
+    if (task.status === TaskStatus.DONE) return "Completed tasks can't be edited.";
+    if (task.status === APPROVAL_PENDING_STATUS) {
+      return "Tasks waiting for approval can't be edited.";
+    }
+    if (task.status === TaskStatus.NOT_APPLICABLE) {
+      return "Tasks marked not applicable can't be edited.";
+    }
+    return null;
+  }
+
+  async getAssignedTaskForEdit(user: UserPayload, taskId: string) {
+    const { task } = await this.findAssignedTaskForEditing(user, taskId);
+    const lockedReason = this.assignedTaskLockReason(task);
+    return {
+      id: task.id,
+      title: task.title,
+      description: task.description ?? '',
+      assignedToId: task.ownerId,
+      frequency: task.frequency,
+      dueDate: task.dueDate ? toIsoDate(toUtcDateOnly(task.dueDate)) : null,
+      schedule:
+        task.recurrenceUnit && task.recurrenceStartsOn
+          ? {
+              kind: 'RECURRING' as const,
+              startsOn: toIsoDate(toUtcDateOnly(task.recurrenceStartsOn)),
+              unit: task.recurrenceUnit,
+              interval: task.recurrenceInterval ?? 1,
+              weekdays: (task.recurrenceWeekdays ?? []).map(
+                (day) => WEEKDAY_CODES[day],
+              ),
+              dayOfMonth: task.recurrenceDayOfMonth ?? undefined,
+            }
+          : null,
+      priority: task.priority,
+      approvedById: task.approvedById,
+      backupOwnerId: task.backupOwnerId,
+      requiresCompletionDocument: task.requiresCompletionDocument,
+      completionDocumentName: task.completionDocumentName ?? '',
+      status: task.status,
+      canEdit: lockedReason === null,
+      lockedReason,
+    };
+  }
+
+  async updateAssignedTask(
+    user: UserPayload,
+    taskId: string,
+    dto: UpdateAssignedTaskDto,
+  ) {
+    const { employee, task } = await this.findAssignedTaskForEditing(
+      user,
+      taskId,
+    );
+    const lockedReason = this.assignedTaskLockReason(task);
+    if (lockedReason) throw new BadRequestException(lockedReason);
+
+    const {
+      title,
+      frequency,
+      structuredRecurrence,
+      dueDate,
+      ownerEmployee,
+      approvedById,
+      backupOwnerId,
+      requiresCompletionDocument,
+      completionDocumentName,
+    } = await this.validateAssignedTaskInput(user, dto, {
+      previous: {
+        dueDate: task.dueDate,
+        ownerId: task.ownerId,
+        approvedById: task.approvedById,
+        backupOwnerId: task.backupOwnerId,
+      },
+    });
+
+    const description = dto.description?.trim() || null;
+    const ownerChanged = task.ownerId !== dto.assignedToId;
+    const wasPlanned = isPlannedTaskFrequency(task.frequency);
+    const isPlanned = isPlannedTaskFrequency(frequency);
+    const priority = dto.priority ?? task.priority;
+    const timeZone = await this.getOrganizationTimeZone(user.organizationId);
+    const today = getCurrentUtcDateInTimeZone(timeZone);
+    const sameDate = (a: Date | null, b: Date | null) =>
+      (a ? toUtcDateOnly(a).getTime() : null) ===
+      (b ? toUtcDateOnly(b).getTime() : null);
+    const sameSchedule =
+      task.frequency === frequency &&
+      sameDate(task.dueDate, dueDate) &&
+      task.recurrenceUnit === (structuredRecurrence?.unit ?? null) &&
+      task.recurrenceInterval === (structuredRecurrence?.interval ?? null) &&
+      (task.recurrenceWeekdays ?? []).join(',') ===
+        (structuredRecurrence?.weekdays ?? []).join(',') &&
+      task.recurrenceDayOfMonth ===
+        (structuredRecurrence?.dayOfMonth ?? null) &&
+      sameDate(
+        task.recurrenceStartsOn,
+        structuredRecurrence?.startsOn ?? null,
+      );
+
+    const changes: string[] = [];
+    if (task.title !== title || (task.description ?? null) !== description) {
+      changes.push('details');
+    }
+    if (!sameSchedule) changes.push(isPlanned ? 'due date' : 'schedule');
+    if (task.priority !== priority) changes.push('priority');
+    if (ownerChanged) changes.push('assignee');
+    if (
+      (task.approvedById ?? null) !== approvedById ||
+      (task.backupOwnerId ?? null) !== backupOwnerId ||
+      task.requiresCompletionDocument !== requiresCompletionDocument ||
+      (task.completionDocumentName ?? '') !==
+        (requiresCompletionDocument ? completionDocumentName : '')
+    ) {
+      changes.push('completion settings');
+    }
+    if (changes.length === 0) {
+      return { message: 'No changes to save', task };
+    }
+
+    // A planned task whose new due date is ahead of today is no longer overdue
+    const clearsOverdue =
+      isPlanned &&
+      task.status === TaskStatus.OVERDUE &&
+      !!dueDate &&
+      dueDate >= today;
+    const reopenedStatus =
+      task.completionPercent > 0 ? TaskStatus.IN_PROGRESS : TaskStatus.PENDING;
+
+    const updated = await this.prisma.task.update({
+      where: { id: task.id },
+      data: {
+        title,
+        description,
+        ownerId: dto.assignedToId,
+        ownerName: `${ownerEmployee.firstName} ${ownerEmployee.lastName}`.trim(),
+        frequency,
+        recurrenceUnit: structuredRecurrence?.unit ?? null,
+        recurrenceInterval: structuredRecurrence?.interval ?? null,
+        recurrenceWeekdays: structuredRecurrence?.weekdays ?? [],
+        recurrenceDayOfMonth: structuredRecurrence?.dayOfMonth ?? null,
+        recurrenceStartsOn: structuredRecurrence?.startsOn ?? null,
+        dueDate,
+        priority,
+        approvedById,
+        backupOwnerId,
+        requiresCompletionDocument,
+        completionDocumentName: requiresCompletionDocument
+          ? completionDocumentName
+          : null,
+        ...(clearsOverdue && { status: reopenedStatus }),
+        ...(!wasPlanned &&
+          isPlanned && { status: TaskStatus.PENDING, completionPercent: 0 }),
+        ...(ownerChanged && {
+          acknowledgedAt: null,
+          ...(!task.activityId && {
+            departmentId: ownerEmployee.departmentId ?? null,
+          }),
+        }),
+      },
+    });
+
+    if (ownerChanged && task.activityId && !isPlanned) {
+      await this.prisma.employeeActivityAssignment.upsert({
+        where: {
+          employeeId_activityId: {
+            employeeId: dto.assignedToId,
+            activityId: task.activityId,
+          },
+        },
+        update: {
+          status: EmployeeActivityStatus.ACTIVE,
+          activatedAt: new Date(),
+          deactivatedAt: null,
+        },
+        create: {
+          organizationId: user.organizationId,
+          employeeId: dto.assignedToId,
+          activityId: task.activityId,
+          status: EmployeeActivityStatus.ACTIVE,
+          activatedAt: new Date(),
+        },
+      });
+    }
+
+    // Occurrences nobody has started are dropped and regenerated from the edited task. For a
+    // recurring task only today's and later ones go: past occurrences stay as history.
+    await this.prisma.taskInstance.deleteMany({
+      where: {
+        taskId: task.id,
+        status: TaskStatus.PENDING,
+        completionPercent: 0,
+        completedAt: null,
+        comments: { none: {} },
+        events: { none: {} },
+        ...(!wasPlanned && { scheduledFor: { gte: today } }),
+      },
+    });
+
+    // Occurrences already started keep their progress and take the new details and owner
+    const openInstances = await this.prisma.taskInstance.findMany({
+      where: {
+        taskId: task.id,
+        status: {
+          notIn: [
+            TaskStatus.DONE,
+            TaskStatus.NOT_APPLICABLE,
+            APPROVAL_PENDING_STATUS,
+          ],
+        },
+        ...(!wasPlanned && { scheduledFor: { gte: today } }),
+      },
+      select: { id: true, status: true, scheduledFor: true },
+    });
+
+    for (const instance of openInstances) {
+      const moveDate =
+        wasPlanned && isPlanned && dueDate && !sameDate(instance.scheduledFor, dueDate);
+      const reopen = instance.status === TaskStatus.OVERDUE && clearsOverdue;
+      await this.prisma.taskInstance.update({
+        where: { id: instance.id },
+        data: {
+          ownerId: dto.assignedToId,
+          titleSnapshot: title,
+          descriptionSnapshot: description,
+          requiresDocumentSnapshot: requiresCompletionDocument,
+          documentNameSnapshot: requiresCompletionDocument
+            ? completionDocumentName
+            : null,
+          ...(moveDate && {
+            scheduledFor: dueDate,
+            dueAt: endOfDayInTimeZone(dueDate, timeZone),
+          }),
+          ...(reopen && { status: reopenedStatus }),
+        },
+      });
+    }
+
+    const note = `Changed ${changes.join(', ')}.`;
+    const touched = await this.prisma.taskInstance.findMany({
+      where: { id: { in: openInstances.map((instance) => instance.id) } },
+      select: { id: true, status: true },
+    });
+    if (touched.length > 0) {
+      await this.prisma.taskInstanceEvent.createMany({
+        data: touched.map((instance) => ({
+          taskInstanceId: instance.id,
+          actorId: employee.id,
+          type: 'TASK_EDITED',
+          note,
+          ...(clearsOverdue && {
+            fromStatus: TaskStatus.OVERDUE,
+            toStatus: instance.status,
+          }),
+        })),
+      });
+    }
+
+    await this.refreshTaskInstances(task.id, user.organizationId);
+
+    if (ownerChanged) {
+      await this.notifications.create({
+        employeeId: dto.assignedToId,
+        type: NotificationType.ACTION_REQUIRED,
+        module: 'DWMS',
+        title: 'New Task Assigned',
+        message: `You have been assigned a new task: "${title}".`,
+        actionUrl: '/dwms/tasks',
+      });
+      if (task.ownerId) {
+        await this.notifications.create({
+          employeeId: task.ownerId,
+          type: NotificationType.INFO,
+          module: 'DWMS',
+          title: 'Task reassigned',
+          message: `"${task.title}" has been reassigned to ${updated.ownerName}.`,
+          actionUrl: '/dwms/tasks',
+        });
+      }
+    } else if (dto.assignedToId) {
+      await this.notifications.create({
+        employeeId: dto.assignedToId,
+        type: NotificationType.INFO,
+        module: 'DWMS',
+        title: 'Task updated',
+        message: `"${title}" was updated. ${note}`,
+        actionUrl: '/dwms/tasks',
+      });
+    }
+
+    return { message: 'Task updated', task: updated };
   }
 
   async getAssignedTasksForMe(user: UserPayload) {

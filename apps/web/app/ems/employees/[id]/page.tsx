@@ -20,6 +20,8 @@ import EmployeeListNav from "@/components/ems/EmployeeListNav";
 import EmployeeImportedInformation from "@/components/ems/EmployeeImportedInformation";
 import EmployeePeopleLinksCard from "@/components/ems/EmployeePeopleLinksCard";
 import EmployeeReportingCard from "@/components/ems/EmployeeReportingCard";
+import EmployeeAccessCard from "@/components/ems/EmployeeAccessCard";
+import { accessLabel } from "@/components/ems/ChangeAccessDialog";
 import EmployeeOnboardingIdentity from "@/components/ems/EmployeeOnboardingIdentity";
 import { employeeBackDestination, safeReviewReturn } from "@/components/ems/onboarding-review-navigation";
 import { TenantImage } from "@/components/files/TenantImage";
@@ -142,13 +144,6 @@ const ROLE_COLORS: Record<string, string> = {
   EMPLOYEE: "bg-muted text-muted-foreground",
 };
 
-const ROLE_OPTIONS = [
-  { id: 2, name: "ADMIN" },
-  { id: 3, name: "MANAGEMENT" },
-  { id: 6, name: "HR" },
-  { id: 4, name: "HOD" },
-  { id: 5, name: "EMPLOYEE" },
-];
 
 type Tab = "profile" | "master-data" | "dwms" | "activity";
 
@@ -180,9 +175,7 @@ export default function EmployeeDetailPage() {
   const [avatarInput, setAvatarInput] = useState("");
   const [editingPersonal, setEditingPersonal] = useState(false);
   const [personalForm, setPersonalForm] = useState({ firstName: "", lastName: "", email: "", phone: "" });
-  const [editingRole, setEditingRole] = useState(false);
   const [editingDept, setEditingDept] = useState(false);
-  const [selectedRoleId, setSelectedRoleId] = useState<number>(5);
   const [selectedDeptId, setSelectedDeptId] = useState<string>("");
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetResult, setResetResult] = useState<{ tempPassword: string; expiresInMinutes: number } | null>(null);
@@ -237,7 +230,6 @@ export default function EmployeeDetailPage() {
   const completion: CompletionResult | null = emsData?.completion ?? null;
   const userOrg = empRaw?.user?.organizations?.find((o) => o.organizationId === empRaw?.organizationId);
   const systemRole = userOrg?.role?.name?.toUpperCase() ?? "—";
-  const systemRoleId = userOrg?.role?.id ?? 5;
   const canEditAvatar = viewer?.userId === empRaw?.userId;
 
   // Initialise EMS form once
@@ -282,7 +274,6 @@ export default function EmployeeDetailPage() {
       email: employee.email ?? "",
       phone: empRaw?.phone ?? employee.phone ?? "",
     });
-    setSelectedRoleId(systemRoleId);
     setSelectedDeptId(employee.departmentId ?? "");
     setAvatarInput(employee.avatarUrl ?? "");
     setFormInitialized(true);
@@ -326,14 +317,6 @@ export default function EmployeeDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["employee", id] });
       queryClient.invalidateQueries({ queryKey: ["ems-onboarding-batch"] });
       setEditingPersonal(false);
-    },
-  });
-
-  const roleMutation = useMutation({
-    mutationFn: (roleId: number) => EmployeeService.updateRole(id!, roleId, accessToken!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["employee", id] });
-      setEditingRole(false);
     },
   });
 
@@ -408,7 +391,7 @@ export default function EmployeeDetailPage() {
               <ArrowLeft /> Back
             </Button>
             {employee?.employeeCode && <Badge variant="outline">{employee.employeeCode}</Badge>}
-            {accessToken && <EmployeeListNav employeeId={id} token={accessToken} blocked={editingPersonal || editingRole || editingDept} />}
+            {accessToken && <EmployeeListNav employeeId={id} token={accessToken} blocked={editingPersonal || editingDept} />}
           </>}
         />
 
@@ -488,7 +471,7 @@ export default function EmployeeDetailPage() {
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   {systemRole !== "—" && (
                     <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide ${ROLE_COLORS[systemRole] ?? "bg-muted text-muted-foreground"}`}>
-                      {systemRole}
+                      {accessLabel(systemRole)}
                     </span>
                   )}
                   {employee.department?.name && (
@@ -600,42 +583,14 @@ export default function EmployeeDetailPage() {
                 </div>
 
                 <div className="p-5 space-y-4">
-                  {/* Role */}
+                  {/* Access: the actual company role, read-only here; Admins use Change access (recorded in the history). */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">System Role</p>
-                      {isAdminOnly && !editingRole && (
-                        <Button variant="ghost" onClick={() => setEditingRole(true)}
-                          className="text-muted-foreground hover:text-primary transition-colors">
-                          <Pencil className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
-                    {editingRole ? (
-                      <div className="space-y-2">
-                        <NativeSelect aria-label="Role" value={selectedRoleId} onChange={(e) => setSelectedRoleId(Number(e.target.value))}
-                          className={selectCls}>
-                          {ROLE_OPTIONS.map((r) => (
-                            <option key={r.id} value={r.id}>{r.name}</option>
-                          ))}
-                        </NativeSelect>
-                        <div className="flex gap-2">
-                          <Button variant="ghost" onClick={() => setEditingRole(false)}
-                            className="flex-1 py-1.5 text-xs text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors">
-                            Cancel
-                          </Button>
-                          <Button onClick={() => roleMutation.mutate(selectedRoleId)}
-                            disabled={roleMutation.isPending}
-                            className="flex-1 py-1.5 text-xs rounded-lg disabled:opacity-50 transition-colors">
-                            {roleMutation.isPending ? "…" : "Save"}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <span className={`inline-block text-[11px] font-bold tracking-widest uppercase px-3 py-1.5 rounded-lg ${ROLE_COLORS[systemRole] ?? "bg-muted text-muted-foreground"}`}>
-                        {systemRole}
-                      </span>
-                    )}
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-2">Access</p>
+                    {isAdminOrHr && accessToken
+                      ? <EmployeeAccessCard employeeId={id} name={fullName} token={accessToken} />
+                      : <span className={`inline-block text-[11px] font-bold tracking-widest uppercase px-3 py-1.5 rounded-lg ${ROLE_COLORS[systemRole] ?? "bg-muted text-muted-foreground"}`}>
+                          {systemRole === "—" ? "—" : accessLabel(systemRole)}
+                        </span>}
                   </div>
 
                   {/* Department */}

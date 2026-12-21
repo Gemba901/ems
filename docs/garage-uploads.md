@@ -78,6 +78,60 @@ Each environment gets its own bucket and key, so staging cannot read prod
 files. The old `AWS_*` bucket variables can stay; `S3_BUCKET` takes
 precedence over them.
 
+## Local development
+
+`docker-compose.yml` runs its own Garage, so uploads work locally without
+touching the VPS. Two services do it:
+
+- `garage` runs Garage v2.6.0 in single-node mode with `infra/garage/garage.dev.toml`.
+  On first start it creates the `gemba-uploads-dev` bucket and a fixed dev key.
+  It listens on `127.0.0.1:3900`, and inside Docker it is also reachable as
+  `garage.localhost`.
+- `garage-cors` runs once, sets the CORS rule from `infra/garage/cors.json` on
+  the bucket, then exits.
+
+The dev key, secret and `rpc_secret` are public on purpose. They only work
+against this local container, which is bound to `127.0.0.1`. Never use them
+anywhere else.
+
+### Setup for each developer
+
+1. Pull the branch that includes this setup (staging or later).
+2. Check `apps/api/.env`, if you have one. It overrides `.env.example`, so:
+   - copy the five `S3_*` lines from `apps/api/.env.example` into it, or
+   - remove the old `AWS_*` bucket and key lines from it.
+
+   The `S3_*` values take precedence over `AWS_*`, so copying them is enough.
+3. Start things:
+   - **Everything in Docker:** `docker compose up`. Garage starts with the API.
+   - **API on your machine, outside Docker:** `docker compose up -d garage garage-cors`,
+     then run the API as usual.
+4. Upload a logo or document in the web app. `docker compose logs garage-cors`
+   should end with `CORS set on gemba-uploads-dev`.
+
+### Why `garage.localhost`
+
+The browser uploads straight to Garage with a presigned URL, and the signature
+covers the hostname. The API and the browser must therefore use the same
+hostname. Browsers send `*.localhost` to your own machine, and the compose
+network alias sends it to the Garage container. One URL,
+`http://garage.localhost:3900`, works from both.
+
+### Troubleshooting
+
+- **Upload fails with a network error, API outside Docker:** your system may not
+  resolve `garage.localhost` (seen on some macOS setups). Test with
+  `curl -I http://garage.localhost:3900`. If the name does not resolve, add
+  `127.0.0.1 garage.localhost` to `/etc/hosts`.
+- **403 `SignatureDoesNotMatch`:** the API and the browser are using different
+  hostnames. Keep `S3_ENDPOINT=http://garage.localhost:3900`. Do not use
+  `localhost` or `garage`.
+- **Upload stuck, then a CORS error in the browser console:** `garage-cors` did
+  not finish. Run `docker compose up garage-cors` and read its output.
+- **Still going to AWS:** `S3_ENDPOINT` is empty in your `apps/api/.env`. See step 2.
+- **Wipe local files:** `docker compose rm -sf garage && docker volume rm <project>_garage_data`,
+  or `docker compose down -v`. That also deletes the database.
+
 ## Setup steps
 
 Run these yourself. The **[VPS]** steps need SSH, so use mobile data, not

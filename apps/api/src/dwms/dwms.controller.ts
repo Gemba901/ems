@@ -30,6 +30,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   CreateAssignedTaskDto,
+  UpdateAssignedTaskDto,
   UpdateProgressDto,
   CompleteAssignedTaskDto,
   CreateTaskInstanceCommentDto,
@@ -411,6 +412,29 @@ export class DwmsController {
   @RequiresModule(ModuleType.DWMS)
   getAssignedTasksByMe(@CurrentUser() user: UserPayload) {
     return this.dwmsService.getAssignedTasksByMe(user);
+  }
+
+  @Get('assignedTasks/:id')
+  @TenantRequired()
+  @UseGuards(TrustedTenantContextGuard, JwtAuthGuard, TenantGuard, ModuleGuard)
+  @RequiresModule(ModuleType.DWMS)
+  getAssignedTaskForEdit(
+    @CurrentUser() user: UserPayload,
+    @Param('id') taskId: string,
+  ) {
+    return this.dwmsService.getAssignedTaskForEdit(user, taskId);
+  }
+
+  @Patch('assignedTasks/:id')
+  @TenantRequired()
+  @UseGuards(TrustedTenantContextGuard, JwtAuthGuard, TenantGuard, ModuleGuard)
+  @RequiresModule(ModuleType.DWMS)
+  updateAssignedTask(
+    @CurrentUser() user: UserPayload,
+    @Param('id') taskId: string,
+    @Body() dto: UpdateAssignedTaskDto,
+  ) {
+    return this.dwmsService.updateAssignedTask(user, taskId, dto);
   }
 
   @Get('approvalTasks')

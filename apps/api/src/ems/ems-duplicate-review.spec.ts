@@ -18,11 +18,11 @@ function fixture() {
     firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: `EMP-${id}`,
     mobileNumber: id === 'a' ? '0712345678' : '0712345679', whatsappNumber: null,
     workEmail: `${id}@example.test`, currentDepartment: 'Administration', jobDesignation: 'Director',
-    plantBranchCode: 'Nairobi', beesAccessLevel: 'Employee', gender: 'Female', nationality: 'Kenyan',
+    plantBranchCode: 'Nairobi', employmentStatus: 'Active', beesAccessLevel: 'Employee', gender: 'Female', nationality: 'Kenyan',
     reportingToName: null, reportingToDesignation: 'Board', reportingToBoard: true,
     reportingToEmployeeId: null, reportingToRecordId: null, employeeId: null,
     status: 'DRAFT', validationErrors: null, duplicateReviewReceipt: null, updatedAt: new Date('2026-10-14T12:00:00Z'), ...changes });
-  let state = { batches: [batch()], rows: [row()], employees: [] as any[], users: [] as any[] };
+  let state = { batches: [batch()], rows: [row()], employees: [] as any[], users: [] as any[], pairs: [] as any[] };
   const same = (value: any, query: any) => typeof query === 'object' && query !== null
     ? (!query.in || query.in.includes(value)) && (!query.notIn || !query.notIn.includes(value)) && (query.not === undefined || value !== query.not)
     : value instanceof Date && query instanceof Date ? value.getTime() === query.getTime() : value === query;
@@ -38,6 +38,16 @@ function fixture() {
   });
   const db: any = {
     emsDepartmentHod: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    // Pair decisions are kept, so a confirmation made on one record shows on the other.
+    emsDuplicatePairDecision: {
+      findMany: jest.fn(async () => structuredClone(state.pairs)),
+      upsert: jest.fn(async ({create, update}: any) => {
+        const found = state.pairs.find(p => p.firstKey === create.firstKey && p.secondKey === create.secondKey);
+        if (found) Object.assign(found, update); else state.pairs.push({ ...create, confirmedAt: new Date('2026-12-01T09:00:00Z') });
+      }),
+      deleteMany: jest.fn(async ({where}: any) => { const keys = where.OR.map((o: any) => o.firstKey ?? o.secondKey);
+        state.pairs = state.pairs.filter(p => !keys.includes(p.firstKey) && !keys.includes(p.secondKey)); }),
+    },
     $queryRaw: jest.fn(async () => []),
     organization: { findUnique: jest.fn(async () => ({ communicationChannel: 'EMAIL' })) },
     department: { findMany: jest.fn(async () => [{ id: 'dept', name: 'Administration' }]) },
@@ -117,7 +127,8 @@ it('persists an attributed confirmation, revalidates and removes only the duplic
   expect(result.records[0]).toMatchObject({status: 'READY', duplicateReview: {reviewed: true, requiresReview: false}});
   expect(f.state().rows[0].duplicateReviewReceipt).toMatchObject({version: 1, token, confirmedByUserId: 'hr-user', confirmedAt: expect.any(String)});
   expect(result.records[0]).not.toHaveProperty('duplicateReviewReceipt');
-  expect(result.records[1].status).toBe('NEEDS_FIXING');
+  // The decision is saved per pair, so the other person's record is cleared too.
+  expect(result.records[1]).toMatchObject({status: 'READY', duplicateReview: {reviewed: true, requiresReview: false}});
 });
 
 it('does not make a record ready when an unrelated required field is still missing', async () => {
@@ -237,6 +248,26 @@ it('undoes a confirmation and requires review again without deleting either pers
   expect(f.state().employees).toHaveLength(0);
 });
 
+it('keeps Undo on a record after a later "different person" confirmation made from another record', async () => {
+  const f = fixture(); f.state().rows.push(f.row('b'));
+  const first = (await f.validate()).records.find(r => r.id === 'a')!.duplicateReview!.token!;
+  await f.service.confirmOnboardingDifferentPerson('org', 'a', 'hr', first);
+  // C arrives later and is confirmed different from A and B on C's own record.
+  f.state().rows.push(f.row('c', { mobileNumber: '0712345680' }));
+  const onC = (await f.validate()).records.find(r => r.id === 'c')!.duplicateReview!.token!;
+  await f.service.confirmOnboardingDifferentPerson('org', 'c', 'hr', onC);
+  const a = (await f.get()).records.find(r => r.id === 'a')!;
+  expect(a.duplicateReview).toMatchObject({ reviewed: true, requiresReview: false });
+  expect(a.duplicateReview!.possibleMatches.map(m => m.recordId).sort()).toEqual(['b', 'c']);
+  // Undo from A clears both of A's confirmations, on both sides: A, B and C each ask about A again. Nobody is deleted.
+  const undone = await f.service.undoOnboardingDifferentPerson('org', 'a', 'hr', a.duplicateReview!.token!);
+  for (const id of ['a', 'b', 'c'])
+    expect(undone.records.find(r => r.id === id)!.duplicateReview).toMatchObject({ reviewed: false, requiresReview: true });
+  expect(undone.records.find(r => r.id === 'b')!.duplicateReview!.possibleMatches.map(m => m.recordId)).toEqual(['a']);
+  expect(f.state().pairs.some(p => [p.firstKey, p.secondKey].includes('record:a'))).toBe(false);
+  expect(f.state().rows).toHaveLength(3);
+});
+
 it.each(['REGISTERED', 'EXCLUDED'])('does not undo a confirmation on a %s record', async status => {
   const f = fixture(); f.state().rows[0].status = status;
   await expect(f.service.undoOnboardingDifferentPerson('org', 'a', 'hr', 'a'.repeat(64))).rejects.toBeInstanceOf(BadRequestException);
@@ -263,7 +294,8 @@ it('rolls back undo if revalidation fails', async () => {
 
 it('requires a fresh review after a matching registered employee changes surname', async () => {
   const f = fixture();
-  f.state().employees.push({id: 'existing', organizationId: 'org', firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: 'EMP-OTHER', phone: '254712345679', jobTitle: 'Manager'});
+  // Same job title, so a one-letter surname change still needs a review.
+  f.state().employees.push({id: 'existing', organizationId: 'org', firstName: 'Grace', middleName: 'Muthoni', lastName: 'Wanjiru', employeeCode: 'EMP-OTHER', phone: '254712345679', jobTitle: 'Director'});
   const token = (await f.validate()).records[0].duplicateReview!.token!;
   await f.service.confirmOnboardingDifferentPerson('org', 'a', 'hr', token);
   f.state().employees[0].lastName = 'Wanjiku';

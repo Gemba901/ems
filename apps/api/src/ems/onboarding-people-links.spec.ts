@@ -1,4 +1,4 @@
-import { LinkPerson, LinkRecord, HodAssignment, resolveBatchPeopleLinks, resolveRecordRelievers, peopleLinkFindings } from './onboarding-people-links';
+import { LinkPerson, LinkRecord, HodAssignment, resolveBatchPeopleLinks, resolveRecordRelievers, peopleLinkFindings, peopleIndex } from './onboarding-people-links';
 
 const row = (id: string, extra: Partial<LinkRecord> = {}): LinkRecord => ({id, batchId:'batch', status:'READY', firstName:id,
   lastName:'Person', jobDesignation:'Operator', currentDepartment:'Production', plantBranchCode:'Nairobi', ...extra});
@@ -197,4 +197,44 @@ describe('HOD evidence and organization shortlist',()=>{
   const rows=Array.from({length:300},(_,i)=>row(String(i),{hodName:'Boss Person',hodDesignation:'Operator'}));
   const result=links(rows,[person('boss')]);expect(Object.keys(result.hodEvidence)).toHaveLength(1);expect(result.hodEvidence[result.byRecord['0'].hod.evidenceKey!].total).toBe(300);expect(result.byRecord['0'].hod).not.toHaveProperty('evidence');
  });
+});
+
+
+describe('saved people-link identity validation', () => {
+  it.each([{ name: '   ' }, { designation: '   ' }, { designation: '\t\n' }])(
+    'rejects a selected employee or draft with a whitespace-only identity: %j', extra => {
+      for (const target of ['employee:boss', 'record:boss']) {
+        const option = person('boss', { target, ...extra });
+        const index = peopleIndex([option]);
+        expect(index.resolve(target, 'Department HOD').state).toBe('NEEDS_ATTENTION');
+        expect(index.resolve(target, 'First reliever').state).toBe('NEEDS_ATTENTION');
+      }
+    });
+});
+
+describe('HOD suggested from a name with no job title', () => {
+  it('suggests the one person with that complete name, with a note that only the name matched', () => {
+    // The HOD is a row in the same import (as in a real sheet).
+    const result = links([row('a', { hodName: 'boss Person' }), row('boss', { jobDesignation: 'Production Manager', hodName: 'Boss Person' })],
+      [person('a'), person('boss', { designation: 'Production Manager' })]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBe('record:boss');
+    expect(result.byRecord.boss.hod.suggestedTarget).toBe('record:boss'); // the HOD's own row names them too
+    expect(result.hodEvidence[result.byRecord.a.hod.evidenceKey!]).toMatchObject({ total: 2, blank: 0, groups: [{ count: 2 }] });
+  });
+
+  it('asks HR to choose when two people share the name', () => {
+    const result = links([row('a', { hodName: 'boss Person' }), row('boss'), row('boss2')],
+      [person('boss', { designation: 'Production Manager' }), person('boss2', { name: 'Boss Person', designation: 'Planner' })]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBeNull();
+  });
+
+  it('makes no suggestion for a name nobody has', () => {
+    const result = links([row('a', { hodName: 'Nobody Here' })], [person('a')]);
+    expect(result.byRecord.a.hod.suggestedTarget).toBeNull();
+  });
+
+  it('does not change relievers: a reliever still needs both name and job title', () => {
+    const result = resolveRecordRelievers(row('a', { reliever1Name: 'boss Person' }), [person('boss')], [row('boss')]);
+    expect(result.first.target).toBeNull();
+  });
 });

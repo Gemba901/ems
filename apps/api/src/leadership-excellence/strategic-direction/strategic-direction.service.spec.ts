@@ -37,6 +37,8 @@ const COMPLETE = {
 
 // The updatedAt of the copy a reviewer has on screen.
 const TS_SEEN = COMPLETE.updatedAt.toISOString();
+// When the submission under review was sent; it names that submission's sign-offs.
+const SUBMITTED_AT = new Date('2026-11-07T09:30:00.000Z');
 
 const ACTOR = { id: 'emp-1', firstName: 'Amina', lastName: 'Otieno' };
 
@@ -95,6 +97,13 @@ function setup(
       create: jest.fn().mockResolvedValue({}),
     },
     lexStrategicDirectionEvent: { create: jest.fn().mockResolvedValue({}) },
+    lexStrategicDirectionSignOff: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
@@ -447,6 +456,26 @@ describe('StrategicDirectionService', () => {
       });
     });
 
+    it("records the submitter's approval when they are an approver", async () => {
+      const { prisma, service } = setup(COMPLETE);
+      const saved = (await service.submit(USER)) as { submittedAt: Date };
+      expect(prisma.lexStrategicDirectionSignOff.create).toHaveBeenCalledWith({
+        data: {
+          directionId: 'dir-1',
+          organizationId: 'org-1',
+          employeeId: 'emp-1',
+          submittedAt: saved.submittedAt,
+        },
+      });
+    });
+
+    it('records no approval for a submitter who is not an approver', async () => {
+      const { prisma, service } = setup(COMPLETE);
+      prisma.lexStrategicDirectionApprover.findUnique.mockResolvedValue(null);
+      await service.submit(USER);
+      expect(prisma.lexStrategicDirectionSignOff.create).not.toHaveBeenCalled();
+    });
+
     it('needs an approver other than the submitter', async () => {
       const { prisma, service } = setup(COMPLETE);
       prisma.lexStrategicDirectionApprover.count.mockResolvedValue(0);
@@ -571,6 +600,7 @@ describe('StrategicDirectionService', () => {
       const { prisma, service } = setup({
         ...COMPLETE,
         status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
         submittedById: 'emp-2',
         sectionMeta: {},
       });
@@ -622,6 +652,7 @@ describe('StrategicDirectionService', () => {
       const { prisma, service } = setup({
         ...COMPLETE,
         status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
         submittedById: 'emp-1',
       });
       await expect(
@@ -637,6 +668,7 @@ describe('StrategicDirectionService', () => {
         {
           ...COMPLETE,
           status: 'IN_REVIEW',
+          submittedAt: SUBMITTED_AT,
           currentVersion: 1,
           revisionReason: 'New vision',
           sectionMeta: {},
@@ -667,6 +699,7 @@ describe('StrategicDirectionService', () => {
       const { prisma, service } = setup({
         ...COMPLETE,
         status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
         purpose: null,
       });
       await expect(
@@ -682,6 +715,7 @@ describe('StrategicDirectionService', () => {
       const { prisma, service } = setup({
         ...COMPLETE,
         status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
         submittedById: 'emp-2',
         vision: 'Target: 1,000 customers',
         updatedAt: new Date('2026-11-07T11:00:00.000Z'),
@@ -697,6 +731,7 @@ describe('StrategicDirectionService', () => {
       const { prisma, service } = setup({
         ...COMPLETE,
         status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
         submittedById: 'emp-2',
         sectionMeta: {},
       });
@@ -709,6 +744,128 @@ describe('StrategicDirectionService', () => {
       });
       expect(prisma.lexStrategicDirectionVersion.create).not.toHaveBeenCalled();
       expect(prisma.lexStrategicDirectionEvent.create).not.toHaveBeenCalled();
+    });
+
+    describe('with several approvers', () => {
+      const THREE = [
+        { employee: { ...ACTOR, jobTitle: null } },
+        {
+          employee: {
+            id: 'emp-2',
+            firstName: 'Amitabh',
+            lastName: 'Shah',
+            jobTitle: 'GM',
+          },
+        },
+        {
+          employee: {
+            id: 'emp-3',
+            firstName: 'Wanjiru',
+            lastName: 'Kamau',
+            jobTitle: null,
+          },
+        },
+      ];
+      const SUBMISSION = {
+        ...COMPLETE,
+        status: 'IN_REVIEW',
+        submittedAt: SUBMITTED_AT,
+        submittedById: 'emp-3',
+        sectionMeta: {},
+      };
+
+      it('records the approval and waits for the rest', async () => {
+        const { prisma, service } = setup(SUBMISSION);
+        prisma.lexStrategicDirectionApprover.findMany.mockResolvedValue(THREE);
+        // Only this approver's new sign-off; emp-3 approved by sending it.
+        prisma.lexStrategicDirectionSignOff.findMany.mockResolvedValue([
+          { employeeId: 'emp-1' },
+        ]);
+        const result = await service.approve(USER, TS_SEEN);
+
+        expect(result).toMatchObject({
+          status: 'IN_REVIEW',
+          remaining: [{ employeeId: 'emp-2', name: 'Amitabh Shah' }],
+        });
+        expect(prisma.$queryRaw).toHaveBeenCalled();
+        expect(prisma.lexStrategicDirectionSignOff.create).toHaveBeenCalledWith(
+          {
+            data: {
+              directionId: 'dir-1',
+              organizationId: 'org-1',
+              employeeId: 'emp-1',
+              submittedAt: SUBMITTED_AT,
+            },
+          },
+        );
+        // Nothing is published, and the row is untouched so other reviewers' copies stay current.
+        expect(prisma.lexStrategicDirection.updateMany).not.toHaveBeenCalled();
+        expect(
+          prisma.lexStrategicDirectionVersion.create,
+        ).not.toHaveBeenCalled();
+        expect(prisma.lexStrategicDirectionEvent.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            action: 'SIGNED_OFF',
+            actorId: 'emp-1',
+          }),
+        });
+      });
+
+      it('publishes on the last approval and ties the sign-offs to the version', async () => {
+        const { prisma, service } = setup(SUBMISSION);
+        prisma.lexStrategicDirectionApprover.findMany.mockResolvedValue(THREE);
+        prisma.lexStrategicDirectionSignOff.findMany.mockResolvedValue([
+          { employeeId: 'emp-2' },
+          { employeeId: 'emp-1' },
+        ]);
+        await expect(service.approve(USER, TS_SEEN)).resolves.toMatchObject({
+          status: 'APPROVED',
+          currentVersion: 1,
+          remaining: [],
+        });
+        expect(prisma.lexStrategicDirectionVersion.create).toHaveBeenCalledWith(
+          {
+            data: expect.objectContaining({
+              version: 1,
+              approvedById: 'emp-1',
+            }),
+          },
+        );
+        expect(
+          prisma.lexStrategicDirectionSignOff.updateMany,
+        ).toHaveBeenCalledWith({
+          where: { directionId: 'dir-1', submittedAt: SUBMITTED_AT },
+          data: { version: 1 },
+        });
+      });
+
+      it('refuses a second approval from the same person', async () => {
+        const { prisma, service } = setup(SUBMISSION);
+        prisma.lexStrategicDirectionSignOff.findUnique.mockResolvedValue({
+          id: 's-1',
+        });
+        await expect(service.approve(USER, TS_SEEN)).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(
+          prisma.lexStrategicDirectionSignOff.create,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('refuses when the submission was returned while waiting for the lock', async () => {
+        const { prisma, service } = setup(SUBMISSION);
+        // Read before the lock as under review; after the lock it has been returned.
+        prisma.lexStrategicDirection.findUnique
+          .mockResolvedValueOnce(SUBMISSION) // the review checks
+          .mockResolvedValueOnce(SUBMISSION) // the previous version lookup
+          .mockResolvedValueOnce({ status: 'DRAFT', updatedAt: new Date() });
+        await expect(service.approve(USER, TS_SEEN)).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(
+          prisma.lexStrategicDirectionSignOff.create,
+        ).not.toHaveBeenCalled();
+      });
     });
 
     it('refuses to approve twice', async () => {
@@ -734,6 +891,7 @@ describe('StrategicDirectionService', () => {
         ...COMPLETE,
         status: 'IN_REVIEW',
         submittedById: 'emp-1',
+        submittedAt: SUBMITTED_AT,
       });
       prisma.lexStrategicDirectionApprover.findMany.mockResolvedValue([
         { employee: { ...ACTOR, jobTitle: null } },
@@ -741,12 +899,59 @@ describe('StrategicDirectionService', () => {
       ]);
       await expect(service.getDraftFor(USER)).resolves.toMatchObject({
         approvers: [
-          { employeeId: 'emp-1', name: 'Amina Otieno' },
-          { employeeId: 'emp-2', name: 'Amitabh Shah', jobTitle: 'GM' },
+          // Sending it for review counted as the submitter's approval.
+          { employeeId: 'emp-1', name: 'Amina Otieno', approved: true },
+          {
+            employeeId: 'emp-2',
+            name: 'Amitabh Shah',
+            jobTitle: 'GM',
+            approved: false,
+          },
         ],
-        // An approver who submitted it waits for someone else.
-        viewer: { isApprover: true, isSubmitter: true, canReview: false },
+        viewer: {
+          isApprover: true,
+          isSubmitter: true,
+          hasApproved: true,
+          canReview: false,
+        },
       });
+    });
+
+    it('lets an approver review until they have signed off', async () => {
+      const { prisma, service } = setup({
+        ...COMPLETE,
+        status: 'IN_REVIEW',
+        submittedById: 'emp-3',
+        submittedAt: SUBMITTED_AT,
+      });
+      prisma.lexStrategicDirectionApprover.findMany.mockResolvedValue([
+        { employee: { ...ACTOR, jobTitle: null } },
+        { employee: MANAGER },
+      ]);
+      prisma.lexStrategicDirectionSignOff.findMany.mockResolvedValue([
+        { employeeId: 'emp-2' },
+      ]);
+      const draft = await service.getDraftFor(USER);
+      expect(prisma.lexStrategicDirectionSignOff.findMany).toHaveBeenCalledWith(
+        {
+          where: { directionId: 'dir-1', submittedAt: SUBMITTED_AT },
+          select: { employeeId: true },
+        },
+      );
+      expect(draft.approvers.map((a) => a.approved)).toEqual([false, true]);
+      expect(draft.viewer).toMatchObject({
+        hasApproved: false,
+        canReview: true,
+      });
+    });
+
+    it('refuses to change approvers while a submission is under review', async () => {
+      const { prisma, service } = setup({ ...COMPLETE, status: 'IN_REVIEW' });
+      prisma.employee.findMany.mockResolvedValue([MANAGER]);
+      await expect(service.setApprovers(USER, ['emp-2'])).rejects.toMatchObject(
+        { status: 409 },
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('offers only current management-level staff', async () => {

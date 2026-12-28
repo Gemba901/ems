@@ -17,6 +17,7 @@ import {
   type StrategicDirectionDraft,
   type TextField,
 } from "@/services/leadership-excellence/strategic-direction.service";
+import { approvalProgress } from "./approvals";
 import { DirectionReadView, type DirectionContent } from "./DirectionReadView";
 import { EYEBROW, Guide, Modal, SectionCard, formatDate } from "./ui";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,6 +46,9 @@ export function ReviewSection({
 }) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
+  const guidance = draft.status !== "APPROVED";
+  const review = draft.status === "IN_REVIEW";
+  const progress = approvalProgress(draft.approvers);
 
   return (
     <SectionCard
@@ -52,29 +56,60 @@ export function ReviewSection({
       number={number}
       label="01.03 · Preview & review"
       title="Preview & send for review"
-      description="Read the whole direction together, then send it to the approvers."
+      description={guidance ? "Read the whole direction together, then send it to the approvers." : undefined}
     >
-      <Guide title="How review and revisions work">
-        <p>
-          Save draft keeps incomplete work. Preview shows the text as a reading page. When the required information is
-          complete, send it for review. One of the approvers the company has chosen approves it or returns it with a
-          note. Nobody approves their own submission.
-        </p>
-        <p>
-          Approved wording cannot be changed in place. Create a revision to change it. Employees keep seeing the
-          approved version until the revision is approved.
-        </p>
-      </Guide>
+      {guidance && (
+        <Guide title="How review and revisions work">
+          <p>
+            Save draft keeps incomplete work. Preview shows the text as a reading page. When the required information is
+            complete, send it for review. Every approver the company has chosen must approve it before it is locked, and
+            each approval carries an equal share. Any approver can return it with a note, which clears the approvals
+            given so far. An approver who sends it for review approves it by doing so.
+          </p>
+          <p>
+            Approved wording cannot be changed in place. Create a revision to change it. Employees keep seeing the
+            approved version until the revision is approved.
+          </p>
+        </Guide>
+      )}
 
       <div className="space-y-2 rounded-lg border border-border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className={EYEBROW}>Approvers</div>
           {canManageApprovers && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setOpen("approvers")}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={review}
+              title={review ? "Withdraw the submission before changing approvers." : undefined}
+              onClick={() => setOpen("approvers")}
+            >
               <UserCheck /> Choose approvers
             </Button>
           )}
         </div>
+        {review && progress.total > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="font-medium">
+                {progress.approved} of {progress.total} approved
+              </span>
+              <span className="text-muted-foreground tabular-nums">{progress.percent}%</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Approvals"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+              className="h-2 overflow-hidden rounded-full bg-muted"
+            >
+              <div className="h-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} />
+            </div>
+            <p className="text-xs text-muted-foreground">Each approval counts for {progress.share}%.</p>
+          </div>
+        )}
         {draft.approvers.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No approvers chosen yet. {canManageApprovers ? "Choose at least one." : "An admin needs to choose them."}
@@ -85,6 +120,12 @@ export function ReviewSection({
               <li key={a.employeeId} className="rounded-md bg-secondary px-2.5 py-1 text-sm text-secondary-foreground">
                 {a.name}
                 {a.jobTitle && <span className="text-muted-foreground"> · {a.jobTitle}</span>}
+                {review && (
+                  <span className={a.approved ? "font-medium text-success" : "text-muted-foreground"}>
+                    {" "}
+                    · {a.approved ? "Approved" : "Waiting"}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -111,22 +152,22 @@ export function ReviewSection({
           : "No approved version yet."}
       </p>
 
-      <details className="group rounded-lg border border-border px-4 py-3 text-sm">
-        <summary className="cursor-pointer font-medium">What comes after Key Functional Area 1?</summary>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-          <li>
-            <strong className="text-foreground">
-              Key Functional Area 2 · Organisation &amp; Performance Framework:
-            </strong>{" "}
-            use EMS records to show units, departments, positions and reporting relationships.
-          </li>
-          <li>
-            <strong className="text-foreground">Key Functional Area 3 · Performance Planning &amp; Alignment:</strong>{" "}
-            create objectives, linked goals and department plans.
-          </li>
-        </ul>
-        <p className="mt-2 text-muted-foreground">Your company direction is reused rather than entered again.</p>
-      </details>
+      {guidance && (
+        <details className="group rounded-lg border border-border px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium">What comes next?</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            <li>
+              <strong className="text-foreground">Organisation &amp; Performance Framework:</strong> use EMS records to
+              show units, departments, positions and reporting relationships.
+            </li>
+            <li>
+              <strong className="text-foreground">Performance Planning &amp; Alignment:</strong> create objectives,
+              linked goals and department plans.
+            </li>
+          </ul>
+          <p className="mt-2 text-muted-foreground">Your company direction is reused rather than entered again.</p>
+        </details>
+      )}
 
       <Modal open={open === "preview"} size="lg" title="Company direction" eyebrow="Draft preview" onClose={close}>
         <DirectionReadView
@@ -188,8 +229,9 @@ function ApproversDialog({
     <Modal open={open} title="Choose approvers" eyebrow="Company direction" onClose={closeAndReset}>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          Every change sent for review goes to these people. Any one of them can approve it or return it, but not their
-          own submission, so choose at least two if approvers also write the direction.
+          Every change sent for review goes to these people. All of them must approve it before it is locked, and each
+          approval carries an equal share. Any one of them can return it for changes. An approver who sends it for
+          review approves it by doing so, so choose at least two if approvers also write the direction.
         </p>
         {candidates.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
@@ -202,10 +244,7 @@ function ApproversDialog({
             {candidates.data.map((c) => (
               <li key={c.employeeId}>
                 <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted">
-                  <Checkbox
-                    checked={chosen.includes(c.employeeId)}
-                    onCheckedChange={() => toggle(c.employeeId)}
-                  />
+                  <Checkbox checked={chosen.includes(c.employeeId)} onCheckedChange={() => toggle(c.employeeId)} />
                   <span>
                     {c.name}
                     {c.jobTitle && <span className="text-muted-foreground"> · {c.jobTitle}</span>}
@@ -257,6 +296,7 @@ const ACTION_LABELS: Record<DirectionEvent["action"], string> = {
   WITHDRAWN: "Withdrawn to edit",
   APPROVED: "Approved & locked",
   REVISION_STARTED: "Revision started",
+  SIGNED_OFF: "Approved by one approver",
 };
 
 function changeLabel(field: string) {

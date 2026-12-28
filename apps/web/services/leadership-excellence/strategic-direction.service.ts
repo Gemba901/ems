@@ -65,6 +65,8 @@ export interface StrategicDirectionDraft extends Record<TextField, string | null
     approvedAt: string;
     /** Everyone who approved it, comma separated. */
     approvedByName: string | null;
+    /** The same people, one name each, in the order they approved. */
+    approvedByNames: string[];
   } | null;
   submittedById?: string | null;
   /** Every approver must approve; sending it for review counts as the submitter's approval. */

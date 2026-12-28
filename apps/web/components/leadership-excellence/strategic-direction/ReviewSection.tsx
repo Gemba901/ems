@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, History, UserCheck } from "lucide-react";
+import { CircleCheck, Clock, Eye, History, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/contexts/toast.context";
 import {
@@ -19,7 +19,7 @@ import {
 } from "@/services/leadership-excellence/strategic-direction.service";
 import { approvalProgress } from "./approvals";
 import { DirectionReadView, type DirectionContent } from "./DirectionReadView";
-import { EYEBROW, Guide, Modal, SectionCard, formatDate } from "./ui";
+import { EYEBROW, Guide, Meter, Modal, SectionCard, formatDate } from "./ui";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type Open = "preview" | "history" | "approved" | "approvers" | null;
@@ -49,6 +49,10 @@ export function ReviewSection({
   const guidance = draft.status !== "APPROVED";
   const review = draft.status === "IN_REVIEW";
   const progress = approvalProgress(draft.approvers);
+
+  if (draft.status === "APPROVED" && draft.approved) {
+    return <ApprovalsCard approved={draft.approved} />;
+  }
 
   return (
     <SectionCard
@@ -97,17 +101,13 @@ export function ReviewSection({
               </span>
               <span className="text-muted-foreground tabular-nums">{progress.percent}%</span>
             </div>
-            <div
-              role="progressbar"
-              aria-label="Approvals"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress.percent}
-              className="h-2 overflow-hidden rounded-full bg-muted"
-            >
-              <div className="h-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} />
-            </div>
-            <p className="text-xs text-muted-foreground">Each approval counts for {progress.share}%.</p>
+            <Meter percent={progress.percent} label="Approvals" className="h-2" />
+            <p className="text-xs text-muted-foreground">
+              {draft.submittedByName && `Sent by ${draft.submittedByName}`}
+              {draft.submittedAt && ` on ${formatDate(draft.submittedAt)}`}
+              {(draft.submittedByName || draft.submittedAt) && ". "}
+              Each approval counts for {progress.share}%.
+            </p>
           </div>
         )}
         {draft.approvers.length === 0 ? (
@@ -117,15 +117,21 @@ export function ReviewSection({
         ) : (
           <ul className="flex flex-wrap gap-2">
             {draft.approvers.map((a) => (
-              <li key={a.employeeId} className="rounded-md bg-secondary px-2.5 py-1 text-sm text-secondary-foreground">
-                {a.name}
-                {a.jobTitle && <span className="text-muted-foreground"> · {a.jobTitle}</span>}
-                {review && (
-                  <span className={a.approved ? "font-medium text-success" : "text-muted-foreground"}>
-                    {" "}
-                    · {a.approved ? "Approved" : "Waiting"}
-                  </span>
-                )}
+              <li
+                key={a.employeeId}
+                className="flex items-center gap-1.5 rounded-md bg-secondary px-2.5 py-1 text-sm text-secondary-foreground"
+              >
+                {review &&
+                  (a.approved ? (
+                    <CircleCheck className="size-4 text-success" aria-hidden />
+                  ) : (
+                    <Clock className="size-4 text-muted-foreground" aria-hidden />
+                  ))}
+                <span>
+                  {a.name}
+                  {a.jobTitle && <span className="text-muted-foreground"> · {a.jobTitle}</span>}
+                  {review && <span className="sr-only">{a.approved ? ", approved" : ", waiting"}</span>}
+                </span>
               </li>
             ))}
           </ul>
@@ -189,6 +195,47 @@ export function ReviewSection({
       {draft.approved && (
         <ApprovedDialog open={open === "approved"} onClose={close} line={approvalLine(draft.approved)} />
       )}
+    </SectionCard>
+  );
+}
+
+/** 01.03 once approved: who approved the live version, with its history and published copy. */
+function ApprovalsCard({ approved }: { approved: NonNullable<StrategicDirectionDraft["approved"]> }) {
+  const [open, setOpen] = useState<"history" | "approved" | null>(null);
+  const close = () => setOpen(null);
+  return (
+    <SectionCard id="review-section" label="01.03 · Review" title="Approvals & history">
+      <div className="space-y-2">
+        <div className={EYEBROW}>Approved by</div>
+        {approved.approvedByNames.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Not recorded.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {approved.approvedByNames.map((name, i) => (
+              <li
+                key={`${name}-${i}`}
+                className="flex items-center gap-1.5 rounded-md bg-secondary px-2.5 py-1 text-sm text-secondary-foreground"
+              >
+                <CircleCheck className="size-4 text-success" aria-hidden />
+                {name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Version {approved.version} published {formatDate(approved.approvedAt)}.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" onClick={() => setOpen("history")}>
+          <History /> View change history
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen("approved")}>
+          View approved version
+        </Button>
+      </div>
+      <HistoryDialog open={open === "history"} onClose={close} />
+      <ApprovedDialog open={open === "approved"} onClose={close} line={approvalLine(approved)} />
     </SectionCard>
   );
 }

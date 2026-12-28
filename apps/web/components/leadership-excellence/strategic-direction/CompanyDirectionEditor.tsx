@@ -23,14 +23,23 @@ import {
 import { approvalProgress, joinNames } from "./approvals";
 import { PillarsSection } from "./PillarsSection";
 import { ReviewSection } from "./ReviewSection";
-import { ConfirmDialog, Guide, Notice, SectionCard, SectionMeta, TextField, formatDate } from "./ui";
+import { DirectionReadView } from "./DirectionReadView";
+import { ConfirmDialog, Guide, Meter, Notice, SectionCard, SectionMeta, TextField } from "./ui";
 
 type ValueRow = { id: string; name: string; why: string };
 type FormState = Record<Field, string> & {
   values: ValueRow[];
   pillarWeights: PillarWeights;
 };
-type Dialog = "approve" | "return" | "revise" | null;
+type Dialog = "approve" | "return" | null;
+
+// Read layout ids, matching the editor's section ids so the sidebar links keep working.
+const READ_ANCHORS = {
+  organisation: "organisation",
+  vision: "vision-section",
+  mission: "mission-section",
+  values: "values-section",
+};
 
 // The API accepts client-made v4 ids, so new values keep the same id (and field anchors) after saving.
 function newId(): string {
@@ -101,8 +110,6 @@ export function CompanyDirectionEditor({
   const review = draft.status === "IN_REVIEW";
   const locked = draft.status === "APPROVED";
   const editable = draft.status === "DRAFT";
-  // Writing guidance shows while the direction is being written or reviewed, not once it is approved.
-  const guidance = !locked;
   const dirty = !sameForm(form, initial);
   const invalid = new Set(problems.map((p) => p.field));
   const busy = Object.values(actions).some((m) => m.isPending);
@@ -186,7 +193,6 @@ export function CompanyDirectionEditor({
       maxLength={FIELD_LIMITS[name]}
       readOnly={!editable}
       invalid={invalid.has(name)}
-      plain={!guidance}
       multiline={props.multiline}
       hint={props.hint}
       placeholder={props.placeholder}
@@ -194,59 +200,63 @@ export function CompanyDirectionEditor({
     />
   );
 
+  if (locked) {
+    return (
+      <div className="space-y-5">
+        <DirectionReadView
+          content={form}
+          eyebrow={
+            draft.approved ? `Approved company direction · Version ${draft.approved.version}` : "Company direction"
+          }
+          anchors={READ_ANCHORS}
+        />
+        <PillarsSection weights={form.pillarWeights} guidance={false} />
+        <ReviewSection
+          draft={draft}
+          content={form}
+          dirty={false}
+          canManageApprovers={canManageApprovers}
+          actions={actions}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      {draft.approved && (
-        <Notice tone="success">
-          Approved version {draft.approved.version} is live · {formatDate(draft.approved.approvedAt)}
-          {draft.approved.approvedByName && ` · ${draft.approved.approvedByName}`}
-        </Notice>
-      )}
-
       {review && (
         <Notice>
-          Submitted{draft.submittedByName && ` by ${draft.submittedByName}`}
-          {draft.submittedAt && ` on ${formatDate(draft.submittedAt)}`}.{" "}
-          {progress.total > 0 && (
-            <>
-              {progress.approved} of {progress.total} approvals ({progress.percent}%).{" "}
-            </>
-          )}
-          {canReview
-            ? progress.total > 1
-              ? "Every approver must approve before the direction is locked. Review it, then approve or return it for changes."
-              : "Review the direction, then approve or return it for changes."
-            : draft.viewer.hasApproved
-              ? `${draft.viewer.isSubmitter ? "Sending it for review counted as your approval." : "You have approved it."} Waiting for ${pendingNames(draft.approvers.filter((a) => !a.approved))}.`
-              : "This draft is read only while the approvers review it. You can withdraw it to make changes."}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              <strong className="font-semibold">Under review</strong>
+              {progress.total > 0 && ` · ${progress.approved} of ${progress.total} approved`}.{" "}
+              {canReview
+                ? "Review it, then approve or return it."
+                : draft.viewer.hasApproved
+                  ? `Waiting for ${pendingNames(draft.approvers.filter((a) => !a.approved))}.`
+                  : "Read only. Withdraw it to make changes."}
+            </span>
+            {progress.total > 0 && <Meter percent={progress.percent} className="w-24" />}
+          </span>
         </Notice>
       )}
       {editable && noApprovers && (
         <Notice tone="warning">
           {canManageApprovers
-            ? "Choose who approves the company direction in Preview & send before sending it for review."
-            : "No approvers are chosen yet. Ask an admin to choose approvers before you send this for review."}
+            ? "No approvers chosen yet. Choose them in Preview & send."
+            : "No approvers chosen yet. Ask an admin to choose them."}
         </Notice>
       )}
-      {!review && draft.returnReason && <Notice tone="warning">Changes requested: {draft.returnReason}</Notice>}
-
-      {locked && (
-        <Notice
-          action={
-            <Button variant="outline" onClick={() => setDialog("revise")} disabled={busy}>
-              Create revision
-            </Button>
-          }
-        >
-          <strong>Approved &amp; locked.</strong> The approved wording is read only. Start a revision when it needs to
-          change.
+      {!review && draft.returnReason && (
+        <Notice tone="warning">
+          <strong className="font-semibold">Changes requested:</strong> {draft.returnReason}
         </Notice>
       )}
       {editable && draft.approved && (
         <Notice>
-          You are editing a revision
-          {draft.revisionReason && ` (${draft.revisionReason})`}. Employees still see the current approved version until
-          this revision is approved.
+          <strong className="font-semibold">Editing a revision</strong>
+          {draft.revisionReason && ` (${draft.revisionReason})`}. Employees see version {draft.approved.version} until
+          it is approved.
         </Notice>
       )}
 
@@ -291,15 +301,13 @@ export function CompanyDirectionEditor({
           number="01"
           label="01.01 · Company direction"
           title="Company & purpose"
-          description={guidance ? "Tell us who you are and why your organisation exists." : undefined}
+          description="Tell us who you are and why your organisation exists."
         >
-          {guidance && (
-            <Guide title="How to write your company direction">
-              Use the organisation&apos;s official name and describe its business. Purpose explains why the organisation
-              exists, whom it serves and the value it creates. Then describe the future in the Vision, daily work in the
-              Mission, and expected behaviour in the Values.
-            </Guide>
-          )}
+          <Guide title="How to write your company direction">
+            Use the organisation&apos;s official name and describe its business. Purpose explains why the organisation
+            exists, whom it serves and the value it creates. Then describe the future in the Vision, daily work in the
+            Mission, and expected behaviour in the Values.
+          </Guide>
           <div className="grid gap-5 sm:grid-cols-2">
             {field("company", { placeholder: "Enter your organisation name" })}
             {field("business", {
@@ -319,7 +327,7 @@ export function CompanyDirectionEditor({
           id="vision-section"
           number="02"
           title="Vision: Our North Star"
-          description={guidance ? "What future do we want to create?" : undefined}
+          description="What future do we want to create?"
         >
           {field("vision", {
             multiline: true,
@@ -339,7 +347,7 @@ export function CompanyDirectionEditor({
           id="mission-section"
           number="03"
           title="Mission: Our Path"
-          description={guidance ? "What do we do every day to move towards our vision?" : undefined}
+          description="What do we do every day to move towards our vision?"
         >
           {field("mission", {
             multiline: true,
@@ -360,7 +368,7 @@ export function CompanyDirectionEditor({
           id="values-section"
           number="04"
           title="Core values: How we work"
-          description={guidance ? "Give each value a short name, then explain what it means in daily work." : undefined}
+          description="Give each value a short name, then explain what it means in daily work."
         >
           {form.values.length === 0 && <p className="text-sm text-muted-foreground">No values yet.</p>}
           {form.values.map((v, i) => (
@@ -387,7 +395,6 @@ export function CompanyDirectionEditor({
                 maxLength={VALUE_LIMITS.name}
                 readOnly={!editable}
                 invalid={invalid.has(`${v.id}-name`)}
-                plain={!guidance}
                 placeholder="For example: Ownership"
               />
               <TextField
@@ -398,7 +405,6 @@ export function CompanyDirectionEditor({
                 maxLength={VALUE_LIMITS.why}
                 readOnly={!editable}
                 invalid={invalid.has(`${v.id}-why`)}
-                plain={!guidance}
                 multiline
                 rows={3}
               />
@@ -430,7 +436,6 @@ export function CompanyDirectionEditor({
         editable={editable}
         invalid={invalid.has("pillarWeights")}
         stamp={draft.sectionMeta.pillars}
-        guidance={guidance}
       />
       <ReviewSection
         number="06"
@@ -500,11 +505,6 @@ export function CompanyDirectionEditor({
                 Withdraw to edit
               </Button>
             )}
-            {locked && (
-              <Button type="button" disabled={busy} onClick={() => setDialog("revise")}>
-                Create revision
-              </Button>
-            )}
           </div>
         </div>
       </div>
@@ -549,17 +549,6 @@ export function CompanyDirectionEditor({
             "Returned for changes.",
           )
         }
-      />
-      <ConfirmDialog
-        open={dialog === "revise"}
-        title="Create revision"
-        message="This opens an editable copy of the approved wording. Employees keep seeing the approved version until the revision is approved."
-        confirmLabel="Create revision"
-        reasonLabel="Reason for the change"
-        reasonPlaceholder="Briefly explain why this revision is needed."
-        pending={busy}
-        onClose={() => setDialog(null)}
-        onConfirm={(reason) => run(() => actions.startRevision.mutateAsync(reason), "Revision started.")}
       />
     </div>
   );

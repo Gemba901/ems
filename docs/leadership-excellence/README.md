@@ -1,7 +1,58 @@
 # Leadership Excellence (BEES Pillar 01)
 
-Module key: `LEADERSHIP_EXCELLENCE` · Integration branch: `feat/leadership-excellence`
-Prototype: [Gemba_Areas_01_02_03_04_05_06_07_Performance_Intelligence.html](../Gemba_Areas_01_02_03_04_05_06_07_Performance_Intelligence.html) — open it in a browser; it is the reference for screens, fields, limits and workflow.
+## User guides
+
+Open **Leadership Excellence** in the organisation where you work. Choose the same planning period when moving between areas. The screens and records you can access depend on your role and assignments.
+
+| I want to… | Open |
+|---|---|
+| Turn a SWOT finding into a measurable objective, set goals and assign a KPI | [03 · Performance Planning](03-performance-planning.md) |
+| Enter a result, submit milestone evidence or request help | [04 · Performance Execution](04-performance-execution.md) |
+| Define a reusable measure, investigate a result or export a report | [07 · Performance Intelligence](07-performance-intelligence.md) |
+
+### Follow one inspection KPI from planning to reporting
+
+1. **Define the measure in 07.** A Key Result Area (KRA) groups related responsibilities, such as product quality. A Key Performance Indicator (KPI) measures one result. For inspection compliance, divide inspections documented on time by all required inspections and multiply by 100.
+2. **Make the commitment in 03.** Link a reviewed SWOT finding to a company objective and a Production goal. In the employee's plan, add a monthly KPI assignment with a 98% target. Choose the data provider and a separate verifier. Complete approval for the relevant period.
+3. **Enter the result in 04.** For a finished month, the provider enters 196 on-time inspections out of 200 required, adds the inspection register reference and submits that row. The calculated value is 98%. Other months can remain open.
+4. **Verify the result in 05.** The assigned verifier opens **Verify results**, checks the figures against the register and verifies or returns the submission. A submitted result can be waiting for verification even when the figures meet the target.
+5. **Read the result in 07.** Once verified, the month shows 98% against 98% with a gap of zero. This measures one assignment for one month. The company and department retain their own measures.
+
+### Who checks what?
+
+| Record | Where to go | Who decides | What changes |
+|---|---|---|---|
+| Company objective or department goal | 03 · Company objectives or Department goals | Designated approver | The approved version can be linked to the next level. |
+| Scheduled KPI result | 04 · KPI results → 05 · Verify results | Assigned verifier, different from the submitter | A verified result becomes official for its reporting period. |
+| Action milestone | 04 · My actions | Authorised management or the relevant head of department (HOD), separate from the action owner | The verified milestone adds its weight to progress. KPI results stay unchanged. |
+| Support request | 04 · Support requests | Assigned recipient acknowledges it | Acceptance time is recorded separately from resolution and closure. |
+| Action effectiveness | 06 · Improvement actions | Authorised assessor | The assessment records whether completed work produced the intended outcome. |
+
+## How the areas share information
+
+| Source | Used by | Information shared |
+|---|---|---|
+| 01 · Strategic Direction | 03 | Approved company purpose, vision, mission and values for planning. |
+| EMS and 02 · Organisation Framework | 03 | Employees, departments, reporting structure and applicable approved calendars. |
+| 07 · KRA & KPI libraries | 03 | Approved definitions in effect. Planning adds people, dates and targets to each assignment. |
+| 03 · Performance Planning | 04 | Approved commitments, scheduled assignments, targets, delivery actions and milestones. |
+| 03 and 04 | 05 | Plans, submissions and action progress for verification, gap tracking and alerts. |
+| 05 · Monitoring & Control | 06 | Plans, verified results and existing actions for reviews and follow-up. |
+| 03, 04, 05 and 06 | 07 | Approved plans, measurements, work progress, alerts, approved reviews and action assessments. Private coaching notes stay in 06. |
+
+**Two places to record results.** Use **03 → Results & review** for a commitment's own measurement. Use **04 → KPI results** for a scheduled KPI assignment that goes to **05 → Verify results**. Enter each observation at its source. Area 07 reads both sources and keeps them distinct.
+
+### Proposed SPMS additions
+
+The following items from the SPMS handover are proposals for further work. The guides above describe the current screens.
+
+- **Planning** — record planning sessions and attendance, weight named priorities within each pillar and group related SWOT findings.
+- **Accountability** — show the same department goal under its HOD and support team goals between departments and individuals.
+- **Delivery and reporting** — group actions and tasks under strategic initiatives, compare previous and current years automatically, and close a cycle with selective carry-forward.
+
+## Development reference
+
+Module key `LEADERSHIP_EXCELLENCE` · Integration branch `feat/leadership-excellence` · [Original prototype](../Gemba_Areas_01_02_03_04_05_06_07_Performance_Intelligence.html) · [Current navigation](../../apps/web/components/leadership-excellence/lex-navigation.ts)
 
 ## Areas and owners
 
@@ -9,22 +60,15 @@ Prototype: [Gemba_Areas_01_02_03_04_05_06_07_Performance_Intelligence.html](../G
 |---|---|---|
 | 01 Strategic Direction | 01.01 Company direction · 01.02 Excellence pillars · 01.03 Preview & finalise | @rodgers-munene |
 | 02 Organisation Framework | 02.01 EMS & organogram · 02.02 Positions & reporting · 02.03 Rules & calendar | _TBD_ |
-| 03 Performance Planning | 03.01 Objectives & company goals · 03.02 Department plans · 03.03 Team & individual plans · 03.04 Check & approve | _TBD_ |
-| 04 Execution | Results entry · Delivery actions · Support requests | _TBD_ |
+| 03 Performance Planning | 03.01 SWOT findings · 03.02 Review & decide · 03.03 Company objectives · 03.04 Department goals · 03.05 Individual plans · 03.06 Results & review | _TBD_ |
+| 04 Performance Execution | 04.01 My Department & My Performance · 04.02 KPI results, My actions and Support requests | _TBD_ |
 | 05 Monitoring & Control | 05.01 Verify results · 05.02 Performance & gaps · 05.03 Alerts & follow-up | _TBD_ |
 | 06 Reviews & Development | 06.01 Reviews · 06.02 Feedback & coaching · 06.03 Improvement actions | _TBD_ |
-| 07 Performance Intelligence | 07.01 KRA & KPI libraries · 07.02 Dashboards · 07.03 Reports | _TBD_ |
+| 07 Performance Intelligence | 07.01 KRA & KPI libraries · 07.02 Performance dashboards · 07.03 Analysis & reports | _TBD_ |
 
-Areas 04–07 share one results / delivery-actions store. Agree the models in `lex-04-execution.prisma` together before 05–07 build on them.
+The [planning workspace](../../packages/db/prisma/schema/lex-03-performance-planning.prisma) holds the plans and shared definition catalogue. The [execution workspace](../../packages/db/prisma/schema/lex-04-execution.prisma) holds assignment results, action updates and support requests. Monitoring and reviews use those records through services.
 
-## Dependency chain
-
-```
-01 Strategic Direction ─┐
-02 Organisation Framework ─┴─▶ 03 Performance Planning ─▶ 04 Execution ─▶ 05 · 06 · 07
-```
-
-Dependencies only point upstream: 03 may import 01 and 02, but 01 never imports 03. Two areas importing each other is a Nest circular-dependency error at startup. If an earlier area must react to a later one, use an event or notification.
+The [Area 07 library module](../../apps/api/src/leadership-excellence/performance-intelligence/library/performance-intelligence-library.module.ts) is separate from the [reporting module](../../apps/api/src/leadership-excellence/performance-intelligence/performance-intelligence.module.ts). Area 03 imports the library. The reporting module reads Areas 03–06. Keeping these imports separate avoids a circular dependency.
 
 ## Where your area lives
 
@@ -57,7 +101,7 @@ Open a PR to the module owner instead of editing these:
 `apps/api/src/leadership-excellence/common/contracts.ts` holds the shapes one area hands to the next. Code against them before the providing area is built.
 
 - An area that needs another area's data imports that area's module and injects its exported service. Never query another area's tables directly.
-- Only approved data crosses area boundaries; drafts stay inside their area.
+- Use approved plan versions for execution. Pass submitted results to verification and keep provisional data separate from verified results in reporting.
 - Each providing owner writes their section of `contracts.ts` first (via PR to the module owner).
 
 ## Roles

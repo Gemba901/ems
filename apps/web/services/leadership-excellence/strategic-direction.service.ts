@@ -34,6 +34,18 @@ export interface DirectionApprover {
   jobTitle: string | null;
 }
 
+/** An approver on the draft, with whether they have approved the submission under review. */
+export interface DirectionApproverStatus extends DirectionApprover {
+  approved: boolean;
+}
+
+/** POST /approve: still IN_REVIEW while `remaining` approvers have yet to approve. */
+export interface ApproveResult {
+  status: DirectionStatus;
+  approvers: DirectionApproverStatus[];
+  remaining: DirectionApproverStatus[];
+}
+
 /** GET /: the working draft (editors only). `id` is null until the first save. */
 export interface StrategicDirectionDraft extends Record<TextField, string | null> {
   id: string | null;
@@ -51,12 +63,20 @@ export interface StrategicDirectionDraft extends Record<TextField, string | null
   approved: {
     version: number;
     approvedAt: string;
+    /** Everyone who approved it, comma separated. */
     approvedByName: string | null;
   } | null;
   submittedById?: string | null;
-  approvers: DirectionApprover[];
-  /** canReview: a chosen approver who did not send this submission. */
-  viewer: { isApprover: boolean; isSubmitter: boolean; canReview: boolean };
+  /** Every approver must approve; sending it for review counts as the submitter's approval. */
+  approvers: DirectionApproverStatus[];
+  /** canReview: a chosen approver who has not yet approved this submission. */
+  viewer: {
+    employeeId: string | null;
+    isApprover: boolean;
+    isSubmitter: boolean;
+    hasApproved: boolean;
+    canReview: boolean;
+  };
 }
 
 /** GET /approved: what every employee may read. */
@@ -66,12 +86,11 @@ export interface ApprovedDirection extends Record<TextField, string> {
   pillarWeights: PillarWeights;
   approvedAt: string;
   approvedById: string | null;
-  approvedByName: string | null;
 }
 
 export interface DirectionEvent {
   id: string;
-  action: "DRAFT_SAVED" | "SUBMITTED" | "RETURNED" | "WITHDRAWN" | "APPROVED" | "REVISION_STARTED";
+  action: "DRAFT_SAVED" | "SUBMITTED" | "RETURNED" | "WITHDRAWN" | "APPROVED" | "REVISION_STARTED" | "SIGNED_OFF";
   changes: Record<string, { from: unknown; to: unknown }>;
   reason: string | null;
   version: number | null;
@@ -178,7 +197,7 @@ export const StrategicDirectionService = {
   returnForChanges: (token: string, reason: string, expectedUpdatedAt: string) =>
     request<unknown>("/return", token, "POST", { reason, expectedUpdatedAt }),
   approve: (token: string, expectedUpdatedAt: string) =>
-    request<unknown>("/approve", token, "POST", { expectedUpdatedAt }),
+    request<ApproveResult>("/approve", token, "POST", { expectedUpdatedAt }),
   startRevision: (token: string, reason: string) => request<unknown>("/revise", token, "POST", { reason }),
   getApproverCandidates: (token: string) => request<DirectionApprover[]>("/approvers/candidates", token),
   setApprovers: (token: string, employeeIds: string[]) =>

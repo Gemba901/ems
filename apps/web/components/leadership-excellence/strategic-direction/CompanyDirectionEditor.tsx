@@ -13,12 +13,14 @@ import {
   TEXT_FIELDS,
   VALUE_LIMITS,
   weightsTotal,
+  type ApproveResult,
   type DirectionProblem,
   type PillarWeights,
   type SaveDraftPayload,
   type StrategicDirectionDraft,
   type TextField as Field,
 } from "@/services/leadership-excellence/strategic-direction.service";
+import { approvalProgress, joinNames } from "./approvals";
 import { PillarsSection } from "./PillarsSection";
 import { ReviewSection } from "./ReviewSection";
 import { ConfirmDialog, Guide, Notice, SectionCard, SectionMeta, TextField, formatDate } from "./ui";
@@ -99,6 +101,8 @@ export function CompanyDirectionEditor({
   const review = draft.status === "IN_REVIEW";
   const locked = draft.status === "APPROVED";
   const editable = draft.status === "DRAFT";
+  // Writing guidance shows while the direction is being written or reviewed, not once it is approved.
+  const guidance = !locked;
   const dirty = !sameForm(form, initial);
   const invalid = new Set(problems.map((p) => p.field));
   const busy = Object.values(actions).some((m) => m.isPending);
@@ -107,6 +111,14 @@ export function CompanyDirectionEditor({
   const tooLong = overLimit(form);
   const weightTotal = weightsTotal(form.pillarWeights);
   const weightsOff = weightTotal !== PILLAR_TOTAL;
+  const progress = approvalProgress(draft.approvers);
+  // Approvers still needed once this viewer approves.
+  const othersPending = draft.approvers.filter((a) => !a.approved && a.employeeId !== draft.viewer.employeeId);
+  const pendingNames = (list: { name: string }[]) => joinNames(list.map((a) => a.name));
+  const approvedMessage = ({ remaining }: ApproveResult) =>
+    remaining.length > 0
+      ? `Your approval is recorded. ${remaining.length} ${remaining.length === 1 ? "approval" : "approvals"} left, from ${pendingNames(remaining)}.`
+      : "Company direction approved and locked.";
 
   // Warn before leaving the page with unsaved typing.
   useEffect(() => {
@@ -130,12 +142,12 @@ export function CompanyDirectionEditor({
   const removeValue = (id: string) => setForm((f) => ({ ...f, values: f.values.filter((v) => v.id !== id) }));
 
   // Shows the API's missing-field list as the error summary; other failures as a toast.
-  async function run(task: () => Promise<unknown>, success: string) {
+  async function run<T>(task: () => Promise<T>, success: string | ((result: T) => string)) {
     try {
-      await task();
+      const result = await task();
       setProblems([]);
       setDialog(null);
-      toast(success, "success");
+      toast(typeof success === "function" ? success(result) : success, "success");
     } catch (error) {
       setDialog(null);
       if (error instanceof StrategicDirectionApiError && error.problems.length > 0) {
@@ -174,6 +186,7 @@ export function CompanyDirectionEditor({
       maxLength={FIELD_LIMITS[name]}
       readOnly={!editable}
       invalid={invalid.has(name)}
+      plain={!guidance}
       multiline={props.multiline}
       hint={props.hint}
       placeholder={props.placeholder}
@@ -194,10 +207,17 @@ export function CompanyDirectionEditor({
         <Notice>
           Submitted{draft.submittedByName && ` by ${draft.submittedByName}`}
           {draft.submittedAt && ` on ${formatDate(draft.submittedAt)}`}.{" "}
+          {progress.total > 0 && (
+            <>
+              {progress.approved} of {progress.total} approvals ({progress.percent}%).{" "}
+            </>
+          )}
           {canReview
-            ? "Review the direction, then approve or return it for changes."
-            : draft.viewer.isSubmitter && draft.viewer.isApprover
-              ? "You sent this for review, so another approver must approve it. You can withdraw it to make changes."
+            ? progress.total > 1
+              ? "Every approver must approve before the direction is locked. Review it, then approve or return it for changes."
+              : "Review the direction, then approve or return it for changes."
+            : draft.viewer.hasApproved
+              ? `${draft.viewer.isSubmitter ? "Sending it for review counted as your approval." : "You have approved it."} Waiting for ${pendingNames(draft.approvers.filter((a) => !a.approved))}.`
               : "This draft is read only while the approvers review it. You can withdraw it to make changes."}
         </Notice>
       )}
@@ -271,13 +291,15 @@ export function CompanyDirectionEditor({
           number="01"
           label="01.01 · Company direction"
           title="Company & purpose"
-          description="Tell us who you are and why your organisation exists."
+          description={guidance ? "Tell us who you are and why your organisation exists." : undefined}
         >
-          <Guide title="How to write your company direction">
-            Use the organisation&apos;s official name and describe its business. Purpose explains why the organisation
-            exists, whom it serves and the value it creates. Then describe the future in the Vision, daily work in the
-            Mission, and expected behaviour in the Values.
-          </Guide>
+          {guidance && (
+            <Guide title="How to write your company direction">
+              Use the organisation&apos;s official name and describe its business. Purpose explains why the organisation
+              exists, whom it serves and the value it creates. Then describe the future in the Vision, daily work in the
+              Mission, and expected behaviour in the Values.
+            </Guide>
+          )}
           <div className="grid gap-5 sm:grid-cols-2">
             {field("company", { placeholder: "Enter your organisation name" })}
             {field("business", {
@@ -297,7 +319,7 @@ export function CompanyDirectionEditor({
           id="vision-section"
           number="02"
           title="Vision: Our North Star"
-          description="What future do we want to create?"
+          description={guidance ? "What future do we want to create?" : undefined}
         >
           {field("vision", {
             multiline: true,
@@ -317,7 +339,7 @@ export function CompanyDirectionEditor({
           id="mission-section"
           number="03"
           title="Mission: Our Path"
-          description="What do we do every day to move towards our vision?"
+          description={guidance ? "What do we do every day to move towards our vision?" : undefined}
         >
           {field("mission", {
             multiline: true,
@@ -338,7 +360,7 @@ export function CompanyDirectionEditor({
           id="values-section"
           number="04"
           title="Core values: How we work"
-          description="Give each value a short name, then explain what it means in daily work."
+          description={guidance ? "Give each value a short name, then explain what it means in daily work." : undefined}
         >
           {form.values.length === 0 && <p className="text-sm text-muted-foreground">No values yet.</p>}
           {form.values.map((v, i) => (
@@ -365,6 +387,7 @@ export function CompanyDirectionEditor({
                 maxLength={VALUE_LIMITS.name}
                 readOnly={!editable}
                 invalid={invalid.has(`${v.id}-name`)}
+                plain={!guidance}
                 placeholder="For example: Ownership"
               />
               <TextField
@@ -375,6 +398,7 @@ export function CompanyDirectionEditor({
                 maxLength={VALUE_LIMITS.why}
                 readOnly={!editable}
                 invalid={invalid.has(`${v.id}-why`)}
+                plain={!guidance}
                 multiline
                 rows={3}
               />
@@ -406,6 +430,7 @@ export function CompanyDirectionEditor({
         editable={editable}
         invalid={invalid.has("pillarWeights")}
         stamp={draft.sectionMeta.pillars}
+        guidance={guidance}
       />
       <ReviewSection
         number="06"
@@ -484,15 +509,27 @@ export function CompanyDirectionEditor({
         </div>
       </div>
 
-      <ConfirmDialog
-        open={dialog === "approve"}
-        title="Approve & lock"
-        message={`This publishes the direction as version ${(draft.currentVersion ?? 0) + 1}. Everyone in the organisation will see it, and it becomes read only.`}
-        confirmLabel="Approve & lock"
-        pending={busy}
-        onClose={() => setDialog(null)}
-        onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), "Company direction approved and locked.")}
-      />
+      {othersPending.length > 0 ? (
+        <ConfirmDialog
+          open={dialog === "approve"}
+          title="Approve"
+          message={`Every approver must approve before the direction is locked. Each approval counts for ${progress.share}%. After yours, ${othersPending.length} ${othersPending.length === 1 ? "approval is" : "approvals are"} still needed, from ${pendingNames(othersPending)}.`}
+          confirmLabel="Approve"
+          pending={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), approvedMessage)}
+        />
+      ) : (
+        <ConfirmDialog
+          open={dialog === "approve"}
+          title="Approve & lock"
+          message={`${progress.total > 1 ? "Yours is the last approval needed. " : ""}This publishes the direction as version ${(draft.currentVersion ?? 0) + 1}. Everyone in the organisation will see it, and it becomes read only.`}
+          confirmLabel="Approve & lock"
+          pending={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), approvedMessage)}
+        />
+      )}
       <ConfirmDialog
         open={dialog === "return"}
         title="Return for changes"
@@ -504,7 +541,11 @@ export function CompanyDirectionEditor({
         onClose={() => setDialog(null)}
         onConfirm={(reason) =>
           run(
-            () => actions.returnForChanges.mutateAsync({ reason, expectedUpdatedAt: reviewedAt }),
+            () =>
+              actions.returnForChanges.mutateAsync({
+                reason,
+                expectedUpdatedAt: reviewedAt,
+              }),
             "Returned for changes.",
           )
         }

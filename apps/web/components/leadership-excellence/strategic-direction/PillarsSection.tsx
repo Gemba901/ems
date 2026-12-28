@@ -128,6 +128,7 @@ export function PillarsSection({
   editable,
   invalid,
   stamp,
+  guidance = true,
 }: {
   number?: string;
   /** Omitted on the employee page before anything is approved: the grid shows without weights. */
@@ -136,6 +137,8 @@ export function PillarsSection({
   editable?: boolean;
   invalid?: boolean;
   stamp?: SectionStamp;
+  /** False once the direction is approved: the how-to text goes. */
+  guidance?: boolean;
 }) {
   const total = weights ? weightsTotal(weights) : PILLAR_TOTAL;
   const balanced = total === PILLAR_TOTAL;
@@ -149,14 +152,18 @@ export function PillarsSection({
       number={number}
       label="01.02 · Strategic perspectives"
       title="Our six excellence pillars"
-      description="Six fixed perspectives for objective planning in Key Functional Area 3. Set how much each one weighs."
+      description={
+        guidance ? "Six fixed perspectives for objective planning. Set how much each one weighs." : undefined
+      }
     >
-      <Guide title="How to use the six pillars">
-        Read what each pillar covers. These are strategic perspectives, not departments or a required number of
-        objectives. The six names and codes stay fixed. Give each pillar a weight that reflects how much it matters to
-        the organisation; the weights must add up to 100%. Later areas use these weights to calculate performance, and
-        in Key Functional Area 3 leadership will select the main pillar for each objective.
-      </Guide>
+      {guidance && (
+        <Guide title="How to use the six pillars">
+          Read what each pillar covers. These are strategic perspectives, not departments or a required number of
+          objectives. The six names and codes stay fixed. Give each pillar a weight that reflects how much it matters to
+          the organisation; the weights must add up to 100%. Later areas use these weights to calculate performance, and
+          in performance planning leadership will select the main pillar for each objective.
+        </Guide>
+      )}
       <PillarGrid
         weights={weights}
         onChange={edit && weights ? (code, w) => edit({ ...weights, [code]: w }) : undefined}

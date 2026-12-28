@@ -36,7 +36,7 @@ function Heading({ title, intro, badge }: { title: string; intro: string; badge?
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-1">
-        <div className={EYEBROW}>Key Functional Area 1 · Strategic Direction</div>
+        <div className={EYEBROW}>Strategic Direction</div>
         <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
         <p className="text-sm text-muted-foreground">{intro}</p>
       </div>
@@ -66,7 +66,7 @@ function EmployeeView() {
         <DirectionReadView
           content={approved.data}
           eyebrow={`Approved company direction · Version ${approved.data.version}`}
-          summary={`Approved${approved.data.approvedByName ? ` by ${approved.data.approvedByName}` : ""} · ${formatDate(approved.data.approvedAt)}.`}
+          summary={`Approved · ${formatDate(approved.data.approvedAt)}.`}
           anchors={READ_ANCHORS}
         />
       ) : (
@@ -77,7 +77,7 @@ function EmployeeView() {
           </p>
         </div>
       )}
-      <PillarsSection weights={approved.data?.pillarWeights} />
+      <PillarsSection weights={approved.data?.pillarWeights} guidance={false} />
     </div>
   );
 }
@@ -87,11 +87,16 @@ function EditorView({ canManageApprovers }: { canManageApprovers: boolean }) {
   const actions = useDirectionActions();
   const [problems, setProblems] = useState<DirectionProblem[]>([]);
   useSectionSpy(EDITOR_SECTIONS, draft.status);
+  const approved = draft.data?.status === "APPROVED";
   return (
     <div className="space-y-6">
       <Heading
-        title="Write your company direction."
-        intro="Enter your purpose, vision, mission and values below. You can save your work at any stage."
+        title={approved ? "Our company direction." : "Write your company direction."}
+        intro={
+          approved
+            ? "This is the approved company direction. Create a revision when it needs to change."
+            : "Enter your purpose, vision, mission and values below. You can save your work at any stage."
+        }
         badge={draft.data && <DirectionStatusBadge status={draft.data.status} hasApproved={!!draft.data.approved} />}
       />
       {draft.isPending ? (
@@ -113,7 +118,7 @@ function EditorView({ canManageApprovers }: { canManageApprovers: boolean }) {
   );
 }
 
-/** Key Functional Area 1 · Strategic Direction: one scrollable page: 01.01 direction, 01.02 pillars, 01.03 review. */
+/** Strategic Direction: one scrollable page: 01.01 direction, 01.02 pillars, 01.03 review. */
 export default function StrategicDirectionPage() {
   const role = useAuthStore((s) => s.user?.roleLevel);
   if (!role) return null;

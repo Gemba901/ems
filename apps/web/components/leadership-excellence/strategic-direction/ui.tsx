@@ -44,6 +44,7 @@ export function TextField({
   placeholder,
   hint,
   required,
+  plain,
 }: {
   id: string;
   label: React.ReactNode;
@@ -57,6 +58,8 @@ export function TextField({
   placeholder?: string;
   hint?: string;
   required?: boolean;
+  /** Approved wording: no placeholder, hint, counter or required tag. */
+  plain?: boolean;
 }) {
   const hintId = `${id}-hint`;
   // Text saved under older, longer limits can still arrive over the limit; flag it instead of cutting it.
@@ -66,31 +69,35 @@ export function TextField({
     value,
     maxLength,
     readOnly,
-    placeholder,
+    placeholder: plain ? undefined : placeholder,
     "aria-invalid": invalid || over || undefined,
-    "aria-describedby": hintId,
+    "aria-describedby": plain ? undefined : hintId,
   };
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
         {label}
-        {required && <span className="text-xs font-normal text-muted-foreground">Required before finalising</span>}
+        {required && !plain && (
+          <span className="text-xs font-normal text-muted-foreground">Required before finalising</span>
+        )}
       </label>
       {multiline ? (
         <Textarea {...common} rows={rows} className={textareaClass} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <Input {...common} className="read-only:bg-muted/40" onChange={(e) => onChange(e.target.value)} />
       )}
-      <div id={hintId} className="flex justify-between gap-4 text-xs text-muted-foreground">
-        <span className={cn(over && "font-medium text-destructive")}>
-          {over
-            ? `${(value.length - maxLength).toLocaleString()} characters over the limit. Shorten it to save.`
-            : hint}
-        </span>
-        <span className={cn("shrink-0 tabular-nums", over && "font-semibold text-destructive")}>
-          {value.length.toLocaleString()} / {maxLength.toLocaleString()}
-        </span>
-      </div>
+      {!plain && (
+        <div id={hintId} className="flex justify-between gap-4 text-xs text-muted-foreground">
+          <span className={cn(over && "font-medium text-destructive")}>
+            {over
+              ? `${(value.length - maxLength).toLocaleString()} characters over the limit. Shorten it to save.`
+              : hint}
+          </span>
+          <span className={cn("shrink-0 tabular-nums", over && "font-semibold text-destructive")}>
+            {value.length.toLocaleString()} / {maxLength.toLocaleString()}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -108,7 +115,8 @@ export function SectionCard({
   /** Step number badge; omitted in the read-only employee view. */
   number?: string;
   title: string;
-  description: string;
+  /** Omitted once the direction is approved: the writing guidance goes. */
+  description?: string;
   label?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
@@ -131,7 +139,7 @@ export function SectionCard({
             <h2 id={`${id}-title`} className="text-base font-semibold text-foreground">
               {title}
             </h2>
-            <p className="text-sm text-muted-foreground">{description}</p>
+            {description && <p className="text-sm text-muted-foreground">{description}</p>}
           </div>
         </div>
         {action}

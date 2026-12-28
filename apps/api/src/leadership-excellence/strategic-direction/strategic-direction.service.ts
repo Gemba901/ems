@@ -238,6 +238,35 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
   }
 
   /**
+   * Every chosen approver, marked with whether they have approved this
+   * submission. Sending it for review counts as the submitter's approval.
+   */
+  private async signOffStatus(
+    db: Prisma.TransactionClient | PrismaService,
+    direction: Pick<Direction, 'id' | 'organizationId' | 'submittedById'>,
+    submittedAt: Date,
+  ) {
+    const [approvers, signOffs] = await Promise.all([
+      db.lexStrategicDirectionApprover.findMany({
+        where: { organizationId: direction.organizationId },
+        orderBy: { createdAt: 'asc' },
+        select: { employee: { select: PERSON } },
+      }),
+      db.lexStrategicDirectionSignOff.findMany({
+        where: { directionId: direction.id, submittedAt },
+        select: { employeeId: true },
+      }),
+    ]);
+    const signed = new Set(signOffs.map((s) => s.employeeId));
+    // Also covers a submission sent before sign-offs were recorded.
+    if (direction.submittedById) signed.add(direction.submittedById);
+    return approvers.map((r) => ({
+      ...personOf(r.employee),
+      approved: signed.has(r.employee.id),
+    }));
+  }
+
+  /**
    * Writes the row only if it still has the updatedAt the caller read. The check
    * is part of the UPDATE, so two concurrent writers cannot both pass it.
    */
@@ -414,6 +443,17 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
           },
         })
       : null;
+    // Everyone who signed off the published version; older versions only have the final approver.
+    const signers = published
+      ? await this.prisma.lexStrategicDirectionSignOff.findMany({
+          where: { directionId: draft.id, version: published.version },
+          orderBy: { createdAt: 'asc' },
+          select: { employee: { select: NAME } },
+        })
+      : [];
+    const approvedBy = signers.length
+      ? signers.map((s) => fullName(s.employee)).join(', ')
+      : published && fullName(published.approvedBy);
 
     const { submittedBy, ...rest } = draft;
     return {
@@ -423,7 +463,7 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
       approved: published && {
         version: published.version,
         approvedAt: published.approvedAt,
-        approvedByName: fullName(published.approvedBy),
+        approvedByName: approvedBy,
       },
     };
   }
@@ -435,16 +475,26 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
       this.getApprovers(user.organizationId),
       this.findActor(user),
     ]);
-    const isApprover =
-      !!actor && approvers.some((a) => a.employeeId === actor.id);
+    // Sign-offs count only for the submission under review.
+    const withStatus =
+      draft.id && draft.status === 'IN_REVIEW' && draft.submittedAt
+        ? await this.signOffStatus(
+            this.prisma,
+            { ...draft, id: draft.id },
+            draft.submittedAt,
+          )
+        : approvers.map((a) => ({ ...a, approved: false }));
+    const me = actor && withStatus.find((a) => a.employeeId === actor.id);
     const isSubmitter = !!actor && draft.submittedById === actor.id;
     return {
       ...draft,
-      approvers,
+      approvers: withStatus,
       viewer: {
-        isApprover,
+        employeeId: actor?.id ?? null,
+        isApprover: !!me,
         isSubmitter,
-        canReview: isApprover && !isSubmitter,
+        hasApproved: !!me?.approved,
+        canReview: !!me && !me.approved,
       },
     };
   }
@@ -487,6 +537,16 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
         'Approvers must be current management, admin or super admin staff.',
       );
     }
+    // Changing who must sign off part-way through would move the goalposts.
+    const direction = await this.prisma.lexStrategicDirection.findUnique({
+      where: { organizationId: user.organizationId },
+      select: { status: true },
+    });
+    if (direction?.status === 'IN_REVIEW') {
+      throw new ConflictException(
+        'Approvers cannot change while the direction is under review. Withdraw it first, then change the approvers.',
+      );
+    }
     const actor = await this.findActor(user);
 
     await this.prisma.$transaction(async (tx) => {
@@ -508,18 +568,9 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
     return this.getApprovers(user.organizationId);
   }
 
-  /** getApproved() plus the approver's name, for the employee view. */
-  async getPublished(organizationId: string) {
-    const approved = await this.getApproved(organizationId);
-    if (!approved) return null;
-
-    const approver = approved.approvedById
-      ? await this.prisma.employee.findUnique({
-          where: { id: approved.approvedById },
-          select: NAME,
-        })
-      : null;
-    return { ...approved, approvedByName: fullName(approver) };
+  /** The approved version for every employee. Who approved it is shown to editors only. */
+  getPublished(organizationId: string) {
+    return this.getApproved(organizationId);
   }
 
   async getHistory(organizationId: string) {
@@ -681,6 +732,9 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
         'No one else can approve this yet. Ask an admin to choose approvers for the company direction.',
       );
     }
+    // An approver who sends it for review has approved it by doing so.
+    const submitterApproves = await this.isApprover(user.organizationId, actor);
+    const submittedAt = new Date();
 
     return this.prisma.$transaction(async (tx) => {
       // Submits exactly the text checked above, not a save that landed since.
@@ -690,11 +744,21 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
         draft.updatedAt,
         {
           status: 'IN_REVIEW',
-          submittedAt: new Date(),
+          submittedAt,
           submittedById: actor?.id ?? null,
           returnReason: null,
         },
       );
+      if (submitterApproves && actor) {
+        await tx.lexStrategicDirectionSignOff.create({
+          data: {
+            directionId: saved.id,
+            organizationId: user.organizationId,
+            employeeId: actor.id,
+            submittedAt,
+          },
+        });
+      }
 
       await tx.lexStrategicDirectionEvent.create({
         data: {
@@ -761,9 +825,11 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
   }
 
   /**
-   * Publishes a submission as the next version. Only a chosen approver may do it,
-   * and not on their own submission. `expectedUpdatedAt` is the submission the
-   * reviewer read; if it was withdrawn and resubmitted since, approval is refused.
+   * Records one approver's sign-off. Every chosen approver must approve, each
+   * carrying an equal share; the last sign-off publishes the submission as the
+   * next version. The submitter's own approval is counted when they send it.
+   * `expectedUpdatedAt` is the submission the reviewer read; if it was
+   * withdrawn and resubmitted since, approval is refused.
    */
   async approve(user: AccessTokenPayload, expectedUpdatedAt: string) {
     const actor = await this.findActor(user);
@@ -777,10 +843,12 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
     await this.requireApprover(user.organizationId, actor);
     if (actor && direction.submittedById === actor.id) {
       throw new ForbiddenException(
-        'You sent this for review, so another approver must approve it.',
+        'You sent this for review, which counts as your approval. The other approvers approve it next.',
       );
     }
     const reviewedAt = this.requireReviewed(direction, expectedUpdatedAt);
+    const submittedAt = direction.submittedAt;
+    if (!submittedAt) throw new ConflictException(REVIEW_CHANGED_MESSAGE);
 
     const problems = this.missingItems(direction);
     if (problems.length > 0) {
@@ -793,10 +861,63 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
     const content = this.contentOf(direction);
     const previous = await this.getApproved(user.organizationId);
     const version = (direction.currentVersion ?? 0) + 1;
+    const actorId = actor!.id;
 
     return this.prisma.$transaction(async (tx) => {
-      // Lock in the reviewed row first: if it changed since it was read (a
-      // withdraw and resubmit, or another approval), nothing is published.
+      // One approval at a time per direction, so the last two approvers cannot
+      // both miss each other's sign-off and leave it unpublished.
+      await tx.$queryRaw`SELECT "id" FROM "LexStrategicDirection" WHERE "id" = ${direction.id} FOR UPDATE`;
+      const current = await tx.lexStrategicDirection.findUnique({
+        where: { id: direction.id },
+        select: { status: true, updatedAt: true },
+      });
+      if (
+        current?.status !== 'IN_REVIEW' ||
+        current.updatedAt.getTime() !== reviewedAt.getTime()
+      )
+        throw new ConflictException(REVIEW_CHANGED_MESSAGE);
+
+      const already = await tx.lexStrategicDirectionSignOff.findUnique({
+        where: {
+          directionId_employeeId_submittedAt: {
+            directionId: direction.id,
+            employeeId: actorId,
+            submittedAt,
+          },
+        },
+        select: { id: true },
+      });
+      if (already)
+        throw new ConflictException('You have already approved this.');
+      await tx.lexStrategicDirectionSignOff.create({
+        data: {
+          directionId: direction.id,
+          organizationId: direction.organizationId,
+          employeeId: actorId,
+          submittedAt,
+        },
+      });
+
+      const approvers = await this.signOffStatus(tx, direction, submittedAt);
+      const remaining = approvers.filter((a) => !a.approved);
+
+      if (remaining.length > 0) {
+        // Not final yet: the submission stays as it is, so other reviewers'
+        // copies stay current.
+        await tx.lexStrategicDirectionEvent.create({
+          data: {
+            directionId: direction.id,
+            organizationId: direction.organizationId,
+            action: 'SIGNED_OFF',
+            changes: {},
+            version: direction.currentVersion,
+            actorId,
+          },
+        });
+        return { status: 'IN_REVIEW' as const, approvers, remaining };
+      }
+
+      // Lock in the reviewed row: if it changed since it was read, nothing is published.
       const saved = await this.updateIfUnchanged(
         tx,
         direction.id,
@@ -820,8 +941,13 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
           version,
           snapshot: content as unknown as Prisma.InputJsonObject,
           sectionMeta: direction.sectionMeta as Prisma.InputJsonValue,
-          approvedById: actor?.id ?? null,
+          approvedById: actorId,
         },
+      });
+      // Ties these sign-offs to the version they published.
+      await tx.lexStrategicDirectionSignOff.updateMany({
+        where: { directionId: direction.id, submittedAt },
+        data: { version },
       });
 
       await tx.lexStrategicDirectionEvent.create({
@@ -833,11 +959,11 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
           changes: changesBetween(previous, content) as Prisma.InputJsonObject,
           reason: direction.revisionReason,
           version,
-          actorId: actor?.id ?? null,
+          actorId,
         },
       });
 
-      return saved;
+      return { ...saved, approvers, remaining };
     });
   }
 

@@ -64,7 +64,7 @@ export function useApproverCandidates(options: { enabled?: boolean } = {}) {
 }
 
 /** Every workflow action changes the draft, the approved version or the history, so refresh all three. */
-function useDirectionMutation<TArg>(fn: (token: string, arg: TArg) => Promise<unknown>) {
+function useDirectionMutation<TArg, TResult = unknown>(fn: (token: string, arg: TArg) => Promise<TResult>) {
   const qc = useQueryClient();
   const { token, scope } = useScope();
   return useMutation({

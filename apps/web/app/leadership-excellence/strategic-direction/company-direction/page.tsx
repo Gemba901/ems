@@ -18,11 +18,15 @@ import {
   useSectionSpy,
 } from "@/components/leadership-excellence/strategic-direction/useSectionSpy";
 import {
+  ConfirmDialog,
   DIRECTION_THEME,
   DirectionStatusBadge,
   EYEBROW,
   formatDate,
 } from "@/components/leadership-excellence/strategic-direction/ui";
+import { joinNames } from "@/components/leadership-excellence/strategic-direction/approvals";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/contexts/toast.context";
 
 // Element ids for the read view, matching the editor's section ids.
 const READ_ANCHORS = {
@@ -32,7 +36,17 @@ const READ_ANCHORS = {
   values: "values-section",
 };
 
-function Heading({ title, intro, badge }: { title: string; intro: string; badge?: React.ReactNode }) {
+function Heading({
+  title,
+  intro,
+  badge,
+  action,
+}: {
+  title: string;
+  intro: string;
+  badge?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-1">
@@ -40,7 +54,12 @@ function Heading({ title, intro, badge }: { title: string; intro: string; badge?
         <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
         <p className="text-sm text-muted-foreground">{intro}</p>
       </div>
-      {badge}
+      {(badge || action) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {badge}
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -86,18 +105,52 @@ function EditorView({ canManageApprovers }: { canManageApprovers: boolean }) {
   const draft = useDirectionDraft();
   const actions = useDirectionActions();
   const [problems, setProblems] = useState<DirectionProblem[]>([]);
+  const [revising, setRevising] = useState(false);
+  const { toast } = useToast();
   useSectionSpy(EDITOR_SECTIONS, draft.status);
-  const approved = draft.data?.status === "APPROVED";
+  const live = draft.data?.approved;
+  const locked = draft.data?.status === "APPROVED";
+
+  async function startRevision(reason: string) {
+    try {
+      await actions.startRevision.mutateAsync(reason);
+      setRevising(false);
+      toast("Revision started.", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Something went wrong.", "error");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Heading
-        title={approved ? "Our company direction." : "Write your company direction."}
+        title={locked ? "Our company direction." : "Write your company direction."}
         intro={
-          approved
-            ? "This is the approved company direction. Create a revision when it needs to change."
+          locked && live
+            ? `Approved ${formatDate(live.approvedAt)}${live.approvedByNames.length ? ` by ${joinNames(live.approvedByNames)}` : ""}.`
             : "Enter your purpose, vision, mission and values below. You can save your work at any stage."
         }
-        badge={draft.data && <DirectionStatusBadge status={draft.data.status} hasApproved={!!draft.data.approved} />}
+        badge={
+          draft.data && <DirectionStatusBadge status={draft.data.status} hasApproved={!!live} version={live?.version} />
+        }
+        action={
+          locked && (
+            <Button variant="outline" onClick={() => setRevising(true)} disabled={actions.startRevision.isPending}>
+              Create revision
+            </Button>
+          )
+        }
+      />
+      <ConfirmDialog
+        open={revising}
+        title="Create revision"
+        message="This opens an editable copy of the approved wording. Employees keep seeing the approved version until the revision is approved."
+        confirmLabel="Create revision"
+        reasonLabel="Reason for the change"
+        reasonPlaceholder="Briefly explain why this revision is needed."
+        pending={actions.startRevision.isPending}
+        onClose={() => setRevising(false)}
+        onConfirm={(reason) => void startRevision(reason)}
       />
       {draft.isPending ? (
         <Message>Loading…</Message>

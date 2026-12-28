@@ -506,9 +506,31 @@ describe('StrategicDirectionService', () => {
       const draft = await service.getDraft('org-1');
       expect(draft).toMatchObject({
         submittedByName: 'Amina Otieno',
-        approved: { version: 2, approvedByName: 'Amina Otieno' },
+        approved: {
+          version: 2,
+          approvedByName: 'Amina Otieno',
+          approvedByNames: ['Amina Otieno'],
+        },
       });
       expect(draft).not.toHaveProperty('submittedBy');
+    });
+
+    it('lists everyone who signed off the live version', async () => {
+      const SECOND = { id: 'emp-2', firstName: 'Brian', lastName: 'Mwangi' };
+      const { prisma, service } = setup(
+        { ...COMPLETE, currentVersion: 2, submittedBy: ACTOR },
+        ACTOR,
+        { version: 2, approvedAt: new Date('2026-11-01'), approvedBy: SECOND },
+      );
+      prisma.lexStrategicDirectionSignOff.findMany.mockResolvedValue([
+        { employee: ACTOR },
+        { employee: SECOND },
+      ]);
+      const draft = await service.getDraft('org-1');
+      expect(draft.approved).toMatchObject({
+        approvedByName: 'Amina Otieno, Brian Mwangi',
+        approvedByNames: ['Amina Otieno', 'Brian Mwangi'],
+      });
     });
   });
 

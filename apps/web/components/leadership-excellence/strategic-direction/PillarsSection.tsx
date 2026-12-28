@@ -12,7 +12,7 @@ import {
   type PillarWeights,
   type SectionStamp,
 } from "@/services/leadership-excellence/strategic-direction.service";
-import { Guide, SectionCard, SectionMeta } from "./ui";
+import { Guide, Meter, SectionCard, SectionMeta } from "./ui";
 
 /**
  * 01.02: the six fixed excellence pillars. Names and codes are fixed; each company sets
@@ -73,6 +73,8 @@ export function PillarGrid({
   onChange?: (code: PillarCode, weight: number) => void;
   invalid?: boolean;
 }) {
+  // Read-only bars are scaled to the heaviest pillar so differences are easy to compare.
+  const heaviest = weights ? Math.max(1, ...Object.values(weights)) : 1;
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {PILLARS.map((p) => (
@@ -87,6 +89,7 @@ export function PillarGrid({
           </div>
           <h3 className="mt-2 text-sm font-semibold text-foreground">{p.name}</h3>
           <p className="text-xs text-muted-foreground">{p.tag}</p>
+          {weights && !onChange && <Meter percent={(weights[p.code] / heaviest) * 100} className="mt-3" />}
           <details className="group mt-3">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-primary [&::-webkit-details-marker]:hidden">
               <span className="group-open:hidden">Know more</span>
@@ -137,7 +140,7 @@ export function PillarsSection({
   editable?: boolean;
   invalid?: boolean;
   stamp?: SectionStamp;
-  /** False once the direction is approved: the how-to text goes. */
+  /** False once approved and on the employee page: the how-to text, weight total and edit stamp go. */
   guidance?: boolean;
 }) {
   const total = weights ? weightsTotal(weights) : PILLAR_TOTAL;
@@ -169,7 +172,7 @@ export function PillarsSection({
         onChange={edit && weights ? (code, w) => edit({ ...weights, [code]: w }) : undefined}
         invalid={invalid || !balanced}
       />
-      {weights && (
+      {weights && guidance && (
         <div
           id="pillarWeights"
           tabIndex={-1}
@@ -193,7 +196,7 @@ export function PillarsSection({
           )}
         </div>
       )}
-      <SectionMeta stamp={stamp} />
+      {guidance && <SectionMeta stamp={stamp} />}
     </SectionCard>
   );
 }

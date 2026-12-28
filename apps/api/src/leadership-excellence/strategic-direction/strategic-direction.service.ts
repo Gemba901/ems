@@ -451,9 +451,11 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
           select: { employee: { select: NAME } },
         })
       : [];
-    const approvedBy = signers.length
-      ? signers.map((s) => fullName(s.employee)).join(', ')
-      : published && fullName(published.approvedBy);
+    const approvedByNames = (
+      signers.length
+        ? signers.map((s) => fullName(s.employee))
+        : [published && fullName(published.approvedBy)]
+    ).filter((name): name is string => !!name);
 
     const { submittedBy, ...rest } = draft;
     return {
@@ -463,7 +465,8 @@ export class StrategicDirectionService implements StrategicDirectionProvider {
       approved: published && {
         version: published.version,
         approvedAt: published.approvedAt,
-        approvedByName: approvedBy,
+        approvedByName: approvedByNames.join(', ') || null,
+        approvedByNames,
       },
     };
   }

@@ -92,6 +92,19 @@ test('platform organization selection retains its central response', async () =>
   const response = await proxyRequest(req('auth/login', { host: 'example.test', method: 'POST', origin: 'https://example.test' }), ['auth', 'login'], config, async () => json({ requiresOrgSelection: true, selectionToken: 'selection' }));
   assert.equal((await response.json()).requiresOrgSelection, true);
 });
+for (const action of ['branding', 'logo']) {
+  test(`maps company ${action} for the sign-in page`, async () => {
+    const response = await proxyRequest(req(`auth/${action}`), ['auth', action], config, async url => {
+      assert.equal(url.pathname, `/auth/company/${action}`);
+      return json({ name: 'Acme', hasLogo: false });
+    });
+    assert.equal(response.status, 200);
+  });
+  test(`has no ${action} on the platform host`, async () => {
+    const response = await proxyRequest(req(`auth/${action}`, { host: 'example.test' }), ['auth', action], config);
+    assert.equal(response.status, 404);
+  });
+}
 test('rejects organization selection on company hosts', async () => {
   const response = await proxyRequest(req('auth/select-org', { method: 'POST', origin: 'https://acme.example.test' }), ['auth', 'select-org'], config);
   assert.equal(response.status, 403);

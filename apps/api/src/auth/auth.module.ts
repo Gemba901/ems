@@ -10,6 +10,7 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
 import { CompanyAuthController } from './company-auth.controller';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { RateLimitModule } from '../common/rate-limit/rate-limit.module';
+import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { RateLimitModule } from '../common/rate-limit/rate-limit.module';
     NotificationsModule,
     TenancyModule,
     RateLimitModule,
+    UploadsModule,
     // use registerAsync to inject ConfigService for dynamic JWT configuration
     JwtModule.registerAsync({
       imports: [ConfigModule],

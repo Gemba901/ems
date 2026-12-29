@@ -57,7 +57,8 @@ describe('Company authentication service', () => {
     expect(db.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: {
       email: user.email, organizations: { some: { organizationId: tenant.organizationId, organization: { status: OrgStatus.ACTIVE } } },
     } }));
-    expect(result.organizations).toHaveLength(1);
+    // Anyone can call this endpoint, so it must not reveal who the account belongs to.
+    expect(result).toEqual({ hasPassword: true });
   });
 
   it('scopes first-time employee-code lookup to this company', async () => {

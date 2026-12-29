@@ -24,7 +24,8 @@ export class CreatePasswordDto {
     @Expose()
     @IsString()
     @IsNotEmpty({ message: 'New password is required' })
-    @MinLength(6, { message: 'Password must be at least 6 characters' })
+    // Matches PASSWORD_MIN_LENGTH in apps/web/lib/auth/password-rules.ts.
+    @MinLength(8, { message: 'Password must be at least 8 characters' })
     newPassword!: string;
 }
 
@@ -62,7 +63,8 @@ export class ResetPasswordDto {
     @Expose()
     @IsString()
     @IsNotEmpty({ message: 'New password is required' })
-    @MinLength(6, { message: 'Password must be at least 6 characters' })
+    // Matches PASSWORD_MIN_LENGTH in apps/web/lib/auth/password-rules.ts.
+    @MinLength(8, { message: 'Password must be at least 8 characters' })
     newPassword!: string;
 }
 

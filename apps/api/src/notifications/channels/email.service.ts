@@ -1,47 +1,45 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
+import { createTransport, type Transporter } from 'nodemailer';
 
 export interface EmailPayload {
-    to: string;
-    subject: string;
-    title: string;
-    message: string;
-    actionUrl?: string;
-    actionLabel?: string;
+  to: string;
+  subject: string;
+  title: string;
+  message: string;
+  actionUrl?: string;
+  actionLabel?: string;
 }
 
-@Injectable()
-export class EmailService {
-    private readonly logger = new Logger(EmailService.name);
-    private readonly ses: SESClient;
-    private readonly from: string;
+/** Escapes text for HTML. Titles and messages carry names and notices that people typed. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-    constructor(private config: ConfigService) {
-        this.ses = new SESClient({
-            region: this.config.get<string>('AWS_REGION', 'eu-north-1'),
-            credentials: {
-                accessKeyId: this.config.get<string>('AWS_ACCESS_KEY_ID')!,
-                secretAccessKey: this.config.get<string>('AWS_SECRET_ACCESS_KEY')!,
-            },
-        });
-        this.from = this.config.get<string>('SES_FROM_EMAIL', 'info@gembapms.com');
-    }
-
-    async send(payload: EmailPayload, options: { requireDelivery?: boolean } = {}): Promise<void> {
-        const { to, subject, title, message, actionUrl, actionLabel } = payload;
-
-        const ctaBlock = actionUrl
-            ? `<div style="margin:32px 0;text-align:center;">
-                 <a href="${actionUrl}"
+/** The HTML and plain-text bodies of one email. */
+export function renderEmail({
+  title,
+  message,
+  actionUrl,
+  actionLabel,
+}: EmailPayload): { html: string; text: string } {
+  const label = actionLabel ?? 'View Details';
+  const ctaBlock = actionUrl
+    ? `<div style="margin:32px 0;text-align:center;">
+                 <a href="${escapeHtml(actionUrl)}"
                     style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;
                            padding:12px 28px;border-radius:6px;font-size:14px;font-weight:600;">
-                   ${actionLabel ?? 'View Details'}
+                   ${escapeHtml(label)}
                  </a>
                </div>`
-            : '';
+    : '';
 
-        const html = `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background:#f1f5f9;font-family:'Segoe UI',Arial,sans-serif;">
@@ -61,8 +59,8 @@ export class EmailService {
         <!-- Body -->
         <tr>
           <td style="background:#fff;padding:32px;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;">
-            <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">${title}</h2>
-            <p style="margin:0;font-size:15px;color:#475569;line-height:1.6;">${message}</p>
+            <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">${escapeHtml(title)}</h2>
+            <p style="margin:0;font-size:15px;color:#475569;line-height:1.6;">${escapeHtml(message)}</p>
             ${ctaBlock}
           </td>
         </tr>
@@ -82,34 +80,93 @@ export class EmailService {
 </body>
 </html>`;
 
-        const text = `${title}\n\n${message}${actionUrl ? `\n\n${actionLabel ?? 'View Details'}: ${actionUrl}` : ''}`;
+  const text = `${title}\n\n${message}${actionUrl ? `\n\n${label}: ${actionUrl}` : ''}`;
+  return { html, text };
+}
 
-        try {
-            await this.ses.send(new SendEmailCommand({
-                Source: `Gemba PMS <${this.from}>`,
-                Destination: { ToAddresses: [to] },
-                Message: {
-                    Subject: { Data: subject, Charset: 'UTF-8' },
-                    Body: {
-                        Html: { Data: html, Charset: 'UTF-8' },
-                        Text: { Data: text, Charset: 'UTF-8' },
-                    },
-                },
-            }));
-            this.logger.log(`Email sent to ${to}: "${subject}"`);
-        } catch (err) {
-            // Verification links must never be logged or reported as delivered on failure.
-            if (options.requireDelivery) throw new Error("Email delivery failed");
-            this.logger.error(`Failed to send email to ${to}: ${(err as Error).message}`);
+/**
+ * Sends email over SMTP. Production uses the Google Workspace SMTP relay (see docs/email-delivery.md),
+ * but any SMTP service works: only the SMTP_* settings change.
+ * With SMTP_HOST unset, email is off: sends fail, and outside production the content is logged instead.
+ */
+@Injectable()
+export class EmailService {
+  private readonly logger = new Logger(EmailService.name);
+  private readonly transport: Transporter | null;
+  private readonly from: string;
 
-            // Outside production, surface the content (and any action link) directly in the
-            // console so local/staging testing isn't blocked on SES identity verification.
-            if (process.env.NODE_ENV !== 'production') {
-                this.logger.warn(
-                    `[DEV FALLBACK] Email to ${to} not delivered — content below:\n` +
-                    `Subject: ${subject}\n${text}`,
-                );
-            }
-        }
+  constructor(private config: ConfigService) {
+    const host = this.config.get<string>('SMTP_HOST')?.trim();
+    const port = Number(this.config.get<string>('SMTP_PORT') ?? 587);
+    // Port 465 starts encrypted. Others (587) must upgrade with STARTTLS, so mail never goes unencrypted.
+    const secure =
+      (this.config.get<string>('SMTP_SECURE') ?? String(port === 465)) ===
+      'true';
+    const user = this.config.get<string>('SMTP_USER')?.trim();
+    const pass = this.config.get<string>('SMTP_PASS');
+    const address = this.config.get<string>('MAIL_FROM', 'info@gembapms.com');
+    const name = this.config.get<string>('MAIL_FROM_NAME', 'Gemba PMS');
+    this.from = `${name} <${address}>`;
+
+    this.transport = host
+      ? createTransport({
+          host,
+          port,
+          secure,
+          requireTLS: !secure,
+          // No user: the relay accepts the server by its IP address instead.
+          ...(user ? { auth: { user, pass } } : {}),
+          // The name the server introduces itself with. Google's relay expects a real domain, not "localhost".
+          ...(this.config.get<string>('SMTP_HELO_NAME')
+            ? { name: this.config.get<string>('SMTP_HELO_NAME') }
+            : {}),
+          // An invitation batch sends one by one: a stuck connection must fail, not hang the request.
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
+        })
+      : null;
+    if (!this.transport)
+      this.logger.warn('SMTP_HOST is not set: email is off.');
+  }
+
+  async send(
+    payload: EmailPayload,
+    options: { requireDelivery?: boolean } = {},
+  ): Promise<void> {
+    const { to, subject } = payload;
+    const { html, text } = renderEmail(payload);
+
+    try {
+      if (!this.transport) throw new Error('SMTP_HOST is not set');
+      await this.transport.sendMail({
+        from: this.from,
+        to,
+        subject,
+        html,
+        text,
+      });
+      this.logger.log(`Email sent to ${to}: "${subject}"`);
+    } catch (err) {
+      // Verification links must never be logged or reported as delivered on failure.
+      if (options.requireDelivery) {
+        this.logger.error(
+          `Failed to send email to ${to}: ${(err as Error).message}`,
+        );
+        throw new Error('Email delivery failed');
+      }
+      this.logger.error(
+        `Failed to send email to ${to}: ${(err as Error).message}`,
+      );
+
+      // Outside production, surface the content (and any action link) directly in the
+      // console so local/staging testing isn't blocked on email set-up.
+      if (process.env.NODE_ENV !== 'production') {
+        this.logger.warn(
+          `[DEV FALLBACK] Email to ${to} not delivered — content below:\n` +
+            `Subject: ${subject}\n${text}`,
+        );
+      }
     }
+  }
 }

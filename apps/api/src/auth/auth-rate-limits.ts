@@ -35,7 +35,7 @@ export function emailKey(value: unknown): string | undefined {
 const email = (request: any) => emailKey(request.body?.email);
 
 // Every email we send to an address someone else typed in (signup, resend,
-// password reset) counts here, to protect third parties and our SES reputation.
+// password reset) counts here, to protect third parties and our sending domain's reputation.
 export const MAIL_RECIPIENT_LIMIT = { name: 'mail-recipient', max: 10, windowMs: DAY };
 
 // Per-IP limits are deliberately generous: a whole factory shift often signs in

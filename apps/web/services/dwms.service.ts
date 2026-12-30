@@ -813,6 +813,24 @@ export interface CreateDwmsAlertPayload {
   departmentId?: string | null;
 }
 
+export interface DwmsAssignedTaskForEdit {
+  id: string;
+  title: string;
+  description: string;
+  assignedToId: string;
+  frequency: DwmsFrequency;
+  dueDate: string | null;
+  schedule: DwmsRecurringSchedule | null;
+  priority: DwmsPriority;
+  approvedById: string | null;
+  backupOwnerId: string | null;
+  requiresCompletionDocument: boolean;
+  completionDocumentName: string;
+  status: DwmsTaskStatus;
+  canEdit: boolean;
+  lockedReason: string | null;
+}
+
 export interface CreateAssignedTaskPayload {
   title: string;
   description?: string | null;
@@ -1379,6 +1397,29 @@ export const DwmsService = {
     body: CreateAssignedTaskPayload,
   ): Promise<unknown> {
     return sendJson("/dwms/assignedTasks", token, "POST", body);
+  },
+
+  async getAssignedTaskForEdit(
+    token: string,
+    taskId: string,
+  ): Promise<DwmsAssignedTaskForEdit> {
+    return getJson<DwmsAssignedTaskForEdit>(
+      `/dwms/assignedTasks/${encodeURIComponent(taskId)}`,
+      token,
+    );
+  },
+
+  async updateAssignedTask(
+    token: string,
+    taskId: string,
+    body: CreateAssignedTaskPayload,
+  ): Promise<unknown> {
+    return sendJson(
+      `/dwms/assignedTasks/${encodeURIComponent(taskId)}`,
+      token,
+      "PATCH",
+      body,
+    );
   },
 
   async getTodayTasks(

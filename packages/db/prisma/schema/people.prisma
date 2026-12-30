@@ -231,6 +231,7 @@ model Employee {
   lexDirectionEvents          LexStrategicDirectionEvent[]   @relation("LexDirectionEventActor")
   lexDirectionApprover        LexStrategicDirectionApprover[] @relation("LexDirectionApprover")
   lexDirectionApproversAdded  LexStrategicDirectionApprover[] @relation("LexDirectionApproverAddedBy")
+  lexDirectionSignOffs        LexStrategicDirectionSignOff[]  @relation("LexDirectionSignOff")
 
 
   @@index([pendingFirstRelieverRecordId])

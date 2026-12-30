@@ -13,22 +13,33 @@ import {
   TEXT_FIELDS,
   VALUE_LIMITS,
   weightsTotal,
+  type ApproveResult,
   type DirectionProblem,
   type PillarWeights,
   type SaveDraftPayload,
   type StrategicDirectionDraft,
   type TextField as Field,
 } from "@/services/leadership-excellence/strategic-direction.service";
+import { approvalProgress, joinNames } from "./approvals";
 import { PillarsSection } from "./PillarsSection";
 import { ReviewSection } from "./ReviewSection";
-import { ConfirmDialog, Guide, Notice, SectionCard, SectionMeta, TextField, formatDate } from "./ui";
+import { DirectionReadView } from "./DirectionReadView";
+import { ConfirmDialog, Guide, Meter, Notice, SectionCard, SectionMeta, TextField } from "./ui";
 
 type ValueRow = { id: string; name: string; why: string };
 type FormState = Record<Field, string> & {
   values: ValueRow[];
   pillarWeights: PillarWeights;
 };
-type Dialog = "approve" | "return" | "revise" | null;
+type Dialog = "approve" | "return" | null;
+
+// Read layout ids, matching the editor's section ids so the sidebar links keep working.
+const READ_ANCHORS = {
+  organisation: "organisation",
+  vision: "vision-section",
+  mission: "mission-section",
+  values: "values-section",
+};
 
 // The API accepts client-made v4 ids, so new values keep the same id (and field anchors) after saving.
 function newId(): string {
@@ -107,6 +118,14 @@ export function CompanyDirectionEditor({
   const tooLong = overLimit(form);
   const weightTotal = weightsTotal(form.pillarWeights);
   const weightsOff = weightTotal !== PILLAR_TOTAL;
+  const progress = approvalProgress(draft.approvers);
+  // Approvers still needed once this viewer approves.
+  const othersPending = draft.approvers.filter((a) => !a.approved && a.employeeId !== draft.viewer.employeeId);
+  const pendingNames = (list: { name: string }[]) => joinNames(list.map((a) => a.name));
+  const approvedMessage = ({ remaining }: ApproveResult) =>
+    remaining.length > 0
+      ? `Your approval is recorded. ${remaining.length} ${remaining.length === 1 ? "approval" : "approvals"} left, from ${pendingNames(remaining)}.`
+      : "Company direction approved and locked.";
 
   // Warn before leaving the page with unsaved typing.
   useEffect(() => {
@@ -130,12 +149,12 @@ export function CompanyDirectionEditor({
   const removeValue = (id: string) => setForm((f) => ({ ...f, values: f.values.filter((v) => v.id !== id) }));
 
   // Shows the API's missing-field list as the error summary; other failures as a toast.
-  async function run(task: () => Promise<unknown>, success: string) {
+  async function run<T>(task: () => Promise<T>, success: string | ((result: T) => string)) {
     try {
-      await task();
+      const result = await task();
       setProblems([]);
       setDialog(null);
-      toast(success, "success");
+      toast(typeof success === "function" ? success(result) : success, "success");
     } catch (error) {
       setDialog(null);
       if (error instanceof StrategicDirectionApiError && error.problems.length > 0) {
@@ -181,52 +200,63 @@ export function CompanyDirectionEditor({
     />
   );
 
+  if (locked) {
+    return (
+      <div className="space-y-5">
+        <DirectionReadView
+          content={form}
+          eyebrow={
+            draft.approved ? `Approved company direction · Version ${draft.approved.version}` : "Company direction"
+          }
+          anchors={READ_ANCHORS}
+        />
+        <PillarsSection weights={form.pillarWeights} guidance={false} />
+        <ReviewSection
+          draft={draft}
+          content={form}
+          dirty={false}
+          canManageApprovers={canManageApprovers}
+          actions={actions}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      {draft.approved && (
-        <Notice tone="success">
-          Approved version {draft.approved.version} is live · {formatDate(draft.approved.approvedAt)}
-          {draft.approved.approvedByName && ` · ${draft.approved.approvedByName}`}
-        </Notice>
-      )}
-
       {review && (
         <Notice>
-          Submitted{draft.submittedByName && ` by ${draft.submittedByName}`}
-          {draft.submittedAt && ` on ${formatDate(draft.submittedAt)}`}.{" "}
-          {canReview
-            ? "Review the direction, then approve or return it for changes."
-            : draft.viewer.isSubmitter && draft.viewer.isApprover
-              ? "You sent this for review, so another approver must approve it. You can withdraw it to make changes."
-              : "This draft is read only while the approvers review it. You can withdraw it to make changes."}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              <strong className="font-semibold">Under review</strong>
+              {progress.total > 0 && ` · ${progress.approved} of ${progress.total} approved`}.{" "}
+              {canReview
+                ? "Review it, then approve or return it."
+                : draft.viewer.hasApproved
+                  ? `Waiting for ${pendingNames(draft.approvers.filter((a) => !a.approved))}.`
+                  : "Read only. Withdraw it to make changes."}
+            </span>
+            {progress.total > 0 && <Meter percent={progress.percent} className="w-24" />}
+          </span>
         </Notice>
       )}
       {editable && noApprovers && (
         <Notice tone="warning">
           {canManageApprovers
-            ? "Choose who approves the company direction in Preview & send before sending it for review."
-            : "No approvers are chosen yet. Ask an admin to choose approvers before you send this for review."}
+            ? "No approvers chosen yet. Choose them in Preview & send."
+            : "No approvers chosen yet. Ask an admin to choose them."}
         </Notice>
       )}
-      {!review && draft.returnReason && <Notice tone="warning">Changes requested: {draft.returnReason}</Notice>}
-
-      {locked && (
-        <Notice
-          action={
-            <Button variant="outline" onClick={() => setDialog("revise")} disabled={busy}>
-              Create revision
-            </Button>
-          }
-        >
-          <strong>Approved &amp; locked.</strong> The approved wording is read only. Start a revision when it needs to
-          change.
+      {!review && draft.returnReason && (
+        <Notice tone="warning">
+          <strong className="font-semibold">Changes requested:</strong> {draft.returnReason}
         </Notice>
       )}
       {editable && draft.approved && (
         <Notice>
-          You are editing a revision
-          {draft.revisionReason && ` (${draft.revisionReason})`}. Employees still see the current approved version until
-          this revision is approved.
+          <strong className="font-semibold">Editing a revision</strong>
+          {draft.revisionReason && ` (${draft.revisionReason})`}. Employees see version {draft.approved.version} until
+          it is approved.
         </Notice>
       )}
 
@@ -475,24 +505,31 @@ export function CompanyDirectionEditor({
                 Withdraw to edit
               </Button>
             )}
-            {locked && (
-              <Button type="button" disabled={busy} onClick={() => setDialog("revise")}>
-                Create revision
-              </Button>
-            )}
           </div>
         </div>
       </div>
 
-      <ConfirmDialog
-        open={dialog === "approve"}
-        title="Approve & lock"
-        message={`This publishes the direction as version ${(draft.currentVersion ?? 0) + 1}. Everyone in the organisation will see it, and it becomes read only.`}
-        confirmLabel="Approve & lock"
-        pending={busy}
-        onClose={() => setDialog(null)}
-        onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), "Company direction approved and locked.")}
-      />
+      {othersPending.length > 0 ? (
+        <ConfirmDialog
+          open={dialog === "approve"}
+          title="Approve"
+          message={`Every approver must approve before the direction is locked. Each approval counts for ${progress.share}%. After yours, ${othersPending.length} ${othersPending.length === 1 ? "approval is" : "approvals are"} still needed, from ${pendingNames(othersPending)}.`}
+          confirmLabel="Approve"
+          pending={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), approvedMessage)}
+        />
+      ) : (
+        <ConfirmDialog
+          open={dialog === "approve"}
+          title="Approve & lock"
+          message={`${progress.total > 1 ? "Yours is the last approval needed. " : ""}This publishes the direction as version ${(draft.currentVersion ?? 0) + 1}. Everyone in the organisation will see it, and it becomes read only.`}
+          confirmLabel="Approve & lock"
+          pending={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={() => run(() => actions.approve.mutateAsync(reviewedAt), approvedMessage)}
+        />
+      )}
       <ConfirmDialog
         open={dialog === "return"}
         title="Return for changes"
@@ -504,21 +541,14 @@ export function CompanyDirectionEditor({
         onClose={() => setDialog(null)}
         onConfirm={(reason) =>
           run(
-            () => actions.returnForChanges.mutateAsync({ reason, expectedUpdatedAt: reviewedAt }),
+            () =>
+              actions.returnForChanges.mutateAsync({
+                reason,
+                expectedUpdatedAt: reviewedAt,
+              }),
             "Returned for changes.",
           )
         }
-      />
-      <ConfirmDialog
-        open={dialog === "revise"}
-        title="Create revision"
-        message="This opens an editable copy of the approved wording. Employees keep seeing the approved version until the revision is approved."
-        confirmLabel="Create revision"
-        reasonLabel="Reason for the change"
-        reasonPlaceholder="Briefly explain why this revision is needed."
-        pending={busy}
-        onClose={() => setDialog(null)}
-        onConfirm={(reason) => run(() => actions.startRevision.mutateAsync(reason), "Revision started.")}
       />
     </div>
   );

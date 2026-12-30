@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import type { DirectionStatus, SectionStamp } from "@/services/leadership-excellence/strategic-direction.service";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -108,7 +108,7 @@ export function SectionCard({
   /** Step number badge; omitted in the read-only employee view. */
   number?: string;
   title: string;
-  description: string;
+  description?: string;
   label?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
@@ -131,7 +131,7 @@ export function SectionCard({
             <h2 id={`${id}-title`} className="text-base font-semibold text-foreground">
               {title}
             </h2>
-            <p className="text-sm text-muted-foreground">{description}</p>
+            {description && <p className="text-sm text-muted-foreground">{description}</p>}
           </div>
         </div>
         {action}
@@ -150,10 +150,21 @@ export function SectionMeta({ stamp }: { stamp?: SectionStamp }) {
 }
 
 /** Same wording as applyState() in the prototype. */
-export function DirectionStatusBadge({ status, hasApproved }: { status: DirectionStatus; hasApproved: boolean }) {
+export function DirectionStatusBadge({
+  status,
+  hasApproved,
+  version,
+}: {
+  status: DirectionStatus;
+  hasApproved: boolean;
+  /** The live version, shown on the approved badge. */
+  version?: number | null;
+}) {
   const label =
     status === "APPROVED"
-      ? "Approved & locked"
+      ? version
+        ? `Approved · v${version}`
+        : "Approved"
       : status === "IN_REVIEW"
         ? "Under review"
         : hasApproved
@@ -164,11 +175,15 @@ export function DirectionStatusBadge({ status, hasApproved }: { status: Directio
       variant={status === "APPROVED" ? "default" : "secondary"}
       className={cn(status === "IN_REVIEW" && "bg-warning-subtle text-warning")}
     >
+      {status === "APPROVED" && <CircleCheck aria-hidden />}
       {label}
     </Badge>
   );
 }
 
+const NOTICE_ICONS = { info: Info, warning: TriangleAlert, success: CircleCheck };
+
+/** One-line status strip: an icon, a coloured left edge and a short sentence. */
 export function Notice({
   tone = "info",
   children,
@@ -178,18 +193,49 @@ export function Notice({
   children: React.ReactNode;
   action?: React.ReactNode;
 }) {
+  const Icon = NOTICE_ICONS[tone];
   return (
     <div
       role="status"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm",
-        tone === "info" && "border-primary/25 bg-accent text-foreground",
-        tone === "warning" && "border-warning/30 bg-warning-subtle text-foreground",
-        tone === "success" && "border-success/30 bg-success-subtle text-foreground",
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-l-4 border-border bg-card px-3 py-2 text-sm text-foreground",
+        tone === "info" && "border-l-primary",
+        tone === "warning" && "border-l-warning-mark",
+        tone === "success" && "border-l-success",
       )}
     >
-      <div>{children}</div>
+      <Icon
+        aria-hidden
+        className={cn(
+          "size-4 shrink-0",
+          tone === "info" && "text-primary",
+          tone === "warning" && "text-warning-mark",
+          tone === "success" && "text-success",
+        )}
+      />
+      <div className="min-w-0 flex-1">{children}</div>
       {action}
+    </div>
+  );
+}
+
+/** Thin bar for approval progress or pillar weights. Decorative when `label` is omitted. */
+export function Meter({ percent, label, className }: { percent: number; label?: string; className?: string }) {
+  const width = `${Math.min(100, Math.max(0, percent))}%`;
+  return (
+    <div
+      {...(label
+        ? {
+            role: "progressbar",
+            "aria-label": label,
+            "aria-valuemin": 0,
+            "aria-valuemax": 100,
+            "aria-valuenow": percent,
+          }
+        : { "aria-hidden": true })}
+      className={cn("h-1.5 overflow-hidden rounded-full bg-muted", className)}
+    >
+      <div className="h-full rounded-full bg-primary transition-all" style={{ width }} />
     </div>
   );
 }

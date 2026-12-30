@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  attendanceScopeFor, attendanceToday, balanceRows, localDate, onLeaveToday, shortStaffed, upcomingLeave, viewScopeFor, waitingForApproval,
+  attendanceScopeFor, attendanceToday, balanceRows, localDate, mergeRequests, onLeaveToday, ownRequests, requestYears, shortStaffed,
+  upcomingLeave, viewScopeFor, waitingForApproval,
 } from '../components/ems/leave-attendance-summary';
 
 const req = (id: string, employeeId: string, status: string, startDate: string, endDate: string, createdAt = '2026-11-01') =>
@@ -11,6 +12,26 @@ const TODAY = '2026-11-30';
 test('whose view: HR and Admin see the company, HODs their team, everyone else themselves', () => {
   assert.deepEqual(['SUPER_ADMIN', 'ADMIN', 'HR', 'HOD', 'MANAGEMENT', 'EMPLOYEE', undefined].map(viewScopeFor),
     ['company', 'company', 'company', 'team', 'own', 'own', 'own']);
+});
+
+test('around New Year: leave from last year still running and leave booked for next year both count', () => {
+  assert.deepEqual(requestYears(2027), [2026, 2027, 2028]);
+  // Leave lists by start year: A started 28 Dec, B starts 4 Jan; C comes back in two lists and counts once.
+  const lastYear = [req('A', 'e1', 'APPROVED', '2026-12-28', '2027-01-03'), req('C', 'e3', 'PENDING', '2027-01-10', '2027-01-11')];
+  const thisYear = [req('B', 'e2', 'APPROVED', '2027-01-04', '2027-01-05'), req('C', 'e3', 'PENDING', '2027-01-10', '2027-01-11')];
+  const all = mergeRequests([lastYear, thisYear, undefined]);
+  assert.deepEqual(all.map((r) => r.id), ['A', 'C', 'B']);
+  assert.deepEqual(onLeaveToday(all, '2027-01-02').map((r) => r.id), ['A']);
+  assert.deepEqual(upcomingLeave(mergeRequests([[], [], [req('D', 'e1', 'APPROVED', '2027-01-02', '2027-01-02')]]), '2026-12-30')
+    .map((r) => r.id), ['D']);
+});
+
+test("a personal view keeps only the person's own leave, even when Leave shows a manager their reports", () => {
+  const seen = [req('mine', 'me', 'APPROVED', '2026-12-01', '2026-12-02'), req('report', 'e2', 'PENDING', '2026-12-05', '2026-12-05'),
+    req('peer', 'e3', 'APPROVED', '2026-12-07', '2026-12-08')];
+  assert.deepEqual(ownRequests(seen, 'me').map((r) => r.id), ['mine']);
+  // Until we know who they are, show nothing rather than everyone.
+  assert.deepEqual(ownRequests(seen, undefined), []);
 });
 
 test('attendance uses the broadest scope Team Workspace allows, never more than the view', () => {

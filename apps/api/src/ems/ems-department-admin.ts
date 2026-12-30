@@ -82,8 +82,9 @@ export async function createEmsDepartment(
 }
 
 /**
- * Renames a department. Open imports match departments by name, so their records naming the old name are moved to
- * the new one in the same step; registered and cancelled imports keep their history as it was.
+ * Renames a department. Open imports match departments by name, so their waiting records naming the old name are moved
+ * to the new one in the same step. Records already registered, and registered or cancelled imports, keep their history
+ * as it was, so "Changed since import" still shows the department each person was imported with.
  */
 export async function renameEmsDepartment(
   db: PrismaService,
@@ -112,6 +113,7 @@ export async function renameEmsDepartment(
     const open = await tx.emsOnboardingRecord.findMany({
       where: {
         organizationId,
+        status: { not: 'REGISTERED' },
         batch: { organizationId, status: OPEN_IMPORT },
         currentDepartment: { not: null },
       },
@@ -124,7 +126,8 @@ export async function renameEmsDepartment(
       .map((record) => record.id);
     if (moved.length)
       await tx.emsOnboardingRecord.updateMany({
-        where: { id: { in: moved }, organizationId },
+        // Checked again at write time, in case a record was registered after it was read.
+        where: { id: { in: moved }, organizationId, status: { not: 'REGISTERED' } },
         data: { currentDepartment: name },
       });
     const renamed = await tx.department.update({

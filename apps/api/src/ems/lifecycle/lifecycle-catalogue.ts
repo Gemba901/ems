@@ -95,9 +95,10 @@ export const LIFECYCLE_CATALOGUE: readonly CatalogueModule[] = [
       f('plantBranch', 'Plant / branch', '1.1'),
       f('employeeCode', 'Employee code', '1.1', true),
       f('fullName', 'Full name', '1.1', true),
-      f('whatsappNumber', 'WhatsApp number', '1.1', true),
+      // WhatsApp number and email: only the one the company registers people by is required (contactRequired).
+      f('whatsappNumber', 'WhatsApp number', '1.1'),
       f('phone', 'Mobile number', '1.1'),
-      f('email', 'Email', '1.1', true),
+      f('email', 'Email', '1.1'),
       f('gender', 'Gender', '1.1'),
       f('nationality', 'Nationality', '1.1'),
       f('department', 'Department', '1.2', true),

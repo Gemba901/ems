@@ -26,6 +26,27 @@ export const localDate = (date = new Date()) =>
 
 const day = (iso: string) => iso.slice(0, 10);
 
+/**
+ * The years to ask Leave for. Leave lists requests by the year they start, so leave from 28 Dec to 3 Jan sits in
+ * last year's list and leave booked for 2 Jan in next year's; both matter around New Year.
+ */
+export const requestYears = (year: number) => [year - 1, year, year + 1];
+
+/** One list from the yearly lists, each request once. */
+export function mergeRequests<T extends { id: string }>(lists: readonly (readonly T[] | undefined)[]): T[] {
+  const byId = new Map<string, T>();
+  for (const list of lists) for (const request of list ?? []) if (!byId.has(request.id)) byId.set(request.id, request);
+  return [...byId.values()];
+}
+
+/**
+ * A personal view shows only the person's own leave, whatever else Leave lets their role see
+ * (Management also sees their direct reports and other managers). Nothing until we know who they are.
+ */
+export function ownRequests<T extends { employeeId: string }>(requests: readonly T[], employeeId: string | undefined): T[] {
+  return employeeId ? requests.filter((request) => request.employeeId === employeeId) : [];
+}
+
 export interface LeaveRequestLike {
   id: string;
   employeeId: string;

@@ -18,6 +18,8 @@ const complete = {
   lastName: 'Kamau',
   employeeCode: 'E1',
   whatsappNumber: '254700201101',
+  // The company registers people by WhatsApp, so the WhatsApp number is required and the email isn't.
+  organization: { communicationChannel: 'WHATSAPP' },
   phone: '254700201101',
   email: 'amina@example.com',
   gender: 'FEMALE',
@@ -73,6 +75,24 @@ describe('life-cycle completion', () => {
       result.requiredMissing.every((gap) => gap.owners.includes('HR')),
     ).toBe(true);
     expect(result.overall).toBeGreaterThan(90);
+  });
+
+  it("requires only the contact of the company's channel, as registration does", () => {
+    const missing = (communicationChannel: 'WHATSAPP' | 'EMAIL' | null) =>
+      lifecycleCompletion({
+        ...complete,
+        organization: { communicationChannel },
+        whatsappNumber: null,
+        email: null,
+      }).requiredMissing.map((gap) => gap.label);
+    expect(missing('WHATSAPP')).toEqual(['WhatsApp number']);
+    expect(missing('EMAIL')).toEqual(['Email']);
+    // No channel chosen yet: neither contact holds anyone back.
+    expect(missing(null)).toEqual([]);
+    // A WhatsApp company does not list a missing email as required.
+    expect(
+      lifecycleCompletion({ ...complete, email: null }).requiredMissing,
+    ).toEqual([]);
   });
 
   it('counts a detail listed under two modules once in the overall score', () => {
@@ -397,6 +417,26 @@ describe('life-cycle service', () => {
       departmentId: 'd1',
       requiredMissing: ['WhatsApp number'],
     });
+  });
+
+  it("reads each record's company channel: an email company isn't held back by a missing WhatsApp number", async () => {
+    const { db, lifecycle } = service();
+    db.employee.findFirst.mockResolvedValue({ departmentId: 'd1' });
+    db.employee.findMany.mockResolvedValue([
+      {
+        id: 'e2',
+        ...complete,
+        organization: { communicationChannel: 'EMAIL' },
+        departmentId: 'd1',
+        whatsappNumber: null,
+      },
+    ]);
+    const result = await lifecycle.overview('org', 'user', Role.HOD);
+    expect(db.employee.findMany.mock.calls[0][0].select.organization).toEqual({
+      select: { communicationChannel: true },
+    });
+    expect(result.completion).toMatchObject({ people: 1, requiredComplete: 1 });
+    expect(result.completion.requiredMissingByDetail).toEqual([]);
   });
 
   it('refuses the overview to regular staff', async () => {

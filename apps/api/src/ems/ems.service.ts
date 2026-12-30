@@ -296,7 +296,9 @@ export class EmsService {
       emsInvitation: { select: { status: true, kind: true, expiresAt: true, skipReason: true } },
       // Access column: the company role, and a suggestion waiting for an Admin.
       user: { select: { organizations: { where: { organizationId }, select: { role: { select: { name: true } } } } } },
-      suggestedAccess: true, suggestedAccessState: true };
+      suggestedAccess: true, suggestedAccessState: true,
+      // The company's channel decides whether the WhatsApp number or the email is a required detail.
+      organization: { select: { communicationChannel: true } } };
     // One read snapshot keeps totals, clamped page and rows consistent during registration.
     return this.prisma.$transaction(async tx => {
       const total = await tx.employee.count({ where });
@@ -444,6 +446,8 @@ export class EmsService {
       select: {
         ...EMS_EMPLOYEE_SELECT,
         committeeMembers: { select: { committeeId: true, committee: { select: { name: true, type: true } } } },
+        // The company's channel decides whether the WhatsApp number or the email is a required detail.
+        organization: { select: { communicationChannel: true } },
       },
     });
 

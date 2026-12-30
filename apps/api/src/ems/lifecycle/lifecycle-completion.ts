@@ -112,7 +112,11 @@ export function lifecycleCompletion(
   const done = fields.filter((field) => isFieldFilled(field, emp)).length;
   const onboarding = LIFECYCLE_CATALOGUE[0];
   const requiredMissing = onboarding.fields
-    .filter((field) => field.required && !isFieldFilled(field.field, emp))
+    .filter(
+      (field) =>
+        (field.required || contactRequired(field.field, emp)) &&
+        !isFieldFilled(field.field, emp),
+    )
     .map((field) => ({
       field: field.field,
       label: field.label,
@@ -162,3 +166,21 @@ export const COMPLETION_GROUP_LABELS: Record<string, string> =
       SHORT_TITLES[slug] ?? slug,
     ]),
   );
+
+/**
+ * Registration asks only for the contact of the company's channel (a WhatsApp number or an email), so the required
+ * details ask for the same one. The channel comes with the record (organization.communicationChannel); before the
+ * company chooses one, neither contact is required.
+ */
+export function contactRequired(
+  field: RecordField,
+  emp: Record<string, unknown>,
+): boolean {
+  const channel = (
+    emp.organization as { communicationChannel?: string | null } | null | undefined
+  )?.communicationChannel;
+  return (
+    (channel === 'WHATSAPP' && field === 'whatsappNumber') ||
+    (channel === 'EMAIL' && field === 'email')
+  );
+}

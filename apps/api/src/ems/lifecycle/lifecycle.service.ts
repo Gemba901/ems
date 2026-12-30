@@ -26,6 +26,8 @@ const RECORD_SELECT = {
   email: true,
   phone: true,
   whatsappNumber: true,
+  // The company's channel decides whether the WhatsApp number or the email is required.
+  organization: { select: { communicationChannel: true } },
   employeeCode: true,
   gender: true,
   nationality: true,

@@ -27,6 +27,7 @@ import {
 import {
   ArrowLeft,
   CalendarClock,
+  Pencil,
   History,
   MessageSquare,
   Paperclip,
@@ -70,6 +71,8 @@ function eventLabel(event: DwmsTaskInstanceEvent) {
       return "Comment added";
     case "STATUS_CHANGED":
       return "Status changed";
+    case "TASK_EDITED":
+      return "Task edited";
     default:
       return statusLabel(event.type);
   }
@@ -119,6 +122,11 @@ function TaskDetailContent() {
   const [savingComment, setSavingComment] = useState(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Set only when the server confirms the viewer assigned this task by hand
+  const [editAccess, setEditAccess] = useState<{
+    canEdit: boolean;
+    lockedReason: string | null;
+  } | null>(null);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -161,6 +169,29 @@ function TaskDetailContent() {
 
   const task: DwmsTaskItem | null = detail?.task ?? null;
   const hasFullDetailAccess = detail?.access !== "relation";
+  const editableTaskId =
+    hasFullDetailAccess && task?.isAdhoc && task.assignedBy ? task.taskId : null;
+
+  useEffect(() => {
+    let mounted = true;
+    setEditAccess(null);
+    if (!editableTaskId) return;
+    const token = useAuthStore.getState().accessToken ?? "";
+    DwmsService.getAssignedTaskForEdit(token, editableTaskId)
+      .then((editable) => {
+        if (mounted) {
+          setEditAccess({
+            canEdit: editable.canEdit,
+            lockedReason: editable.lockedReason,
+          });
+        }
+      })
+      // Anyone other than the assigner gets a not-found, so there is no button to show
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [editableTaskId, detail]);
   const events = useMemo(
     () => detail?.events ?? task?.events ?? [],
     [detail?.events, task?.events],
@@ -234,6 +265,29 @@ function TaskDetailContent() {
                     </span>
                   )}
                 </div>
+                {editAccess && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={!editAccess.canEdit}
+                      onClick={() =>
+                        router.push(
+                          `/dwms/actions/edit/${task.taskId}?returnTo=${encodeURIComponent(`/dwms/tasks/${instanceId}`)}`,
+                        )
+                      }
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-xs font-semibold"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      Edit task
+                    </Button>
+                    {!editAccess.canEdit && editAccess.lockedReason && (
+                      <p className="text-xs text-muted-foreground">
+                        {editAccess.lockedReason}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div>
                   <h1 className="text-2xl font-bold tracking-tight text-foreground">
                     {task.title}

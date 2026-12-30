@@ -37,7 +37,7 @@ COPY --from=builder /app/out/full/ .
 RUN cd packages/db && pnpm exec prisma generate
 
 # Build the NestJS API
-RUN pnpm turbo run build --filter=api...
+RUN NODE_OPTIONS=--max-old-space-size=6144 pnpm turbo run build --filter=api...
 
 
 # Stage 4: Production Runner

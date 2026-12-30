@@ -26,8 +26,8 @@ const STEPS: TourStep[] = [
   },
   {
     target: '[data-tour="tour-modules"]',
-    title: "Your modules",
-    content: "These are the features enabled for your organization — click any card to open it.",
+    title: "My Apps",
+    content: "Your organisation's apps, grouped by excellence pillar. Open any card, or search for an app by name.",
     placement: "top",
   },
 ];

@@ -109,13 +109,26 @@ describe('EMS department actions', () => {
       importRecordsUpdated: 1,
     });
     expect(tx.emsOnboardingRecord.updateMany.mock.calls[0][0]).toEqual({
-      where: { id: { in: ['r1'] }, organizationId: 'org' },
+      where: {
+        id: { in: ['r1'] },
+        organizationId: 'org',
+        status: { not: 'REGISTERED' },
+      },
       data: { currentDepartment: 'Stores & Logistics' },
     });
     const openWhere = tx.emsOnboardingRecord.findMany.mock.calls[0][0].where;
     expect(openWhere.batch.status).toEqual({
       notIn: ['REGISTERED', 'CANCELLED'],
     });
+  });
+
+  it('leaves records already registered in a partly registered import as they were imported', async () => {
+    const { db, tx } = setup([{ id: 'a', name: 'Stores' }], []);
+    await renameEmsDepartment(db, 'org', 'a', 'Stores & Logistics');
+    const where = tx.emsOnboardingRecord.findMany.mock.calls[0][0].where;
+    // Registered rows keep the department they were imported with, so "Changed since import" stays truthful.
+    expect(where.status).toEqual({ not: 'REGISTERED' });
+    expect(where.batch.status).toEqual({ notIn: ['REGISTERED', 'CANCELLED'] });
   });
 
   it('won’t rename onto another department’s name or rename the platform team', async () => {

@@ -709,3 +709,255 @@ describe('DWMS reporting-chain task access', () => {
     await expect(service.getMyDwmsTaskInstanceDetail({ ...user, roleLevel }, 'other-org-instance')).rejects.toThrow('Task instance not found');
   });
 });
+
+describe('DWMS assigned task editing', () => {
+  const user = { userId: 'user', organizationId: 'org', roleLevel: 'HOD' };
+  const plannedTask = {
+    id: 'task',
+    title: 'Inspect equipment',
+    description: null,
+    ownerId: 'owner',
+    ownerName: 'Task Owner',
+    assignedById: 'creator',
+    frequency: TaskFrequency.PLANNED,
+    recurrenceUnit: null,
+    recurrenceInterval: null,
+    recurrenceWeekdays: [],
+    recurrenceDayOfMonth: null,
+    recurrenceStartsOn: null,
+    dueDate: new Date('2026-12-18T00:00:00.000Z'),
+    priority: 'MEDIUM',
+    approvedById: null,
+    backupOwnerId: null,
+    requiresCompletionDocument: false,
+    completionDocumentName: null,
+    activityId: null,
+    isAdhoc: true,
+    isActive: true,
+    status: 'OVERDUE',
+    completionPercent: 40,
+  };
+  const dto = {
+    title: 'Inspect equipment',
+    assignedToId: 'owner',
+    frequency: TaskFrequency.PLANNED,
+    dueDate: '2026-12-18',
+  };
+  let prisma: any;
+  let notifications: any;
+  let service: TestTaskService;
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(Date.parse('2026-12-21T09:00:00.000Z'));
+    prisma = {
+      employee: {
+        findFirst: jest.fn().mockImplementation(({ where }) => {
+          if (where.userId)
+            return { id: 'creator', firstName: 'Task', lastName: 'Creator' };
+          if (['owner', 'backup', 'approver'].includes(where.id)) {
+            return {
+              id: where.id,
+              firstName: 'Task',
+              lastName: where.id === 'backup' ? 'Backup' : 'Owner',
+              departmentId: `dept-${where.id}`,
+            };
+          }
+          return null;
+        }),
+      },
+      task: {
+        findFirst: jest.fn().mockResolvedValue(plannedTask),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) => ({ ...plannedTask, ...data })),
+      },
+      taskInstance: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'instance',
+            status: 'OVERDUE',
+            scheduledFor: new Date('2026-12-18T00:00:00.000Z'),
+          },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      taskInstanceEvent: { createMany: jest.fn().mockResolvedValue({}) },
+    };
+    notifications = { create: jest.fn().mockResolvedValue({}) };
+    service = new TestTaskService(prisma, notifications);
+    jest
+      .spyOn(service as any, 'getOrganizationTimeZone')
+      .mockResolvedValue('UTC');
+    jest
+      .spyOn(service as any, 'assertDueDateIsOfficeOpen')
+      .mockResolvedValue(undefined);
+    jest.spyOn(service, 'refreshTaskInstances').mockResolvedValue(1);
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it('only finds tasks the user assigned by hand', async () => {
+    prisma.task.findFirst.mockResolvedValue(null);
+    await expect(service.updateAssignedTask(user, 'task', dto)).rejects.toThrow(
+      'Task not found',
+    );
+    expect(prisma.task.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        id: 'task',
+        assignedById: 'creator',
+        isAdhoc: true,
+        sourceModule: null,
+      }),
+    });
+  });
+
+  it.each([
+    ['DONE', "Completed tasks can't be edited."],
+    ['APPROVAL_PENDING', "Tasks waiting for approval can't be edited."],
+  ])('refuses to edit a %s task', async (status, message) => {
+    prisma.task.findFirst.mockResolvedValue({ ...plannedTask, status });
+    await expect(service.updateAssignedTask(user, 'task', dto)).rejects.toThrow(
+      message,
+    );
+    const view = await service.getAssignedTaskForEdit(user, 'task');
+    expect(view).toMatchObject({ canEdit: false, lockedReason: message });
+  });
+
+  it('keeps an unchanged past due date and saves other edits', async () => {
+    const result = await service.updateAssignedTask(user, 'task', {
+      ...dto,
+      title: ' Inspect all equipment ',
+      priority: 'HIGH' as any,
+    });
+    expect(result.message).toBe('Task updated');
+    expect((service as any).assertDueDateIsOfficeOpen).not.toHaveBeenCalled();
+    expect(service.listReportees).not.toHaveBeenCalled();
+    expect(prisma.taskInstance.update).toHaveBeenCalledWith({
+      where: { id: 'instance' },
+      data: expect.objectContaining({ titleSnapshot: 'Inspect all equipment' }),
+    });
+    expect(prisma.taskInstanceEvent.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          type: 'TASK_EDITED',
+          actorId: 'creator',
+          note: 'Changed details, priority.',
+        }),
+      ],
+    });
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ employeeId: 'owner', title: 'Task updated' }),
+    );
+  });
+
+  it('rejects moving the due date into the past', async () => {
+    await expect(
+      service.updateAssignedTask(user, 'task', { ...dto, dueDate: '2026-12-19' }),
+    ).rejects.toThrow('Due date cannot be in the past');
+  });
+
+  it('moves an overdue task to a new date and reopens it with its progress', async () => {
+    await service.updateAssignedTask(user, 'task', {
+      ...dto,
+      dueDate: '2026-12-23',
+    });
+    expect(prisma.task.update).toHaveBeenCalledWith({
+      where: { id: 'task' },
+      data: expect.objectContaining({
+        dueDate: new Date('2026-12-23T00:00:00.000Z'),
+        status: 'IN_PROGRESS',
+      }),
+    });
+    expect(prisma.taskInstance.update).toHaveBeenCalledWith({
+      where: { id: 'instance' },
+      data: expect.objectContaining({
+        scheduledFor: new Date('2026-12-23T00:00:00.000Z'),
+        status: 'IN_PROGRESS',
+      }),
+    });
+    expect(service.refreshTaskInstances).toHaveBeenCalledWith('task', 'org');
+  });
+
+  it('reassigns the task and tells both people', async () => {
+    await service.updateAssignedTask(user, 'task', {
+      ...dto,
+      assignedToId: 'backup',
+    });
+    expect(service.listReportees).toHaveBeenCalled();
+    expect(prisma.task.update).toHaveBeenCalledWith({
+      where: { id: 'task' },
+      data: expect.objectContaining({
+        ownerId: 'backup',
+        ownerName: 'Task Backup',
+        acknowledgedAt: null,
+        departmentId: 'dept-backup',
+      }),
+    });
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        employeeId: 'backup',
+        title: 'New Task Assigned',
+      }),
+    );
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ employeeId: 'owner', title: 'Task reassigned' }),
+    );
+  });
+
+  it('refuses to reassign to someone outside the reporting line', async () => {
+    service.listReportees.mockResolvedValue({ users: [{ id: 'owner' }] });
+    await expect(
+      service.updateAssignedTask(user, 'task', { ...dto, assignedToId: 'backup' }),
+    ).rejects.toThrow('You cannot assign tasks to this employee');
+  });
+
+  it('only regenerates today and later for a recurring task', async () => {
+    prisma.task.findFirst.mockResolvedValue({
+      ...plannedTask,
+      frequency: TaskFrequency.DAILY,
+      recurrenceUnit: 'DAY',
+      recurrenceInterval: 1,
+      recurrenceStartsOn: new Date('2026-12-01T00:00:00.000Z'),
+      dueDate: null,
+      status: 'PENDING',
+      completionPercent: 0,
+    });
+    await service.updateAssignedTask(user, 'task', {
+      title: 'Inspect equipment',
+      assignedToId: 'owner',
+      schedule: {
+        kind: 'RECURRING',
+        startsOn: '2026-12-01',
+        unit: 'WEEK' as any,
+        interval: 1,
+        weekdays: ['MON'],
+      },
+    });
+    expect(prisma.taskInstance.deleteMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        taskId: 'task',
+        scheduledFor: { gte: new Date('2026-12-21T00:00:00.000Z') },
+      }),
+    });
+    expect(prisma.task.update).toHaveBeenCalledWith({
+      where: { id: 'task' },
+      data: expect.objectContaining({
+        frequency: TaskFrequency.WEEKLY,
+        recurrenceWeekdays: [1],
+      }),
+    });
+  });
+
+  it('returns the editable fields in the form shape', async () => {
+    prisma.task.findFirst.mockResolvedValue({ ...plannedTask, status: 'PENDING' });
+    const view = await service.getAssignedTaskForEdit(user, 'task');
+    expect(view).toMatchObject({
+      assignedToId: 'owner',
+      dueDate: '2026-12-18',
+      schedule: null,
+      canEdit: true,
+      lockedReason: null,
+    });
+  });
+});

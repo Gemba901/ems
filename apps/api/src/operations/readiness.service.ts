@@ -162,7 +162,7 @@ export class ReadinessService {
       storage,
       jobs,
       manualChecks: [
-        'SES delivery and verification link',
+        'Email delivery (SMTP relay) and verification link',
         'Two real company hosts, refresh and logout',
         'Cross-company file and record rejection',
         'Legacy public-file inventory and migration',

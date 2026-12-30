@@ -5,6 +5,8 @@ enum LexStrategicDirectionAction {
     WITHDRAWN
     APPROVED
     REVISION_STARTED
+    // One approver signed off; others are still needed before it is approved.
+    SIGNED_OFF
 }
 
 // Leadership Excellence — 01-strategic-direction. Owner: see docs/leadership-excellence/README.md
@@ -41,6 +43,7 @@ enum LexStrategicDirectionAction {
     organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
     versions     LexStrategicDirectionVersion[]
     events       LexStrategicDirectionEvent[]
+    signOffs     LexStrategicDirectionSignOff[]
 
  }
 
@@ -98,3 +101,24 @@ enum LexStrategicDirectionAction {
 
     @@unique([organizationId, employeeId])
  }
+
+// One approver's approval of one submission. Every chosen approver must sign off
+// before the submission is published. `submittedAt` names the submission, so a
+// return or withdrawal leaves earlier sign-offs behind; `version` is set on the
+// sign-offs of the submission that was published.
+model LexStrategicDirectionSignOff {
+    id                String   @id @default(uuid())
+    directionId       String
+    organizationId    String
+    employeeId        String
+    submittedAt       DateTime
+    version           Int?
+    createdAt         DateTime @default(now())
+
+    direction    LexStrategicDirection @relation(fields: [directionId], references: [id], onDelete: Cascade)
+    employee     Employee              @relation("LexDirectionSignOff", fields: [employeeId], references: [id], onDelete: Cascade)
+
+    @@unique([directionId, employeeId, submittedAt])
+    @@index([directionId, version])
+    @@index([organizationId])
+}

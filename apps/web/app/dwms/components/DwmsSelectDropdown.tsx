@@ -247,7 +247,7 @@ export default function DwmsSelectDropdown(props: Props) {
           )}
 
           <TooltipProvider>
-          <div className={cn('max-h-72 overflow-y-auto', descriptionDisplay === 'tooltip' && 'space-y-1')}>
+          <div className={cn('max-h-[min(18rem,50dvh)] overflow-y-auto overscroll-contain', descriptionDisplay === 'tooltip' && 'space-y-1')}>
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-4 text-xs text-muted-foreground">{emptyMessage}</div>
             ) : filteredOptions.map((option) => {
@@ -305,7 +305,7 @@ export default function DwmsSelectDropdown(props: Props) {
                   onClick={() => toggleValue(option.value)}
                   disabled={disabled || atLimit}
                   className={cn(
-                    'flex w-full text-left transition',
+                    'flex h-auto min-h-11 w-full whitespace-normal text-left transition',
                     optionIsEmployee
                       ? 'items-center rounded-lg px-3 py-2.5 text-xs font-semibold hover:bg-muted'
                       : 'items-start gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium hover:bg-muted',
@@ -329,7 +329,7 @@ export default function DwmsSelectDropdown(props: Props) {
                     {(option.secondaryLabel || option.description) && (
                       <span
                         className={cn(
-                          'mt-0.5 block whitespace-normal break-words leading-4',
+                          'mt-0.5 block whitespace-normal leading-4 [overflow-wrap:anywhere]',
                           optionIsEmployee ? 'text-[10px] font-medium opacity-60' : 'text-xs text-muted-foreground'
                         )}
                       >

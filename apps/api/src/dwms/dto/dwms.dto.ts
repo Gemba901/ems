@@ -119,6 +119,9 @@ export class CreateAssignedTaskDto {
   acknowledgeOnCreate?: boolean;
 }
 
+// Editing takes the same fields as assigning. isAdhoc and acknowledgeOnCreate are ignored.
+export class UpdateAssignedTaskDto extends CreateAssignedTaskDto {}
+
 export class CreateTaskFromActivityDto {
   @IsOptional()
   @IsString()

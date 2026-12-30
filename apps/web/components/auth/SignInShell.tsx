@@ -10,11 +10,8 @@ import {
   type WorkspaceState,
 } from "@/lib/auth/workspace";
 
-/**
- * Photo behind the navy panel. Drop the approved image at this path in
- * public/. Until then the panel shows plain navy, with no broken image.
- */
-const WORKPLACE_PHOTO = "/auth/workplace.jpg";
+/** Photo behind the navy panel. If it fails to load the panel stays plain navy. */
+const WORKPLACE_PHOTO = "/auth/workplace.webp";
 
 /**
  * Layout for sign-in, account setup and password screens: a photo panel
@@ -31,17 +28,21 @@ export function SignInShell({
   const workspace = state.status === "ready" ? state.workspace : null;
 
   return (
-    <main className="min-h-screen bg-card text-foreground lg:grid lg:grid-cols-2">
+    <main className="min-h-screen bg-card text-foreground lg:grid lg:grid-cols-[minmax(360px,5fr)_minmax(0,7fr)]">
       <aside
-        className="relative hidden overflow-hidden bg-gemba-navy-deep bg-cover bg-center text-primary-foreground lg:flex lg:min-h-screen lg:flex-col lg:justify-between lg:p-12"
+        className="relative hidden overflow-hidden bg-gemba-navy-deep bg-cover bg-center text-primary-foreground lg:flex lg:min-h-screen lg:flex-col lg:justify-between lg:p-10"
         style={{ backgroundImage: `url(${WORKPLACE_PHOTO})` }}
       >
-        <div aria-hidden="true" className="absolute inset-0 bg-gemba-navy/80" />
+        {/* Light tint so the photo shows; darker at top and bottom for the text. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-linear-to-b from-gemba-navy-deep/85 via-gemba-navy/40 to-gemba-navy-deep/95"
+        />
         <div className="relative">
           <Brand workspace={workspace} />
         </div>
         <div className="relative max-w-md">
-          <p className="text-4xl leading-tight font-bold tracking-tight">
+          <p className="text-3xl leading-tight font-bold tracking-tight xl:text-4xl">
             Build Excellence.
             <br />
             Measure What Matters.

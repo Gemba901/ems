@@ -66,7 +66,7 @@ export function IdentifierInput({
   return (
     <div className="space-y-4">
       <Tabs value={mode} onValueChange={(value) => switchMode(value as IdentifierMode)}>
-        <TabsList aria-label="Sign in with" className="h-10 w-full border border-border bg-muted p-1">
+        <TabsList aria-label="Sign in with" className="w-full border border-border bg-muted p-1 group-data-horizontal/tabs:h-11">
           <TabsTrigger value="code" disabled={disabled} className="px-2.5 data-active:text-primary">
             <Hash className="size-3.5" aria-hidden="true" />
             Employee code

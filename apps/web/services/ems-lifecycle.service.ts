@@ -152,13 +152,22 @@ export interface ModulePeople {
   /** Changes saved in this module over the last 7 days. */
   changedThisWeek: number;
   /** Every counted detail, most missed first. */
-  gaps: { label: string; missing: number }[];
+  /** Each detail: how many miss it, out of how many it applies to (a conditional one: only some), and when it applies. */
+  gaps: { label: string; missing: number; applies: number; condition: string | null }[];
   /** Each department's score, lowest first; `name` null = no department. */
   departments: { name: string | null; people: number; average: number; complete: number }[];
   people: {
     id: string; name: string; preferredName: string | null; employeeCode: string | null; department: string | null;
     jobTitle: string | null; photoUrl: string | null; percent: number; filled: number; total: number; missing: string[];
   }[];
+}
+
+/** A HOD's department: the contacts they may see (Module 3's next of kin and emergency contact). */
+export interface ModuleContacts {
+  module: { slug: string; number: number; title: string; shortTitle: string };
+  department: string | null;
+  sections: { code: string; title: string }[];
+  people: { id: string; name: string; fullName: string; preferredName: string | null; employeeCode: string | null; jobTitle: string | null; details: { key: string; label: string; section: string; display: string | null }[] }[];
 }
 
 /** An API error that keeps its status, so a 409 ("changed since you opened it") can be told apart. */
@@ -192,4 +201,6 @@ export const EmsLifecycleService = {
   changes: (id: string, token: string, slug?: string) =>
     read<RecordChange[]>(`/employees/${encodeURIComponent(id)}/changes${slug ? `?module=${encodeURIComponent(slug)}` : ""}`, token),
   modulePeople: (slug: string, token: string) => read<ModulePeople>(`/modules/${encodeURIComponent(slug)}/people`, token),
+  /** HOD: their department's contacts for a module (Module 3). */
+  moduleContacts: (slug: string, token: string) => read<ModuleContacts>(`/modules/${encodeURIComponent(slug)}/contacts`, token),
 };

@@ -38,16 +38,27 @@ export function employeeListWhere(organizationId: string, query: QueryEmsEmploye
   else if (source === 'IMPORTED' || importBatchId)
     where.emsOnboardingRecord = { is: { ...registeredSourceWhere(organizationId), ...(importBatchId ? { batchId: importBatchId } : {}) } };
 
-  // Every word must match a name part or code. Escape PostgreSQL LIKE wildcards
-  // so an entered underscore or percent sign is searched literally.
+  // Every word must match a name part, the preferred name or the code. Escape PostgreSQL LIKE
+  // wildcards so an entered underscore or percent sign is searched literally.
   // Job titles count too, so "supervisor" finds every supervisor (ranked after name and code matches).
   const words = query.search?.trim().split(/\s+/).filter(Boolean) ?? [];
   const search = words.map(word => {
     const contains = word.replace(/[\\%_]/g, '\\$&');
-    return { OR: ['firstName', 'middleName', 'lastName', 'employeeCode', 'jobTitle'].map(field => ({ [field]: { contains, mode: 'insensitive' } })) };
+    return { OR: [
+      ...['firstName', 'middleName', 'lastName', 'employeeCode', 'jobTitle'].map(field => ({ [field]: { contains, mode: 'insensitive' } })),
+      preferredName({ contains, mode: 'insensitive' }),
+    ] };
   });
   if (search.length || extra.length) where.AND = [...search, ...extra];
   return where;
+}
+
+/**
+ * The preferred name (Module 2) as one more name to search, e.g. "Mina" finds Amina Kamau. It lives in its own
+ * table; people without one simply don't match this part (and NOT of it is true for them).
+ */
+function preferredName(value: Prisma.StringNullableFilter<'EmsPersonalDetails'>): Prisma.EmployeeWhereInput {
+  return { emsPersonalDetails: { is: { AND: [{ preferredName: { not: null } }, { preferredName: value }] } } };
 }
 
 export function employeeNameOrder(descending = false): Prisma.EmployeeOrderByWithRelationInput[] {
@@ -72,24 +83,31 @@ export function employeeSearchGroups(search: string): Prisma.EmployeeWhereInput[
       ? { AND: [{ [field]: { not: null } }, condition] } : condition;
   };
   const equals = (word: string): Prisma.EmployeeWhereInput => ({
-    OR: fields.map(field => comparison(field, { equals: word, mode: 'insensitive' })),
+    OR: [...fields.map(field => comparison(field, { equals: word, mode: 'insensitive' })), preferredName({ equals: word, mode: 'insensitive' })],
   });
   const exact: Prisma.EmployeeWhereInput = {
     OR: [equals(phrase), { AND: words.map(equals) }],
   };
-  // Someone whose first name starts with the text comes before someone whose surname does ("ke": Kevin before Akinyi Kemunto).
+  const boundaries = [' ', '-', "'", '’', '\t', '\n', '\r'];
+  // Someone whose first (or preferred) name starts with the text comes before someone whose surname does
+  // ("ke": Kevin before Akinyi Kemunto).
   const firstStarts = (word: string): Prisma.EmployeeWhereInput => ({ OR: [
     { firstName: { startsWith: literal(word), mode: 'insensitive' } },
     ...[' ', '-', "'", '’'].map(boundary => ({ firstName: { contains: boundary + literal(word), mode: 'insensitive' as const } })),
+    preferredName({ startsWith: literal(word), mode: 'insensitive' }),
   ] });
   const prefix: Prisma.EmployeeWhereInput = { AND: words.map(word => ({
-    OR: fields.flatMap(field => [
-      comparison(field, { startsWith: literal(word), mode: 'insensitive' }),
-      // Name parts within a compound field count as prefixes too. Codes only
-      // use the start of the whole code; a code suffix remains a contains match.
-      ...(field === 'employeeCode' ? [] : [' ', '-', "'", '’', '\t', '\n', '\r'].map(boundary =>
-        comparison(field, { contains: boundary + literal(word), mode: 'insensitive' }))),
-    ]),
+    OR: [
+      ...fields.flatMap(field => [
+        comparison(field, { startsWith: literal(word), mode: 'insensitive' }),
+        // Name parts within a compound field count as prefixes too. Codes only
+        // use the start of the whole code; a code suffix remains a contains match.
+        ...(field === 'employeeCode' ? [] : boundaries.map(boundary =>
+          comparison(field, { contains: boundary + literal(word), mode: 'insensitive' }))),
+      ]),
+      preferredName({ startsWith: literal(word), mode: 'insensitive' }),
+      ...boundaries.map(boundary => preferredName({ contains: boundary + literal(word), mode: 'insensitive' })),
+    ],
   })) };
   const firstPrefix: Prisma.EmployeeWhereInput = { AND: [prefix, firstStarts(words[0] ?? '')] };
   return [exact, { AND: [{ NOT: exact }, firstPrefix] }, { AND: [{ NOT: exact }, { NOT: firstPrefix }, prefix] }, { AND: [{ NOT: exact }, { NOT: prefix }] }];

@@ -1,6 +1,7 @@
 export type Person = {
   id: string;
   name: string;
+  legalName?: string | null;
   jobTitle: string | null;
   department: { id: string; name: string } | null;
   branch: { id: string; name: string } | null;

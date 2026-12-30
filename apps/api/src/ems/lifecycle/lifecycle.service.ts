@@ -13,9 +13,10 @@ import {
 } from './lifecycle-completion';
 import { recordOrigin, type ImportedValues } from './lifecycle-origin';
 import { LIFECYCLE_CATALOGUE } from './lifecycle-catalogue';
+import { PERSONAL_DETAILS_SELECT, everydayName } from './record-modules';
 
 /** What completion and record origin need from an employee. */
-const RECORD_SELECT = {
+export const RECORD_SELECT = {
   id: true,
   firstName: true,
   lastName: true,
@@ -60,10 +61,11 @@ const RECORD_SELECT = {
   reportingManager: { select: { id: true, firstName: true, lastName: true } },
   skillLevel: true,
   trainingNeeded: true,
+  emsPersonalDetails: { select: PERSONAL_DETAILS_SELECT },
 } as const;
 
 /** The import values compared with today's record. */
-const IMPORT_SELECT = {
+export const IMPORT_SELECT = {
   id: true,
   rowNumber: true,
   registeredAt: true,
@@ -225,6 +227,7 @@ export class EmsLifecycleService {
       email: true,
       reportingManagerId: true,
       department: { select: { name: true } },
+      emsPersonalDetails: { select: { preferredName: true } },
     } as const;
     const people = await this.db.employee.findMany({
       where: {
@@ -247,7 +250,8 @@ export class EmsLifecycleService {
     // Work email only, the company default; phone and personal details stay off.
     return people.map((p) => ({
       id: p.id,
-      name: fullName(p)!,
+      // Preferred name day to day ("Wanjiku Mwangi"), the legal name otherwise.
+      name: everydayName({ ...p, preferredName: p.emsPersonalDetails?.preferredName }),
       jobTitle: p.jobTitle,
       department: p.department?.name ?? null,
       photoUrl: p.avatarUrl,

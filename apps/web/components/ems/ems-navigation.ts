@@ -21,6 +21,11 @@ export interface EmsNavGroup {
   items: EmsNavItem[];
 }
 
+/** The life-cycle hub's name for this person: HR and Admin manage everyone's, everyone else only sees their own. */
+export function lifecycleLabel(role: string | null | undefined) {
+  return canViewDepartments(role) ? "Employee life cycle" : "My records";
+}
+
 export function emsNavigation(role: string | null | undefined, hasModule: (key: string) => boolean) {
   // Super Admin, Admin and HR manage employee records; everyone else sees their own items and the chart.
   const manager = canViewDepartments(role);

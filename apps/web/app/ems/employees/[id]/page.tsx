@@ -26,6 +26,7 @@ import EmployeeOnboardingIdentity from "@/components/ems/EmployeeOnboardingIdent
 import { employeeBackDestination, safeReviewReturn } from "@/components/ems/onboarding-review-navigation";
 import { TenantImage } from "@/components/files/TenantImage";
 import { useState, useEffect, useRef, type ElementType } from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
@@ -311,12 +312,14 @@ export default function EmployeeDetailPage() {
   const personalMutation = useMutation({
     mutationFn: (data: { firstName: string; lastName: string; email: string; phone: string }) =>
       EmployeeService.update(id!, data, accessToken!),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ["ems-employee", id] });
       queryClient.invalidateQueries({ queryKey: ["ems-people-links"] });
       queryClient.invalidateQueries({ queryKey: ["employee", id] });
       queryClient.invalidateQueries({ queryKey: ["ems-onboarding-batch"] });
       setEditingPersonal(false);
+      if (saved.signInEmail?.changed) toast.success("Saved. They now sign in and reset their password with the new email.");
+      else if (saved.signInEmail?.notice) toast.warning(saved.signInEmail.notice);
     },
   });
 

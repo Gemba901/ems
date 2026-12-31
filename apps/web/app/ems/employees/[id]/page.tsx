@@ -1078,8 +1078,8 @@ export default function EmployeeDetailPage() {
               <div className="space-y-4 mt-3">
                 <DialogDescription>
                   Share this temporary password with {employee?.firstName} directly (call, chat, in person).
-                  It expires in {resetResult.expiresInMinutes} minutes and can only be used once. They&apos;ll enter it
-                  on the &quot;Forgot password&quot; page to set their own new password.
+                  It expires in {resetResult.expiresInMinutes} minutes and can only be used once. On the &quot;Forgot password&quot;
+                  page they choose &quot;Use a temporary password&quot; and enter it to set their own new password.
                 </DialogDescription>
                 <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-muted border border-border rounded-lg">
                   <code className="text-sm font-mono font-semibold text-foreground tracking-wide">{resetResult.tempPassword}</code>

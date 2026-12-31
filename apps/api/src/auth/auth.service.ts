@@ -653,7 +653,7 @@ export class AuthService {
                 to: user.email!,
                 subject: 'Reset your Gemba PMS password',
                 title: 'Reset your password',
-                message: `We received a request to reset the password for your account, ${user.name}. This link expires in 30 minutes and can only be used once. If you didn't request this, you can safely ignore this email — your password won't change.`,
+                message: `We received a request to reset the password for your account, ${user.name}. This link expires in 30 minutes and can only be used once. If you didn't request this, you can ignore this email. Your password won't change.`,
                 actionUrl: resetUrl,
                 actionLabel: 'Reset Password',
             }, { requireDelivery: true });

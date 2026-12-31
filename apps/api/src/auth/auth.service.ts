@@ -301,6 +301,8 @@ export class AuthService {
                 id: m.organizationId,
                 name: m.organization.name,
                 organizationUrl: m.organization.logoUrl,
+                // Lets the company list show each company's address.
+                slug: m.organization.slug,
             })),
         };
     }
@@ -557,20 +559,11 @@ export class AuthService {
             throw new UnauthorizedException('Account not found! Please contact your administrator.');
         }
 
+        // Only say whether a password exists. Names and companies are never
+        // returned here: anyone can type an identifier into this endpoint.
         const hasPassword = !!user.password;
 
-        const responseData = {
-            identifier: employeeCode ?? phoneOrEmail,
-            hasPassword,
-            name: user.name,
-            organizations: user.organizations.map((m) => ({
-                id: m.organizationId,
-                name: m.organization.name,
-                organizationUrl: m.organization.logoUrl,
-            })),
-        };
-
-        if (hasPassword) return responseData;
+        if (hasPassword) return { hasPassword };
         if (await this.prisma.emsAccountLink.findFirst({ where: { userId: user.id }, select: { employeeId: true } })) {
             throw new UnauthorizedException('Use your secure account-verification invitation, or contact your existing account administrator.');
         }
@@ -583,8 +576,16 @@ export class AuthService {
             { expiresIn: '15m' },
         );
 
-        return { ...responseData, setupToken };
+        return { hasPassword, setupToken };
+    }
 
+    /** Name and stored logo URL for this company's sign-in page. */
+    async companyBranding(tenant: TenantContext): Promise<{ name: string; logoUrl: string | null }> {
+        const org = await this.prisma.organization.findUnique({
+            where: { id: tenant.organizationId },
+            select: { name: true, logoUrl: true },
+        });
+        return { name: org?.name ?? tenant.name, logoUrl: org?.logoUrl ?? null };
     }
 
     async verifyFirstTimeForTenant(tenant: TenantContext, phoneOrEmail?: string, employeeCode?: string) {
@@ -652,7 +653,7 @@ export class AuthService {
                 to: user.email!,
                 subject: 'Reset your Gemba PMS password',
                 title: 'Reset your password',
-                message: `We received a request to reset the password for your account, ${user.name}. This link expires in 30 minutes and can only be used once. If you didn't request this, you can safely ignore this email — your password won't change.`,
+                message: `We received a request to reset the password for your account, ${user.name}. This link expires in 30 minutes and can only be used once. If you didn't request this, you can ignore this email. Your password won't change.`,
                 actionUrl: resetUrl,
                 actionLabel: 'Reset Password',
             }, { requireDelivery: true });

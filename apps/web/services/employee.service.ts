@@ -47,6 +47,8 @@ export interface EmployeeApiResponse {
             role: { id: number; name: string };
         }[];
     } | null;
+    /** Present after an email change: whether the login account's email changed too. */
+    signInEmail?: { changed: boolean; notice?: string };
 }
 
 export interface EmployeeListResponse {

@@ -14,8 +14,6 @@ jobs:
   api:
     name: API - types, build
     runs-on: ubuntu-latest
-    env:
-      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,8 +26,13 @@ jobs:
       - name: Lint (non-blocking)
         run: pnpm --filter api exec eslint "src/**/*.ts"
         continue-on-error: true
+      # The API type check now peaks right at the default ~2 GB heap (Dec 2026); runners have 16 GB.
       - run: pnpm --filter api exec tsc --noEmit -p tsconfig.build.json
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: pnpm --filter api build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - name: Unit tests
         run: pnpm --filter api test -- --ci --maxWorkers=2
 

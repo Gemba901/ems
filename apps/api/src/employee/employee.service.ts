@@ -4,6 +4,7 @@ import { AuthService } from 'src/auth/auth.service';
 import * as XLSX from 'xlsx';
 import { Prisma, RoleName } from 'db';
 import { DwmsService } from 'src/dwms/dwms.service';
+import { EmailService } from 'src/notifications/channels/email.service';
 import { EmployeeImportMapping, IMPORT_FIELD_ALIASES, ImportField, splitFullName } from './employee-import-mapping';
 
 type EmployeeImportRow = {
@@ -44,6 +45,7 @@ export class EmployeeService {
         private prisma: PrismaService,
         private authService: AuthService,
         @Optional() private dwmsService?: DwmsService,
+        @Optional() private emailService?: EmailService,
     ) {}
 
     private normalizePhoneForStorage(raw: string | undefined): string | undefined {
@@ -360,7 +362,49 @@ export class EmployeeService {
             previousEmploymentStatus: employee.employmentStatus,
         });
 
-        return updatedEmployee;
+        const signInEmail = await this.syncSignInEmail(employee.userId, data.email);
+        return signInEmail ? { ...updatedEmployee, signInEmail } : updatedEmployee;
+    }
+
+    // The employee record's email is company contact data; sign-in and password reset read the
+    // login account's email. Copy a changed email across only when the account belongs to this
+    // company alone (the same rule resetEmployeePassword uses), so one company can't change how a
+    // shared account signs in. The old address is told about the change.
+    private async syncSignInEmail(
+        userId: string | null,
+        rawEmail: unknown,
+    ): Promise<{ changed: boolean; notice?: string } | undefined> {
+        if (!userId || typeof rawEmail !== 'string' || !rawEmail.trim()) return undefined;
+        const email = rawEmail.trim().toLowerCase();
+
+        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+        if (!user || user.email === email) return undefined;
+
+        const memberships = await this.prisma.userOrganization.count({ where: { userId } });
+        if (memberships !== 1) {
+            return { changed: false, notice: 'Saved. This person also signs in to another company, so their sign-in email did not change.' };
+        }
+
+        const taken = { changed: false, notice: 'Saved. Another account already uses this email, so the sign-in email did not change.' };
+        const other = await this.prisma.user.findFirst({ where: { email, NOT: { id: userId } }, select: { id: true } });
+        if (other) return taken;
+
+        try {
+            await this.prisma.user.update({ where: { id: userId }, data: { email } });
+        } catch (err) {
+            if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return taken;
+            throw err;
+        }
+
+        if (user.email) {
+            await this.emailService?.send({
+                to: user.email,
+                subject: 'Your Gemba PMS sign-in email was changed',
+                title: 'Sign-in email changed',
+                message: `Your company's administrator changed the email you use to sign in to Gemba PMS, ${user.name}, to ${email}. If you did not expect this, contact your administrator.`,
+            });
+        }
+        return { changed: true };
     }
 
     // aggregate workforce stats for the HR reports page

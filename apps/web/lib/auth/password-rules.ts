@@ -1,8 +1,8 @@
 /**
  * One password rule for every screen that sets a password: account setup,
- * password reset and the step after an admin's temporary password.
- * The API enforces the same minimum length in CreatePasswordDto and
- * ResetPasswordDto, so change both together.
+ * password reset, the step after an admin's temporary password, EMS
+ * invitations, account links and company signup. The API applies the same
+ * rule (apps/api/src/auth/password-policy.ts), so change both together.
  */
 export const PASSWORD_MIN_LENGTH = 8;
 

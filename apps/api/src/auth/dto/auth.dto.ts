@@ -1,5 +1,6 @@
 import { IsString, IsNotEmpty, MinLength, IsOptional, IsEmail } from 'class-validator';
 import { Expose } from 'class-transformer';
+import { IsAcceptablePassword } from '../password-policy';
 
 // define expected payload and its validation rules
 export class VerifyFirstTimeDto{
@@ -24,8 +25,7 @@ export class CreatePasswordDto {
     @Expose()
     @IsString()
     @IsNotEmpty({ message: 'New password is required' })
-    // Matches PASSWORD_MIN_LENGTH in apps/web/lib/auth/password-rules.ts.
-    @MinLength(8, { message: 'Password must be at least 8 characters' })
+    @IsAcceptablePassword()
     newPassword!: string;
 }
 
@@ -63,8 +63,7 @@ export class ResetPasswordDto {
     @Expose()
     @IsString()
     @IsNotEmpty({ message: 'New password is required' })
-    // Matches PASSWORD_MIN_LENGTH in apps/web/lib/auth/password-rules.ts.
-    @MinLength(8, { message: 'Password must be at least 8 characters' })
+    @IsAcceptablePassword()
     newPassword!: string;
 }
 

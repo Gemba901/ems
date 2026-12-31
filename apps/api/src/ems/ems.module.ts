@@ -16,6 +16,8 @@ import { EmsInvitationsService } from './ems-invitations';
 import { EmsInvitationsController } from './ems-invitations.controller';
 import { RateLimitModule } from 'src/common/rate-limit/rate-limit.module';
 import { EmsOrgChartModule } from './org-chart/org-chart.module';
+import { EmsLifecycleService } from './lifecycle/lifecycle.service';
+import { EmsLifecycleController } from './lifecycle/lifecycle.controller';
 
 @Module({
   imports: [
@@ -34,12 +36,14 @@ import { EmsOrgChartModule } from './org-chart/org-chart.module';
     EmsInvitationsService,
     EmsAccountLinksService,
     ModuleGuard,
+    EmsLifecycleService,
   ],
   controllers: [
     EmsController,
     EmsInvitationsController,
     EmsDepartmentDirectoryController,
     EmsAccessController,
+    EmsLifecycleController,
   ],
   exports: [EmsDirectoryModule],
 })

@@ -180,6 +180,9 @@ export function ChartV3({
   refreshError?: boolean;
 }) {
   const index = useMemo(() => indexChart(data), [data]);
+  // HR, Admin and Executives see every reporting issue, a HOD their department's, other staff none.
+  const issuesScope = data.capabilities?.reportingIssues ?? "all";
+  const showIssues = issuesScope !== "none";
   const [state, setState] = useState<ViewState>(initialState),
     [hydrated, setHydrated] = useState(false);
   const [input, setInput] = useState(""),
@@ -1598,14 +1601,14 @@ export function ChartV3({
           </label>
         </div>
         <div className={styles.filterRow}>
-          <label className={styles.check}>
+          {showIssues && <label className={styles.check}>
             <Checkbox
               checked={state.issuesOnly}
               onCheckedChange={(checked) => filterView({ issuesOnly: checked, scope: "all" })
               }
             />
-            Reporting issues only
-          </label>
+            {issuesScope === "department" ? "Reporting issues in my department" : "Reporting issues only"}
+          </label>}
           {filterCount > 0 && (
             <Button variant="ghost"
               type="button"
@@ -2052,15 +2055,18 @@ export function ChartV3({
                       <p>{selected.jobTitle || "Job title not recorded"}</p>
                     </div>
                   </div>
-                  <p>
-                    Employee code: {selected.employeeCode || "Not recorded"}
-                  </p>
+                  {/* Employee codes and status are HR detail; staff aren't sent them. */}
+                  {loadEmployment && (
+                    <p>
+                      Employee code: {selected.employeeCode || "Not recorded"}
+                    </p>
+                  )}
                   <p>
                     Department: {selected.department?.name || "Not recorded"}
                   </p>
                   <p>Branch / site: {branchName(selected) || "Not recorded"}</p>
                   <p>
-                    {selected.status ? human(selected.status) : "Current employee"} ·{" "}
+                    {selected.status ? `${human(selected.status)} · ` : ""}
                     {
                       (index.children.get(selected.id) || []).filter(
                         (id) => state.inactive || active(index.byId.get(id)!),
@@ -2133,11 +2139,11 @@ export function ChartV3({
           (listView || !view.included.size) &&
           renderColourKey()}
       </section>
-      {!noSearchResults && (
+      {!noSearchResults && showIssues && (
         <div className={styles.supportRows}>
           <details className={styles.legend}>
             <summary>
-              Reporting issues (
+              {issuesScope === "department" ? "Reporting issues in my department" : "Reporting issues"} (
               {
                 [...index.issues.keys()].filter((id) => view.included.has(id))
                   .length

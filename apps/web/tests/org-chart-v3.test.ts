@@ -104,6 +104,26 @@ test("cycles and conflicting reporting are bounded even without API issue flags"
   const d = layoutChart(i, new Set(i.byId.keys()), new Set(i.byId.keys()));
   assert.equal(d.nodes.filter((n) => !n.body).length, 4);
 });
+test("reporting issues show only to viewers allowed them, but loops are still broken for everyone", () => {
+  const people = [
+    person("a", { managerId: "b" }),
+    person("b", { managerId: "a" }),
+    person("c", { managerId: null, department: { id: "d2", name: "Quality" } }),
+  ];
+  const staff = indexChart({ ...data(people), capabilities: { employmentDetails: false, inactivePeople: false, reportingIssues: "none" } });
+  assert.equal(staff.issues.size, 0);
+  assert.equal(staff.parent.get("a"), null);
+  assert.equal(layoutChart(staff, new Set(staff.byId.keys()), new Set(staff.byId.keys())).nodes.filter((n) => !n.body).length, 3);
+  // A HOD of Production: the server lists only their department's people.
+  const hod = indexChart({
+    ...data(people),
+    issues: [{ employeeId: "a", kind: "LOOP" }, { employeeId: "b", kind: "LOOP" }],
+    capabilities: { employmentDetails: false, inactivePeople: false, reportingIssues: "department" },
+  });
+  assert.deepEqual([...hod.issues.keys()].sort(), ["a", "b"]);
+  const hr = indexChart({ ...data(people), capabilities: { employmentDetails: true, inactivePeople: true, reportingIssues: "all" } });
+  assert(hr.issues.get("c")?.includes("NO_MANAGER"));
+});
 test("inactive managers remain context and do not detach a valid team", () => {
   const i = indexChart(
     data([

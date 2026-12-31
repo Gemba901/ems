@@ -117,6 +117,8 @@ model EmsOnboardingRecord {
   employeeId   String?   @unique
   employee     Employee? @relation("EmsOnboardingRegisteredAs", fields: [employeeId], references: [id])
   registeredAt DateTime?
+  // Who started the registration that registered this record (a User id; kept if the user is removed).
+  registeredById String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

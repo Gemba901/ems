@@ -121,15 +121,16 @@ describe('AuthService', () => {
         it('routes an existing password holder to login without issuing setup credentials', async () => {
             mockPrisma.user.findFirst.mockResolvedValue({ id: 'user-1', password: 'already-set', organizations: [] });
             const result = await service.verifyFirstTimeUser('user@test.com');
-            expect(result).toEqual({ hasPassword: true });
+            expect(result.hasPassword).toBe(true);
+            expect(result).not.toHaveProperty('setupToken');
             expect(mockJwtService.sign).not.toHaveBeenCalled();
         });
 
         it('issues a short-lived first-time setup token when no password is set', async () => {
             mockPrisma.user.findFirst.mockResolvedValue({ id: 'user-1', password: null, organizations: [] });
             const result = await service.verifyFirstTimeUser('user@test.com');
-            expect(Object.keys(result).sort()).toEqual(['hasPassword', 'setupToken']);
-            expect(result.hasPassword).toBe(false);
+            expect(result).toMatchObject({ hasPassword: false });
+            expect(result).toHaveProperty('setupToken');
             expect(mockJwtService.sign).toHaveBeenCalledWith(
                 { userId: 'user-1', purpose: 'FIRST_TIME_SETUP' },
                 { expiresIn: '15m' },

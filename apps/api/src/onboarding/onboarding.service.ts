@@ -12,7 +12,6 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import { Prisma, ModuleType } from 'db';
 import { PrismaService } from '../prisma/prisma.service';
-import { passwordProblem } from '../auth/password-policy';
 import {
   getSignupOrganizationSlugError,
   isLookalikeOrganizationSlug,
@@ -285,8 +284,10 @@ export class OnboardingService {
       throw new UnauthorizedException(
         'Use your existing account password. Accounts without a password must complete account recovery first.',
       );
-    const problem = existing ? null : passwordProblem(dto.password);
-    if (problem) throw new BadRequestException(problem);
+    if (!existing && dto.password.length < 12)
+      throw new BadRequestException(
+        'New passwords must contain at least 12 characters',
+      );
     const passwordHash = existing ? null : await bcrypt.hash(dto.password, 12);
     const result = await this.db.onboardingRequest.updateMany({
       where: {

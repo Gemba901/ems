@@ -11,7 +11,6 @@ import {
   secondaryButtonClass,
 } from "@/components/auth/OnboardingShell";
 import { onboardingRequest } from "@/lib/onboarding";
-import { evaluatePassword, PASSWORD_MIN_LENGTH } from "@/lib/auth/password-rules";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
@@ -132,12 +131,6 @@ export default function VerifySignupPage() {
       setError("Your passwords don't match. Please check both fields.");
       return;
     }
-    if (!existingAccount && !evaluatePassword(password).acceptable) {
-      setError(
-        `Use at least ${PASSWORD_MIN_LENGTH} characters, with at least three of: capital letters, small letters, numbers and symbols.`,
-      );
-      return;
-    }
     if (new TextEncoder().encode(password).length > 72) {
       setError(
         "Your password must fit within 72 UTF-8 bytes. Try fewer characters or symbols.",
@@ -247,7 +240,7 @@ export default function VerifySignupPage() {
               autoComplete={
                 existingAccount ? "current-password" : "new-password"
               }
-              minLength={existingAccount ? 1 : PASSWORD_MIN_LENGTH}
+              minLength={existingAccount ? 1 : 12}
               maxLength={72}
               required
             />
@@ -257,14 +250,14 @@ export default function VerifySignupPage() {
               autoComplete={
                 existingAccount ? "current-password" : "new-password"
               }
-              minLength={existingAccount ? 1 : PASSWORD_MIN_LENGTH}
+              minLength={existingAccount ? 1 : 12}
               maxLength={72}
               required
             />
             <p className="text-xs leading-relaxed text-muted-foreground">
               {existingAccount
                 ? "Your current password stays the same."
-                : `At least ${PASSWORD_MIN_LENGTH} characters, with at least three of: capital letters, small letters, numbers and symbols.`}
+                : "At least 12 characters. A short phrase is easier to remember and harder to guess."}
             </p>
             <Button variant="ghost" type="submit" disabled={busy} className={`h-auto whitespace-normal ${buttonClass} w-full`}>
               {busy && <Loader2 size={17} className="animate-spin" />}

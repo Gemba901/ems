@@ -20,19 +20,11 @@ async function signInError(response: Response, fallback: string): Promise<Error>
         : body && typeof body === "object" && "message" in body
             ? body.message
             : null;
-    if (message === "Invalid credentials") return new Error(NO_MATCH);
     return new Error(typeof message === "string" && message.trim() ? message : fallback);
 }
 
-/** Wrong identifier or password. Worded so it never says which one was wrong. */
-export const NO_MATCH = "Those details don't match an account. Check them and try again.";
-
 export const AuthService = {
-    /** First-time setup only. Says whether the account has a password and, if not, returns a setup token. */
-    async verifyIdentifier(
-        identifier: string,
-        type: "phoneOrEmail" | "employeeCode" = "phoneOrEmail",
-    ): Promise<{ hasPassword: boolean; setupToken?: string }> {
+    async verifyIdentifier(identifier: string, type: "phoneOrEmail" | "employeeCode" = "phoneOrEmail") {
         const body = type === "employeeCode"
             ? { employeeCode: identifier }
             : { phoneOrEmail: identifier };

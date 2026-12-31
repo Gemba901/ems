@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { AuthService, NO_MATCH } from "../services/auth.service";
+import { AuthService } from "../services/auth.service";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -34,13 +34,8 @@ test("genuine account lookup failures retain the backend explanation", async () 
 });
 
 test("JSON-string login failures retain their explanation", async () => {
-    globalThis.fetch = async () => Response.json("This employee code is registered at more than one company.", { status: 401 });
-    await assert.rejects(AuthService.login("EMP-1", "test-password", "employeeCode"), /more than one company/);
-});
-
-test("wrong details get plain wording that names neither field", async () => {
-    globalThis.fetch = async () => Response.json({ message: "Invalid credentials" }, { status: 401 });
-    await assert.rejects(AuthService.login("employee@example.test", "test-password"), { message: NO_MATCH });
+    globalThis.fetch = async () => Response.json("Invalid credentials", { status: 401 });
+    await assert.rejects(AuthService.login("employee@example.test", "test-password"), /Invalid credentials/);
 });
 
 test("unexpected empty responses use a neutral verification error", async () => {
@@ -48,8 +43,8 @@ test("unexpected empty responses use a neutral verification error", async () => 
     await assert.rejects(verify(), { message: "Unable to verify your account. Please try again." });
 });
 
-test("successful identification returns the setup step data", async () => {
-    const account = { hasPassword: false, setupToken: "setup-token" };
+test("successful identification still returns the password step data", async () => {
+    const account = { name: "Test Employee", hasPassword: true };
     globalThis.fetch = async () => Response.json(account);
     assert.deepEqual(await verify(), account);
 });

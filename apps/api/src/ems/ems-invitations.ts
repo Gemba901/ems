@@ -5,7 +5,6 @@ import * as bcrypt from 'bcrypt';
 import { Prisma } from 'db';
 import { retryOnboardingTransaction } from './onboarding-transaction';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { passwordProblem } from 'src/auth/password-policy';
 import { EmailService } from 'src/notifications/channels/email.service';
 import { isActiveEmployment } from './employment-status';
 import { employeeListWhere } from './ems-employee-list';
@@ -29,6 +28,14 @@ const PENDING = ['SENT', 'SHARED'];
 const INVALID_LINK = 'This invitation link is invalid or has expired. Ask HR to send a new one.';
 
 export const hashInviteToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** Matches the web's password rules: 12+ characters and at least three of: upper, lower, digit, symbol. */
+export function invitePasswordProblem(password: unknown): string | null {
+  if (typeof password !== 'string' || password.length < 12) return 'Use at least 12 characters.';
+  if (password.length > 200) return 'Use at most 200 characters.';
+  const classes = [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(rule => rule.test(password)).length;
+  return classes >= 3 ? null : 'Mix at least three of: capital letters, small letters, numbers and symbols.';
+}
 
 /** Where an invitation for this channel goes: the employee's email, or WhatsApp number (falling back to phone). */
 export function inviteDestination(channel: InviteChannel, e: { email?: string | null; phone?: string | null; whatsappNumber?: string | null }) {
@@ -293,7 +300,7 @@ export class EmsInvitationsService {
 
   /** Public: create the password. The link is consumed in the same transaction, so it works once. */
   async accept(organizationId: string, token: unknown, newPassword: unknown) {
-    const problem = passwordProblem(newPassword);
+    const problem = invitePasswordProblem(newPassword);
     if (problem) throw new BadRequestException(problem);
     const invitation = await this.usable(organizationId, token);
     if (!invitation) throw new BadRequestException(INVALID_LINK);

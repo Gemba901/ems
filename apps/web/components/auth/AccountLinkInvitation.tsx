@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { evaluatePassword, PASSWORD_MIN_LENGTH } from "@/lib/auth/password-rules";
 
 type Lookup = { valid: false; message: string } | {
   valid: true; organizationName: string; name: string; employeeCode: string | null;
@@ -46,7 +45,7 @@ export default function AccountLinkInvitation({ token }: { token: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to continue."); }
     finally { setBusy(false); }
   };
-  const strong = password.length <= 200 && evaluatePassword(password).acceptable;
+  const strong = password.length >= 12 && password.length <= 200 && [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(rule => rule.test(password)).length >= 3;
   const canAccept = lookup?.valid && lookup.verified && consent && (lookup.hasPassword ? !!password : strong && password === confirm);
   const button = "rounded-lg bg-info px-4 py-3 text-sm font-semibold text-info-foreground hover:bg-info/90 disabled:opacity-50";
   return <main className="flex min-h-screen items-center justify-center bg-primary px-4 py-8">
@@ -69,7 +68,7 @@ export default function AccountLinkInvitation({ token }: { token: string }) {
               autoComplete={lookup.hasPassword ? "current-password" : "new-password"} onChange={e => setPassword(e.target.value)} />
           </label>
           {!lookup.hasPassword && <>
-            <p className="text-xs text-muted-foreground">Use at least {PASSWORD_MIN_LENGTH} characters and three of: capital letters, small letters, numbers and symbols. This password is for your shared BEES login.</p>
+            <p className="text-xs text-muted-foreground">Use at least 12 characters and three of: capital letters, small letters, numbers and symbols. This password is for your shared BEES login.</p>
             <label className="block text-sm font-medium text-foreground">Confirm password
               <Input className="mt-2 w-full rounded-lg border border-border p-3" type="password" autoComplete="new-password" maxLength={200} required value={confirm} onChange={e => setConfirm(e.target.value)} />
             </label>

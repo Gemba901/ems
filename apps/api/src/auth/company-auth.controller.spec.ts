@@ -7,8 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { AuthModule } from './auth.module';
-import { CompanyAuthController, logoFileId } from './company-auth.controller';
-import { UploadsService } from '../uploads/uploads.service';
+import { CompanyAuthController } from './company-auth.controller';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { TrustedTenantContextGuard } from '../tenancy/trusted-tenant-context.guard';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,10 +21,9 @@ describe('CompanyAuthController and tenant guard wiring', () => {
   const tenant = { organizationId: 'org-one', slug: 'acme', name: 'Acme' };
   const dto = { phoneOrEmail: 'user@example.com', password: 'password' };
   const result = { accessToken: 'access-token', refreshToken: 'private-refresh-token', user: { organizationId: tenant.organizationId } };
-  const auth = { loginForTenant: jest.fn(), refreshForTenant: jest.fn(), companyBranding: jest.fn() };
+  const auth = { loginForTenant: jest.fn(), refreshForTenant: jest.fn() };
   const findUnique = jest.fn();
   let module: TestingModule;
-  const uploads = { download: jest.fn() };
   let controller: CompanyAuthController;
   let guard: TrustedTenantContextGuard;
   let cookie: jest.Mock;
@@ -39,7 +37,7 @@ describe('CompanyAuthController and tenant guard wiring', () => {
     module = await Test.createTestingModule({
       imports: [ConfigModule, TenancyModule],
       controllers: [CompanyAuthController],
-      providers: [{ provide: AuthService, useValue: auth }, { provide: RateLimitService, useValue: { consume: jest.fn() } }, { provide: UploadsService, useValue: uploads }],
+      providers: [{ provide: AuthService, useValue: auth }, { provide: RateLimitService, useValue: { consume: jest.fn() } }],
     })
       .overrideProvider(PrismaService).useValue({ organization: { findUnique } })
       .overrideProvider(ConfigService).useValue(new ConfigService({ TENANT_BASE_DOMAIN: 'gembapms.co.in', TENANT_PROXY_SECRET: secret }))
@@ -142,34 +140,5 @@ describe('CompanyAuthController and tenant guard wiring', () => {
     complete(result);
     await pending;
     expect(cookie).toHaveBeenCalledTimes(1);
-  });
-
-  describe('sign-in branding', () => {
-    const tenantRequest = () => ({ tenant: { organizationId: tenant.organizationId, slug: tenant.slug, name: tenant.name } }) as TenantRequest;
-
-    it('returns the company name and whether a logo exists, nothing more', async () => {
-      auth.companyBranding.mockResolvedValue({ name: 'Acme Manufacturing', logoUrl: '/api/uploads/files/abc-123' });
-      await expect(controller.branding(tenantRequest())).resolves.toEqual({ name: 'Acme Manufacturing', hasLogo: true });
-    });
-
-    it('serves only this company\'s managed logo file', async () => {
-      auth.companyBranding.mockResolvedValue({ name: 'Acme', logoUrl: '/api/uploads/files/abc-123' });
-      uploads.download.mockResolvedValue('stream');
-      await expect(controller.logo(tenantRequest())).resolves.toBe('stream');
-      expect(uploads.download).toHaveBeenCalledWith('abc-123', tenant.organizationId);
-    });
-
-    it('404s when there is no managed logo', async () => {
-      auth.companyBranding.mockResolvedValue({ name: 'Acme', logoUrl: null });
-      await expect(controller.logo(tenantRequest())).rejects.toMatchObject({ status: 404 });
-      expect(uploads.download).not.toHaveBeenCalled();
-    });
-
-    it('ignores outside URLs and path tricks in the stored logo URL', () => {
-      expect(logoFileId('https://example.com/logo.png')).toBeNull();
-      expect(logoFileId('/api/uploads/files/../secret')).toBeNull();
-      expect(logoFileId('/api/uploads/files/abc-123')).toBe('abc-123');
-      expect(logoFileId(null)).toBeNull();
-    });
   });
 });

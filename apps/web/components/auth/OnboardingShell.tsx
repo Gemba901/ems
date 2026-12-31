@@ -153,7 +153,6 @@ export function Field({
 
 export function PasswordField({
   label = "Password",
-  className = "",
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
   const [visible, setVisible] = useState(false);
@@ -164,7 +163,7 @@ export function PasswordField({
         <Input
           {...props}
           type={visible ? "text" : "password"}
-          className={`${inputClass} pr-11 ${className}`}
+          className={`${inputClass} pr-11`}
         />
         <Button variant="ghost"
           type="button"

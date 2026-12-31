@@ -3,7 +3,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from 'db';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { passwordProblem } from 'src/auth/password-policy';
 import { EmailService } from 'src/notifications/channels/email.service';
 import { isActiveEmployment } from './employment-status';
 import { storedPhone } from './onboarding-phone';
@@ -173,8 +172,8 @@ export class EmsAccountLinksService {
     if (initial.user.password) {
       if (!await bcrypt.compare(password, initial.user.password)) throw new BadRequestException('Password could not be confirmed');
     } else {
-      const problem = passwordProblem(password);
-      if (problem) throw new BadRequestException(problem);
+      const classes = [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(password)).length;
+      if (password.length < 12 || classes < 3) throw new BadRequestException('Use 12+ characters with at least three of: capitals, small letters, numbers and symbols');
     }
     const hashed = initial.user.password ? null : await bcrypt.hash(password, 10);
     await retryOnboardingTransaction(() => this.db.$transaction(async tx => {

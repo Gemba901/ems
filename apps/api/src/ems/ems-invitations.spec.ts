@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
-  EmsInvitationsService, classifyInvitation, contactKey, endAccessForInactiveEmployee, hashInviteToken,
+  EmsInvitationsService, classifyInvitation, contactKey, endAccessForInactiveEmployee, hashInviteToken, invitePasswordProblem,
   type InviteCandidate,
 } from './ems-invitations';
 
@@ -40,6 +40,11 @@ describe('who gets which invitation', () => {
   it('compares numbers by their last nine digits', () => {
     expect(contactKey('WHATSAPP', '+254 712 345 678')).toBe(contactKey('WHATSAPP', '0712345678'));
     expect(contactKey('EMAIL', ' Ann@Example.com ')).toBe('ann@example.com');
+  });
+  it('applies the web password rules', () => {
+    expect(invitePasswordProblem('short')).toMatch('12');
+    expect(invitePasswordProblem('alllowercaseletters')).toMatch('three');
+    expect(invitePasswordProblem('Abcdefghij12')).toBeNull();
   });
 });
 
@@ -155,7 +160,7 @@ describe('accepting', () => {
       prisma.emsInvitation.findUnique.mockResolvedValueOnce(invitation(bad));
       await expect(service.accept('org', 't'.repeat(40), 'Abcdefghij12')).rejects.toThrow('invalid or has expired');
     }
-    await expect(service.accept('org', 't'.repeat(40), 'weak')).rejects.toThrow('at least 8 characters');
+    await expect(service.accept('org', 't'.repeat(40), 'weak')).rejects.toThrow('12');
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 

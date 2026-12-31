@@ -2,8 +2,8 @@
 import { isIP } from 'node:net';
 import { RESERVED_SLUGS as RESERVED } from '../reserved-slugs.mjs';
 const ROOTS = new Set(['operations', 'onboarding', 'auth', 'organizations', 'company', 'employee', 'departments', 'committees', 'notices', 'notifications', 'tickets', 'sims', 'kaizen', 'sga', 'ems', 'leave', 'calendar', 'dwms', 'uploads', 'chat', 'quotes', 'steel', 'work', 'five-s', 'leadership-excellence']);
-const AUTH = new Set(['login', 'refresh', 'logout', 'select-org', 'verify-first-time', 'create-password', 'forgot-password', 'reset-password', 'verify-temp-password', 'my-org', 'tours']);
-const COMPANY_AUTH = new Set(['login', 'refresh', 'logout', 'verify-first-time', 'create-password']);
+const AUTH = new Set(['login', 'refresh', 'logout', 'select-org', 'verify-first-time', 'create-password', 'forgot-password', 'reset-password', 'verify-temp-password', 'my-org', 'tours', 'branding', 'logo']);
+const COMPANY_AUTH = new Set(['login', 'refresh', 'logout', 'verify-first-time', 'create-password', 'branding', 'logo']);
 const LIMIT = 20 * 1024 * 1024;
 
 export class ProxyError extends Error {
@@ -43,6 +43,7 @@ function upstreamPath(parts, scope) {
   if (parts[0] === 'auth') {
     if (parts.length !== 2 || !AUTH.has(parts[1])) fail(404, 'API route not found');
     if (scope.kind === 'company' && parts[1] === 'select-org') fail(403, 'Use this company workspace to sign in');
+    if (scope.kind === 'platform' && (parts[1] === 'branding' || parts[1] === 'logo')) fail(404, 'API route not found');
     if (scope.kind === 'company' && COMPANY_AUTH.has(parts[1])) return `auth/company/${parts[1]}`;
     if (scope.kind === 'platform' && parts[1] === 'my-org') return 'auth/platform/my-org';
   }

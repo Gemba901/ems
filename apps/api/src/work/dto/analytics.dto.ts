@@ -23,7 +23,8 @@ export class AnalyticsQueryDto {
     @Length(1, 64)
     departmentId?: string;
 
-    // Personal scope only: yourself (default), a direct report, or anyone for attendance managers.
+    // Personal scope only: yourself (default), a direct report, someone in the
+    // department you head, or anyone for attendance managers.
     @IsOptional()
     @IsString()
     @Length(1, 64)

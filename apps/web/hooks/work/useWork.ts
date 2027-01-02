@@ -437,6 +437,17 @@ export function useTeamMember(employeeId: string | null) {
   });
 }
 
+/** Everyone whose personal analytics the signed-in person may open, themselves excluded. */
+export function useAnalyticsPeople() {
+  const { token, enabled, scope } = useScope();
+  return useQuery({
+    queryKey: [...scope, "analytics-people"],
+    queryFn: () => WorkService.analyticsPeople(token),
+    retry: retryTransient,
+    enabled,
+  });
+}
+
 export function useAnalytics(params: AnalyticsQuery, enabledFlag = true) {
   const { token, enabled, scope } = useScope();
   return useQuery({

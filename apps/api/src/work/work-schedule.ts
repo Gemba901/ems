@@ -131,6 +131,32 @@ export function punctuality(record: {
     };
 }
 
+export const AUTO_CLOCK_OUT_GRACE_MS = 30 * 60_000;
+
+// SCHEDULED_FINISH: 30 minutes after the finish saved at clock-in.
+// USUAL_FINISH: a day off or holiday, 30 minutes after the organization's usual finish.
+// END_OF_DAY: the session began at or after the finish, so it runs to midnight of its work date.
+export type AutoClockOutReason = 'SCHEDULED_FINISH' | 'USUAL_FINISH' | 'END_OF_DAY';
+
+// When an open session closes by itself. Every session has a cutoff, so none can run on into
+// the next day, or through a weekend.
+export function autoClockOut(
+    record: { clockInAt: Date; workDate: Date; timezoneAtClockIn: string; scheduledEndAt: Date | null },
+    usualEndTime: string,
+): { at: Date; reason: AutoClockOutReason } {
+    const workDate = fromDbDate(record.workDate);
+    const finish = record.scheduledEndAt ?? zonedInstant(workDate, usualEndTime, record.timezoneAtClockIn);
+    const startedBeforeFinish = record.clockInAt < finish;
+    const cutoff = startedBeforeFinish
+        ? finish.getTime() + AUTO_CLOCK_OUT_GRACE_MS
+        : zonedInstant(addDays(workDate, 1), '00:00', record.timezoneAtClockIn).getTime();
+    return {
+        // Never before the session's own start, even after a correction.
+        at: new Date(Math.max(record.clockInAt.getTime(), cutoff)),
+        reason: !startedBeforeFinish ? 'END_OF_DAY' : record.scheduledEndAt ? 'SCHEDULED_FINISH' : 'USUAL_FINISH',
+    };
+}
+
 type Session = Parameters<typeof punctuality>[0] & { id?: string; employeeId: string; workDate: string };
 
 export type AttendanceDay<T extends Session = Session> = {

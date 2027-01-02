@@ -23,11 +23,12 @@ import { SettingsService } from './settings/settings.service';
 import { LocationsController } from './locations/locations.controller';
 import { LocationsService } from './locations/locations.service';
 import { WorkAccessService } from './work-access.service';
+import { WorkNotificationsService } from './work-notifications.service';
 import { WorkScheduleService } from './work-schedule';
 
 @Module({
   imports: [TenancyModule, ConfigModule, PrismaModule, AuthModule],
   controllers: [ProjectsController, TasksController, SprintsController, AttendanceController, PeopleController, SettingsController, TeamController, LocationsController],
-  providers: [AttendanceAutoClockOutService, WorkAccessService, ModuleGuard, ProjectsService, TasksService, SprintsService, AttendanceService, PeopleService, WorkScheduleService, SettingsService, AnalyticsService, TeamService, LocationsService],
+  providers: [AttendanceAutoClockOutService, WorkAccessService, WorkNotificationsService, ModuleGuard, ProjectsService, TasksService, SprintsService, AttendanceService, PeopleService, WorkScheduleService, SettingsService, AnalyticsService, TeamService, LocationsService],
 })
 export class WorkModule {}

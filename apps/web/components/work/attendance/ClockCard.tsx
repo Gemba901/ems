@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Loader2, MapPin, MapPinOff } from "lucide-react";
 import { useAttendanceStatus, useClockIn, useClockOut } from "@/hooks/work/useWork";
 import { formatDateOnly, formatDuration, formatTime } from "@/lib/work/format";
+import { followsScheduledFinish } from "@/lib/work/attendance-status";
 import { readLocation } from "@/lib/work/location";
 import { WorkApiError, type AttendanceRecord, type AttendanceStatus, type CapturedLocation } from "@/services/work.service";
 import { WorkDialog, errorMessage } from "@/components/work/ui";
@@ -196,8 +197,6 @@ export function ClockCard({ compact = false }: { compact?: boolean }) {
       </div>
     );
   } else if (open) {
-    // A session that began at or after the scheduled finish has no automatic cutoff.
-    const autoClockOut = open.scheduledEndAt && open.clockInAt < open.scheduledEndAt ? open.scheduledEndAt : null;
     body = (
       <div className="space-y-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-success">
@@ -215,14 +214,9 @@ export function ClockCard({ compact = false }: { compact?: boolean }) {
         </dl>
         <LocationLine record={open} />
         <TodaySessions sessions={data.todaySessions} totalSeconds={data.todayWorkedSeconds} timeZone={data.timeZone} />
-        {autoClockOut ? (
+        {data.autoClockOutAt && (
           <p className="text-xs text-muted-foreground">
-            Automatic clock-out at {formatTime(new Date(new Date(autoClockOut).getTime() + 30 * 60_000).toISOString(), data.timeZone)} if you
-            haven&apos;t clocked out.
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {open.scheduledEndAt ? "This session started after work hours." : "No scheduled finish for this day."} Remember to clock out manually.
+            Automatic clock-out at {formatTime(data.autoClockOutAt, data.timeZone)} if you haven&apos;t clocked out.
           </p>
         )}
         <div>
@@ -295,7 +289,9 @@ export function ClockCard({ compact = false }: { compact?: boolean }) {
             <TodaySessions sessions={data.todaySessions} totalSeconds={data.todayWorkedSeconds} timeZone={data.timeZone} />
             {last.autoClockedOutAt && (
               <p className="rounded-lg bg-warning-subtle px-3 py-2 text-sm text-warning">
-                You were automatically clocked out 30 minutes after your scheduled finish.{" "}
+                {followsScheduledFinish(last)
+                  ? "You were automatically clocked out 30 minutes after your scheduled finish."
+                  : "You were automatically clocked out."}{" "}
                 {last.edited ? "This record has since been corrected." : "Contact HR if this time needs correcting."}
               </p>
             )}

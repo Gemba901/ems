@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/patterns/ErrorState";
 import { MapPinOff } from "lucide-react";
 import { useAttendanceCorrections, useAttendanceLocation } from "@/hooks/work/useWork";
 import { formatDateOnly, formatDateTime } from "@/lib/work/format";
+import { followsScheduledFinish } from "@/lib/work/attendance-status";
 import type { AttendanceRecord, WorkArrangement } from "@/services/work.service";
 import { LocationMap, MapLegend } from "@/components/work/LocationMap";
 import { LocationCheckBadge } from "@/components/work/attendance/LocationCheckBadge";
@@ -114,7 +115,10 @@ export function RecordDetailsDialog({ record, employeeName, onClose }: { record:
         <div className="space-y-6">
           {record.autoClockedOutAt && (
             <p className="rounded-lg bg-warning-subtle p-3 text-sm text-warning">
-              This session was automatically closed 30 minutes after the scheduled finish. Processed at{" "}
+              {followsScheduledFinish(record)
+                ? "This session was automatically closed 30 minutes after the scheduled finish."
+                : "This session was automatically closed."}{" "}
+              Processed at{" "}
               {formatDateTime(record.autoClockedOutAt, record.timezoneAtClockIn)}.
               {record.edited && " The attendance times have since been corrected; see the history below."}
             </p>

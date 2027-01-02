@@ -26,6 +26,7 @@ import EmployeeOnboardingIdentity from "@/components/ems/EmployeeOnboardingIdent
 import { employeeBackDestination, safeReviewReturn } from "@/components/ems/onboarding-review-navigation";
 import { TenantImage } from "@/components/files/TenantImage";
 import { useState, useEffect, useRef, type ElementType } from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
@@ -311,12 +312,14 @@ export default function EmployeeDetailPage() {
   const personalMutation = useMutation({
     mutationFn: (data: { firstName: string; lastName: string; email: string; phone: string }) =>
       EmployeeService.update(id!, data, accessToken!),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ["ems-employee", id] });
       queryClient.invalidateQueries({ queryKey: ["ems-people-links"] });
       queryClient.invalidateQueries({ queryKey: ["employee", id] });
       queryClient.invalidateQueries({ queryKey: ["ems-onboarding-batch"] });
       setEditingPersonal(false);
+      if (saved.signInEmail?.changed) toast.success("Saved. They now sign in and reset their password with the new email.");
+      else if (saved.signInEmail?.notice) toast.warning(saved.signInEmail.notice);
     },
   });
 
@@ -1078,8 +1081,8 @@ export default function EmployeeDetailPage() {
               <div className="space-y-4 mt-3">
                 <DialogDescription>
                   Share this temporary password with {employee?.firstName} directly (call, chat, in person).
-                  It expires in {resetResult.expiresInMinutes} minutes and can only be used once. They&apos;ll enter it
-                  on the &quot;Forgot password&quot; page to set their own new password.
+                  It expires in {resetResult.expiresInMinutes} minutes and can only be used once. On the &quot;Forgot password&quot;
+                  page they choose &quot;Use a temporary password&quot; and enter it to set their own new password.
                 </DialogDescription>
                 <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-muted border border-border rounded-lg">
                   <code className="text-sm font-mono font-semibold text-foreground tracking-wide">{resetResult.tempPassword}</code>

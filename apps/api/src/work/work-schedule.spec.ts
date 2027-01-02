@@ -1,6 +1,6 @@
 import { attendanceStats, leaveDateSets } from './analytics/attendance-stats';
 import { zonedInstant } from './work-date';
-import { DEFAULT_SCHEDULE, WorkCalendar, attendanceDays, holidayCalendar, punctuality, scheduledMinutes, sessionPunctuality } from './work-schedule';
+import { DEFAULT_SCHEDULE, WorkCalendar, attendanceDays, autoClockOut, holidayCalendar, punctuality, scheduledMinutes, sessionPunctuality } from './work-schedule';
 
 const TZ = 'Africa/Nairobi';
 
@@ -126,5 +126,42 @@ describe('attendanceDays', () => {
     it('counts only closed sessions and has no early leave while one is open', () => {
         const day = attendanceDays([session('am', '08:00', '12:00'), session('pm', '13:00', null)]).get('a|2026-10-05')!;
         expect(day).toMatchObject({ workedSeconds: 4 * 3600, open: true, lastClockOutAt: null, earlyLeaveMinutes: 0 });
+    });
+});
+
+describe('autoClockOut', () => {
+    // 2026-10-09 is a Friday, 2026-10-10 a Saturday.
+    const session = (date: string, time: string, scheduled: boolean) => ({
+        clockInAt: zonedInstant(date, time, TZ),
+        workDate: new Date(`${date}T00:00:00Z`),
+        timezoneAtClockIn: TZ,
+        scheduledEndAt: scheduled ? zonedInstant(date, '17:00', TZ) : null,
+    });
+
+    it('uses the finish saved at clock-in, not the current work hours', () => {
+        expect(autoClockOut(session('2026-10-09', '08:55', true), '20:00')).toEqual({
+            at: zonedInstant('2026-10-09', '17:30', TZ),
+            reason: 'SCHEDULED_FINISH',
+        });
+    });
+
+    it('closes a day-off session 30 minutes after the usual finish', () => {
+        expect(autoClockOut(session('2026-10-10', '09:00', false), '17:00')).toEqual({
+            at: zonedInstant('2026-10-10', '17:30', TZ),
+            reason: 'USUAL_FINISH',
+        });
+    });
+
+    it.each([
+        ['after hours on the last working day', session('2026-10-09', '18:00', true), '2026-10-10'],
+        ['exactly at the finish', session('2026-10-09', '17:00', true), '2026-10-10'],
+        ['in the evening of a day off', session('2026-10-10', '19:00', false), '2026-10-11'],
+    ])('closes at local midnight a session begun %s', (_, record, nextDay) => {
+        expect(autoClockOut(record, '17:00')).toEqual({ at: zonedInstant(nextDay, '00:00', TZ), reason: 'END_OF_DAY' });
+    });
+
+    it('never closes a session before it began', () => {
+        const record = { ...session('2026-10-09', '09:00', true), clockInAt: zonedInstant('2026-10-12', '09:00', TZ) };
+        expect(autoClockOut(record, '17:00').at).toEqual(record.clockInAt);
     });
 });

@@ -207,3 +207,20 @@ test("ClockCard shows its existing retry state for an incomplete response instea
   for (const compact of [true, false])
     assert.match(renderClock(base, compact), /Try again/);
 });
+
+test("an open session on a day off shows its automatic clock-out time", () => {
+  const open = { ...record, clockOutAt: null, durationSeconds: null, isOpen: true };
+  const html = renderClock(
+    { ...base, todaySessions: [open], openRecord: open, autoClockOutAt: "2026-10-30T12:00:00.000Z" },
+    false,
+  );
+  assert.match(html, /Automatic clock-out at (17:30|5:30)/);
+});
+
+test("the automatic clock-out message mentions the scheduled finish only when it applied", () => {
+  const closed = { ...record, autoClockedOutAt: record.clockOutAt };
+  const scheduled = { ...closed, scheduledEndAt: "2026-10-30T05:00:00.000Z" };
+  const render = (last: AttendanceRecord) => renderClock({ ...base, todaySessions: [last] }, false);
+  assert.match(render(scheduled), /30 minutes after your scheduled finish/);
+  assert.match(render(closed), /You were automatically clocked out\./);
+});

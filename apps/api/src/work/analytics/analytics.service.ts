@@ -51,7 +51,15 @@ export type AnalyticsView = {
     projects: ProjectAnalytics;
     // Per employee for personal-team views and departments; per department for the organisation.
     breakdown: BreakdownRow[];
+    // The person's tasks by project; personal scope only, otherwise empty.
+    byProject: PersonProjectRow[];
 };
+
+// Someone whose personal analytics the caller may open.
+export type AnalyticsPerson = EmployeeSummary & { department: { id: string; name: string } | null };
+
+// One person's assigned tasks in one project: finished in the range, and open or overdue as of today.
+export type PersonProjectRow = { id: string; name: string; tasksCompleted: OnTimeCounts; tasksOpen: number; tasksOverdue: number };
 
 type ScopeEmployee = { id: string; firstName: string; lastName: string; dateJoined: Date | null; departmentId: string | null };
 
@@ -122,6 +130,7 @@ export class AnalyticsService {
         );
 
         const projects = await this.projectAnalytics(actor, subject, ids, from, to, today);
+        const byProject = subject.scope === 'personal' ? await this.tasksByProject(actor, subject.employee.id, from, to, today) : [];
         const taskBreakdown = subject.scope === 'personal' ? null : await this.taskBreakdown(actor, ids, from, to, today);
 
         let breakdown: BreakdownRow[] = [];
@@ -150,7 +159,30 @@ export class AnalyticsService {
             attendance: { ...totals, trend },
             projects,
             breakdown,
+            byProject,
         };
+    }
+
+    // Current employees whose personal analytics the caller may open, for the person picker:
+    // everyone for attendance managers, a HOD's own department, and anyone's direct reports.
+    // The caller is left out. Must stay within what canViewPerson allows.
+    async people(user: AccessTokenPayload): Promise<AnalyticsPerson[]> {
+        const actor = await this.access.resolveActor(user);
+        const rules: Prisma.EmployeeWhereInput[] = [{ reportingManagerId: actor.employeeId }];
+        const departmentId = await this.headedDepartmentId(actor);
+        if (departmentId) rules.push({ departmentId });
+
+        const employees = await this.prisma.employee.findMany({
+            where: {
+                organizationId: actor.organizationId,
+                id: { not: actor.employeeId },
+                employmentStatus: { in: CURRENT_EMPLOYMENT },
+                ...(!this.access.canManageAttendance(actor) && { OR: rules }),
+            },
+            select: { ...EMPLOYEE_SUMMARY_SELECT, department: { select: { id: true, name: true } } },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+        });
+        return employees.map((e) => ({ ...toEmployeeSummary(e), department: e.department }));
     }
 
     // Which analytics scopes the caller may open, for the UI.
@@ -166,14 +198,11 @@ export class AnalyticsService {
 
         if (query.scope === 'personal') {
             const employeeId = query.employeeId ?? actor.employeeId;
-            if (employeeId !== actor.employeeId && !this.access.canManageAttendance(actor)) {
-                if (!(await this.access.isReportingManagerOf(actor, employeeId))) throw new NotFoundException('Employee not found');
-            }
             const employee = await this.prisma.employee.findFirst({
                 where: { id: employeeId, organizationId: actor.organizationId },
                 select,
             });
-            if (!employee) throw new NotFoundException('Employee not found');
+            if (!employee || !(await this.canViewPerson(actor, employee))) throw new NotFoundException('Employee not found');
             return { subject: { scope: 'personal', employee: toEmployeeSummary(employee) }, employees: [employee] };
         }
 
@@ -206,6 +235,18 @@ export class AnalyticsService {
             select,
         });
         return { subject: { scope: 'organisation' }, employees };
+    }
+
+    private async canViewPerson(actor: WorkActor, employee: ScopeEmployee): Promise<boolean> {
+        if (employee.id === actor.employeeId || this.access.canManageAttendance(actor)) return true;
+        const headed = await this.headedDepartmentId(actor);
+        if (headed && employee.departmentId === headed) return true;
+        return this.access.isReportingManagerOf(actor, employee.id);
+    }
+
+    // The department a HOD may see; null for every other role.
+    private async headedDepartmentId(actor: WorkActor): Promise<string | null> {
+        return actor.role === Role.HOD ? this.ownDepartmentId(actor) : null;
     }
 
     private async ownDepartmentId(actor: WorkActor): Promise<string | null> {
@@ -271,6 +312,31 @@ export class AnalyticsService {
             projectsCompleted: { ...countOnTime(completedProjects.map((p) => [p.targetDate, p.completedAt!]), tz), items: projectItems },
             projectsOverdue: overdueProjects.map((p) => outcome(p, tz, today)),
         };
+    }
+
+    private async tasksByProject(actor: WorkActor, employeeId: string, from: string, to: string, today: string): Promise<PersonProjectRow[]> {
+        const range = { gte: zonedInstant(from, '00:00', actor.timeZone), lt: zonedInstant(addDays(to, 1), '00:00', actor.timeZone) };
+        const tasks = await this.prisma.workTask.findMany({
+            where: {
+                assigneeId: employeeId,
+                project: { organizationId: actor.organizationId },
+                OR: [{ status: { not: WorkTaskStatus.DONE } }, { completedAt: range }],
+            },
+            select: { status: true, dueDate: true, completedAt: true, project: { select: { id: true, name: true } } },
+        });
+
+        const rows = new Map<string, PersonProjectRow>();
+        for (const { project, status, dueDate, completedAt } of tasks) {
+            const row = rows.get(project.id) ?? { ...project, tasksCompleted: { onTime: 0, late: 0, noDeadline: 0 }, tasksOpen: 0, tasksOverdue: 0 };
+            rows.set(project.id, row);
+            if (status === WorkTaskStatus.DONE) {
+                addOnTime(row.tasksCompleted, dueDate, completedAt!, actor.timeZone);
+            } else {
+                row.tasksOpen++;
+                if (dueDate && fromDbDate(dueDate) < today) row.tasksOverdue++;
+            }
+        }
+        return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
     }
 
     // Per-assignee completed and overdue task counts, for the department and organisation breakdowns.

@@ -21,6 +21,7 @@ import {
 } from '../work-access.service';
 import { fromDbDate, toDbDate } from '../work-date';
 import { WorkErrorCode, workBadRequest, workConflict } from '../work-errors';
+import { WorkNotificationsService } from '../work-notifications.service';
 import {
   EMPLOYEE_SUMMARY_SELECT,
   EmployeeSummary,
@@ -105,6 +106,7 @@ export class TasksService {
   constructor(
     private prisma: PrismaService,
     private access: WorkAccessService,
+    private notifications: WorkNotificationsService,
   ) {}
 
   // Tasks assigned to the caller across all their projects; unfinished unless includeDone.
@@ -172,6 +174,8 @@ export class TasksService {
       });
       return created;
     });
+    if (task.status !== WorkTaskStatus.DONE)
+      await this.notifications.taskAssigned(actor, task);
     return toTaskView(task);
   }
 
@@ -264,6 +268,8 @@ export class TasksService {
         select: TASK_SELECT,
       });
     });
+    if (changes.assigneeId && updated.status !== WorkTaskStatus.DONE)
+      await this.notifications.taskAssigned(actor, updated);
     return toTaskView(updated);
   }
 

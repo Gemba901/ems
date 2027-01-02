@@ -12,7 +12,7 @@ import {
   type PillarWeights,
   type SectionStamp,
 } from "@/services/leadership-excellence/strategic-direction.service";
-import { Guide, SectionCard, SectionMeta } from "./ui";
+import { Guide, Meter, SectionCard, SectionMeta } from "./ui";
 
 /**
  * 01.02: the six fixed excellence pillars. Names and codes are fixed; each company sets
@@ -73,6 +73,8 @@ export function PillarGrid({
   onChange?: (code: PillarCode, weight: number) => void;
   invalid?: boolean;
 }) {
+  // Read-only bars are scaled to the heaviest pillar so differences are easy to compare.
+  const heaviest = weights ? Math.max(1, ...Object.values(weights)) : 1;
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {PILLARS.map((p) => (
@@ -87,6 +89,7 @@ export function PillarGrid({
           </div>
           <h3 className="mt-2 text-sm font-semibold text-foreground">{p.name}</h3>
           <p className="text-xs text-muted-foreground">{p.tag}</p>
+          {weights && !onChange && <Meter percent={(weights[p.code] / heaviest) * 100} className="mt-3" />}
           <details className="group mt-3">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-primary [&::-webkit-details-marker]:hidden">
               <span className="group-open:hidden">Know more</span>
@@ -128,6 +131,7 @@ export function PillarsSection({
   editable,
   invalid,
   stamp,
+  guidance = true,
 }: {
   number?: string;
   /** Omitted on the employee page before anything is approved: the grid shows without weights. */
@@ -136,6 +140,8 @@ export function PillarsSection({
   editable?: boolean;
   invalid?: boolean;
   stamp?: SectionStamp;
+  /** False once approved and on the employee page: the how-to text, weight total and edit stamp go. */
+  guidance?: boolean;
 }) {
   const total = weights ? weightsTotal(weights) : PILLAR_TOTAL;
   const balanced = total === PILLAR_TOTAL;
@@ -149,20 +155,24 @@ export function PillarsSection({
       number={number}
       label="01.02 · Strategic perspectives"
       title="Our six excellence pillars"
-      description="Six fixed perspectives for objective planning in Key Functional Area 3. Set how much each one weighs."
+      description={
+        guidance ? "Six fixed perspectives for objective planning. Set how much each one weighs." : undefined
+      }
     >
-      <Guide title="How to use the six pillars">
-        Read what each pillar covers. These are strategic perspectives, not departments or a required number of
-        objectives. The six names and codes stay fixed. Give each pillar a weight that reflects how much it matters to
-        the organisation; the weights must add up to 100%. Later areas use these weights to calculate performance, and
-        in Key Functional Area 3 leadership will select the main pillar for each objective.
-      </Guide>
+      {guidance && (
+        <Guide title="How to use the six pillars">
+          Read what each pillar covers. These are strategic perspectives, not departments or a required number of
+          objectives. The six names and codes stay fixed. Give each pillar a weight that reflects how much it matters to
+          the organisation; the weights must add up to 100%. Later areas use these weights to calculate performance, and
+          in performance planning leadership will select the main pillar for each objective.
+        </Guide>
+      )}
       <PillarGrid
         weights={weights}
         onChange={edit && weights ? (code, w) => edit({ ...weights, [code]: w }) : undefined}
         invalid={invalid || !balanced}
       />
-      {weights && (
+      {weights && guidance && (
         <div
           id="pillarWeights"
           tabIndex={-1}
@@ -186,7 +196,7 @@ export function PillarsSection({
           )}
         </div>
       )}
-      <SectionMeta stamp={stamp} />
+      {guidance && <SectionMeta stamp={stamp} />}
     </SectionCard>
   );
 }

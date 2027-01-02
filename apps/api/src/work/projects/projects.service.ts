@@ -7,6 +7,7 @@ import { CreateProjectDto, ProjectMemberDto, UpdateProjectDto } from '../dto/pro
 import { WorkAccessService } from '../work-access.service';
 import { fromDbDate, toDbDate } from '../work-date';
 import { WorkErrorCode, workBadRequest, workConflict } from '../work-errors';
+import { WorkNotificationsService } from '../work-notifications.service';
 import { EMPLOYEE_SUMMARY_SELECT, EmployeeSummary, toEmployeeSummary } from '../work-people';
 
 export type ProjectSummary = {
@@ -50,7 +51,11 @@ const PROJECT_SELECT = {
 
 @Injectable()
 export class ProjectsService {
-    constructor(private prisma: PrismaService, private access: WorkAccessService) {}
+    constructor(
+        private prisma: PrismaService,
+        private access: WorkAccessService,
+        private notifications: WorkNotificationsService,
+    ) {}
 
     // Members see their projects; org project admins see every project in the organization.
     async list(user: AccessTokenPayload, query: PageQueryDto): Promise<Page<ProjectSummary>> {
@@ -101,6 +106,7 @@ export class ProjectsService {
             },
             select: { id: true },
         });
+        await this.notifications.addedToProject(actor, project.id, members.map((m) => m.employeeId));
         return this.get(user, project.id);
     }
 
@@ -149,7 +155,7 @@ export class ProjectsService {
             if (current.status === dto.status) dto = { ...dto, status: undefined };
         }
 
-        await this.prisma.$transaction(async (tx) => {
+        const added = await this.prisma.$transaction(async (tx) => {
             await tx.workProject.update({
                 where: { id: projectId },
                 data: {
@@ -160,17 +166,19 @@ export class ProjectsService {
                     ...(dto.status === WorkProjectStatus.ACTIVE && { status: dto.status, completedAt: null }),
                 },
             });
-            if (members) await this.replaceMembers(tx, projectId, members);
+            return members ? this.replaceMembers(tx, projectId, members) : [];
         });
+        await this.notifications.addedToProject(actor, projectId, added);
 
         return this.get(user, projectId);
     }
 
+    // Returns the employees who were not members before.
     private async replaceMembers(
         tx: Prisma.TransactionClient,
         projectId: string,
         members: { employeeId: string; role: WorkProjectRole }[],
-    ): Promise<void> {
+    ): Promise<string[]> {
         const keep = members.map((m) => m.employeeId);
         const current = await tx.workProjectMember.findMany({ where: { projectId }, select: { employeeId: true, role: true } });
         const removed = current.filter((m) => !keep.includes(m.employeeId)).map((m) => m.employeeId);
@@ -210,6 +218,7 @@ export class ProjectsService {
                 });
             }
         }
+        return added.map((m) => m.employeeId);
     }
 
     private withCreatorAsManager(members: ProjectMemberDto[], creatorId: string) {

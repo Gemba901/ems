@@ -11,14 +11,14 @@ import { EmptyState } from "@/components/patterns/EmptyState";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useAnalytics, useTeam, useWorkContext } from "@/hooks/work/useWork";
+import { useAnalytics, useAnalyticsPeople, useWorkContext } from "@/hooks/work/useWork";
 import { useAuthStore } from "@/store/auth.store";
 import { RANGE_PRESET_LABELS, formatDateOnly, formatMinutes, toDateRange, type RangePreset } from "@/lib/work/format";
-import type { Analytics, AnalyticsQuery, AnalyticsScope, OnTimeCounts, ProjectOutcome } from "@/services/work.service";
+import type { Analytics, AnalyticsPerson, AnalyticsQuery, AnalyticsScope, OnTimeCounts, ProjectOutcome } from "@/services/work.service";
 import { HelpTip, SprintHelp, SPRINT_TERM, errorMessage } from "@/components/work/ui";
 
 const SCOPE_LABELS: Record<AnalyticsScope, string> = {
-  personal: "Personal",
+  personal: "Person",
   department: "Department",
   organisation: "Organisation",
 };
@@ -230,7 +230,76 @@ function ProjectsPanel({ data }: { data: Analytics }) {
   );
 }
 
-function Breakdown({ data }: { data: Analytics }) {
+type OpenPerson = (employeeId: string) => void;
+
+function PersonSelect({ people, value, onChange }: { people: AnalyticsPerson[]; value: string; onChange: OpenPerson }) {
+  const groups = useMemo(() => {
+    const byDepartment = new Map<string, AnalyticsPerson[]>();
+    for (const person of people) {
+      const name = person.department?.name ?? "No department";
+      byDepartment.set(name, [...(byDepartment.get(name) ?? []), person]);
+    }
+    return [...byDepartment].sort(([a], [b]) => a.localeCompare(b));
+  }, [people]);
+
+  return (
+    <NativeSelect aria-label="Person" className="sm:w-56" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Me</option>
+      {groups.map(([department, members]) => (
+        <optgroup key={department} label={department}>
+          {members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </NativeSelect>
+  );
+}
+
+function PersonProjects({ rows }: { rows: NonNullable<Analytics["byProject"]> }) {
+  return (
+    <Card className="block overflow-hidden">
+      <div className="border-b border-border px-5 py-4">
+        <h2 className="text-base font-semibold text-foreground">Tasks by project</h2>
+        <p className="text-sm text-muted-foreground">Completed in this period. Open and overdue are as of today.</p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="p-5 text-sm text-muted-foreground">No assigned tasks in this period.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table className="w-full text-sm">
+            <TableHeader className="bg-muted text-left text-xs text-muted-foreground">
+              <TableRow>
+                <TableHead className="px-5 py-2.5 font-medium">Project</TableHead>
+                <TableHead className="px-3 py-2.5 text-right font-medium">Completed</TableHead>
+                <TableHead className="px-3 py-2.5 text-right font-medium">On time</TableHead>
+                <TableHead className="px-3 py-2.5 text-right font-medium">Late</TableHead>
+                <TableHead className="px-3 py-2.5 text-right font-medium">Open</TableHead>
+                <TableHead className="px-5 py-2.5 text-right font-medium">Overdue</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border text-foreground">
+              {rows.map(({ id, name, tasksCompleted: done, tasksOpen, tasksOverdue }) => (
+                <TableRow key={id}>
+                  <TableCell className="px-5 py-2.5 font-medium">{name}</TableCell>
+                  <TableCell className="px-3 py-2.5 text-right tabular-nums">{done.onTime + done.late + done.noDeadline}</TableCell>
+                  <TableCell className="px-3 py-2.5 text-right tabular-nums">{done.onTime}</TableCell>
+                  <TableCell className="px-3 py-2.5 text-right tabular-nums">{done.late}</TableCell>
+                  <TableCell className="px-3 py-2.5 text-right tabular-nums">{tasksOpen}</TableCell>
+                  <TableCell className="px-5 py-2.5 text-right tabular-nums">{tasksOverdue}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Breakdown({ data, canOpen, onOpenPerson }: { data: Analytics; canOpen: (employeeId: string) => boolean; onOpenPerson: OpenPerson }) {
   if (data.breakdown.length === 0) return null;
   const byPerson = data.scope === "department";
   return (
@@ -253,7 +322,15 @@ function Breakdown({ data }: { data: Analytics }) {
           <TableBody className="divide-y divide-border text-foreground">
             {data.breakdown.map((row) => (
               <TableRow key={row.id}>
-                <TableCell className="px-5 py-2.5 font-medium">{row.name}</TableCell>
+                <TableCell className="px-5 py-2.5 font-medium">
+                  {byPerson && canOpen(row.id) ? (
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenPerson(row.id)}>
+                      {row.name}
+                    </Button>
+                  ) : (
+                    row.name
+                  )}
+                </TableCell>
                 {!byPerson && <TableCell className="px-3 py-2.5 text-right tabular-nums">{row.headcount}</TableCell>}
                 <TableCell className="px-3 py-2.5 text-right tabular-nums">{row.attendance.presentDays}</TableCell>
                 <TableCell className="px-3 py-2.5 text-right tabular-nums">{rate(row.attendance.punctualityRate)}</TableCell>
@@ -272,12 +349,13 @@ function Breakdown({ data }: { data: Analytics }) {
   );
 }
 
-function Report({ data }: { data: Analytics }) {
+function Report({ data, canOpen, onOpenPerson }: { data: Analytics; canOpen: (employeeId: string) => boolean; onOpenPerson: OpenPerson }) {
   const a = data.attendance;
   const tasks = data.projects.tasksCompleted;
   const judged = tasks.onTime + tasks.late;
   return (
     <div className="space-y-5">
+      {data.subject.scope === "personal" && <h2 className="text-lg font-semibold text-foreground">{data.subject.employee.name}</h2>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="Clock-ins"
@@ -311,7 +389,8 @@ function Report({ data }: { data: Analytics }) {
       </p>
       <AttendanceTrend data={data} />
       <ProjectsPanel data={data} />
-      <Breakdown data={data} />
+      {data.scope === "personal" && data.byProject && <PersonProjects rows={data.byProject} />}
+      <Breakdown data={data} canOpen={canOpen} onOpenPerson={onOpenPerson} />
     </div>
   );
 }
@@ -325,8 +404,8 @@ export default function AnalyticsPage() {
   const [employeeId, setEmployeeId] = useState("");
   const [preset, setPreset] = useState<RangePreset>("month");
   const [range, setRange] = useState(() => toDateRange("month", timeZone));
-  const hasReports = (context.data?.directReportCount ?? 0) > 0;
-  const team = useTeam(hasReports);
+  const people = useAnalyticsPeople();
+  const ownId = context.data?.employeeId;
 
   // A HOD's department picker holds only their own department.
   const departments = useMemo(() => {
@@ -349,6 +428,13 @@ export default function AnalyticsPage() {
   const rangeValid = !!range.from && !!range.to && range.from <= range.to;
   const ready = Boolean(context.data) && (scope !== "department" || Boolean(departmentId)) && rangeValid;
   const analytics = useAnalytics(query, ready);
+
+  const canOpen = (id: string) => id === ownId || (people.data ?? []).some((p) => p.id === id);
+
+  function openPerson(id: string) {
+    setEmployeeId(id === ownId ? "" : id);
+    setScope("personal");
+  }
 
   function choosePreset(next: RangePreset) {
     setPreset(next);
@@ -385,15 +471,14 @@ export default function AnalyticsPage() {
             ))}
           </NativeSelect>
         )}
-        {scope === "personal" && hasReports && (
-          <NativeSelect aria-label="Person" className="sm:w-56" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Me</option>
-            {(team.data ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </NativeSelect>
+        {scope === "personal" && !!people.data?.length && <PersonSelect people={people.data} value={employeeId} onChange={setEmployeeId} />}
+        {scope === "personal" && people.isError && (
+          <p role="alert" className="text-sm text-danger">
+            Could not load the list of people.{" "}
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => void people.refetch()}>
+              Try again
+            </Button>
+          </p>
         )}
         <NativeSelect aria-label="Period" className="sm:w-44" value={preset} onChange={(e) => choosePreset(e.target.value as RangePreset)}>
           {(Object.keys(RANGE_PRESET_LABELS) as RangePreset[]).map((p) => (
@@ -424,7 +509,7 @@ export default function AnalyticsPage() {
         <LoadingState />
       ) : (
         <div className={analytics.isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
-          <Report data={analytics.data} />
+          <Report data={analytics.data} canOpen={canOpen} onOpenPerson={openPerson} />
         </div>
       )}
     </div>

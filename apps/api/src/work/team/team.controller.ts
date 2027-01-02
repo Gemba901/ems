@@ -41,6 +41,12 @@ export class TeamController {
     return this.team.get(user, employeeId);
   }
 
+  @Get('analytics/people')
+  @Header('Cache-Control', 'no-store')
+  analyticsPeople(@CurrentUser() user: AccessTokenPayload) {
+    return this.analytics.people(user);
+  }
+
   @Get('analytics')
   @Header('Cache-Control', 'no-store')
   getAnalytics(@CurrentUser() user: AccessTokenPayload, @Query() query: AnalyticsQueryDto) {

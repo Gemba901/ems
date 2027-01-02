@@ -14,7 +14,7 @@ export function inspectEnvironment(env, component) {
   if (component === 'web') {
     origin('API_INTERNAL_URL'); requireValue('TENANT_PLATFORM_HOSTS'); requireValue('TENANT_PLATFORM_SLUG');
   } else if (component === 'api') {
-    for (const key of ['DATABASE_URL', 'EXPECTED_DATABASE_NAME', 'AWS_REGION', 'AWS_PRIVATE_UPLOAD_BUCKET', 'SES_FROM_EMAIL']) requireValue(key);
+    for (const key of ['DATABASE_URL', 'EXPECTED_DATABASE_NAME', 'AWS_REGION', 'AWS_PRIVATE_UPLOAD_BUCKET', 'SMTP_HOST', 'MAIL_FROM']) requireValue(key);
     if (env.DEPLOYMENT_ENV !== 'staging') problems.push('DEPLOYMENT_ENV must be staging for this check');
     try { if (decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1)) !== env.EXPECTED_DATABASE_NAME) problems.push('DATABASE_URL targets a different database than EXPECTED_DATABASE_NAME'); } catch { problems.push('DATABASE_URL is invalid'); }
     if (env.ONBOARDING_ENABLED === 'true' || env.ONBOARDING_WORKER_ENABLED === 'true') {

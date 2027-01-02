@@ -10,18 +10,25 @@ const record = {
     employeeId: 'employee',
     organizationId: 'org',
     version: 2,
+    workDate: new Date('2026-10-21T00:00:00Z'),
     scheduledEndAt: end,
     clockInAt: new Date('2026-10-21T06:00:00Z'),
     timezoneAtClockIn: 'Africa/Nairobi',
 };
 
-function setup(count = 1) {
+// Friday 2026-10-23, clocked in again at 18:00; Saturday 2026-10-24, clocked in at 09:00 on a day off.
+const fridayEvening = { ...record, id: 'friday-evening', workDate: new Date('2026-10-23T00:00:00Z'), clockInAt: new Date('2026-10-23T15:00:00Z'), scheduledEndAt: new Date('2026-10-23T14:00:00Z') };
+const saturday = { ...record, id: 'saturday', workDate: new Date('2026-10-24T00:00:00Z'), clockInAt: new Date('2026-10-24T06:00:00Z'), scheduledEndAt: null };
+
+// `scheduled` answers the ordinary scan, `others` the one for days off and after-hours sessions.
+function setup({ count = 1, scheduled = [record] as unknown[], others = [] as unknown[], workEndTime = '17:00' } = {}) {
     const tx = {
         attendanceRecord: { updateMany: jest.fn().mockResolvedValue({ count }) },
         notification: { create: jest.fn().mockResolvedValue({}) },
     };
     const db = {
-        attendanceRecord: { findMany: jest.fn().mockResolvedValue([record]), fields: { scheduledEndAt: 'scheduledEndAt-ref' } },
+        attendanceRecord: { findMany: jest.fn(({ where }) => Promise.resolve(where.OR ? others : scheduled)), fields: { scheduledEndAt: 'scheduledEndAt-ref' } },
+        workSettings: { findMany: jest.fn().mockResolvedValue([{ organizationId: 'org', workEndTime }]) },
         $transaction: jest.fn((fn: (client: unknown) => unknown) => fn(tx)),
     };
     return { service: new AttendanceAutoClockOutService(db as unknown as PrismaService), db, tx };
@@ -31,9 +38,8 @@ describe('automatic clock-out', () => {
     beforeEach(() => jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined));
     afterEach(() => jest.restoreAllMocks());
 
-    it('scans only overdue open sessions that began before the scheduled finish, in enabled organizations', async () => {
-        const { service, db } = setup();
-        db.attendanceRecord.findMany.mockResolvedValue([]);
+    it('scans open sessions in enabled organizations, leaving none without a cutoff', async () => {
+        const { service, db } = setup({ scheduled: [] });
         expect(await service.processDue(cutoff)).toBe(0);
         expect(db.attendanceRecord.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -44,6 +50,15 @@ describe('automatic clock-out', () => {
                     organization: { modules: { has: 'WORK' } },
                 },
                 take: 100,
+            }),
+        );
+        expect(db.attendanceRecord.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    clockOutAt: null,
+                    OR: [{ scheduledEndAt: null }, { clockInAt: { gte: 'scheduledEndAt-ref' } }],
+                    organization: { modules: { has: 'WORK' } },
+                },
             }),
         );
     });
@@ -67,18 +82,28 @@ describe('automatic clock-out', () => {
         });
     });
 
-    it('does not notify when a manual clock-out, correction or another worker wins', async () => {
-        const { service, tx } = setup(0);
-        expect(await service.processDue(now)).toBe(0);
-        expect(tx.notification.create).not.toHaveBeenCalled();
+    it('closes a session from after work on Friday at midnight instead of leaving it until Monday', async () => {
+        const { service, tx } = setup({ scheduled: [], others: [fridayEvening] });
+        const midnight = new Date('2026-10-23T21:00:00Z');
+        expect(await service.processDue(new Date(midnight.getTime() - 1))).toBe(0);
+        expect(await service.processDue(midnight)).toBe(1);
+        expect(tx.attendanceRecord.updateMany.mock.calls[0][0].data.clockOutAt).toEqual(midnight);
+        expect(tx.notification.create.mock.calls[0][0].data.message).toContain('at the end of the day');
     });
 
-    it('never places a late clock-in session clock-out before its start', async () => {
-        const { service, db, tx } = setup();
-        const late = new Date('2026-10-21T14:40:00Z');
-        db.attendanceRecord.findMany.mockResolvedValue([{ ...record, clockInAt: late }]);
-        await service.processDue(now);
-        expect(tx.attendanceRecord.updateMany.mock.calls[0][0].data.clockOutAt).toEqual(late);
+    it('closes a day-off session 30 minutes after the organization finish, even when caught up on Monday', async () => {
+        const { service, tx } = setup({ scheduled: [], others: [saturday], workEndTime: '16:00' });
+        const cutoffAt = new Date('2026-10-24T13:30:00Z');
+        expect(await service.processDue(new Date(cutoffAt.getTime() - 1))).toBe(0);
+        expect(await service.processDue(new Date('2026-10-26T05:00:00Z'))).toBe(1);
+        expect(tx.attendanceRecord.updateMany.mock.calls[0][0].data.clockOutAt).toEqual(cutoffAt);
+        expect(tx.notification.create.mock.calls[0][0].data.message).toContain('usual finish time');
+    });
+
+    it('does not notify when a manual clock-out, correction or another worker wins', async () => {
+        const { service, tx } = setup({ count: 0 });
+        expect(await service.processDue(now)).toBe(0);
+        expect(tx.notification.create).not.toHaveBeenCalled();
     });
 
     it('keeps the notification write inside the transaction and retries a failed record on the next scan', async () => {

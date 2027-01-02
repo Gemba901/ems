@@ -37,7 +37,8 @@ COPY --from=builder /app/out/full/ .
 RUN cd packages/db && pnpm exec prisma generate
 
 # Build the NestJS API
-RUN pnpm turbo run build --filter=api...
+# nest build type-checks; it now needs more than the default ~2 GB heap.
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm turbo run build --filter=api...
 
 
 # Stage 4: Production Runner

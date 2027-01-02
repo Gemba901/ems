@@ -165,11 +165,11 @@ export class AnalyticsService {
 
     // Current employees whose personal analytics the caller may open, for the person picker:
     // everyone for attendance managers, a HOD's own department, and anyone's direct reports.
-    // The caller is left out. Must stay within what canViewPerson allows.
+    // The caller is left out. Must stay within what WorkAccessService.canViewPerson allows.
     async people(user: AccessTokenPayload): Promise<AnalyticsPerson[]> {
         const actor = await this.access.resolveActor(user);
         const rules: Prisma.EmployeeWhereInput[] = [{ reportingManagerId: actor.employeeId }];
-        const departmentId = await this.headedDepartmentId(actor);
+        const departmentId = await this.access.headedDepartmentId(actor);
         if (departmentId) rules.push({ departmentId });
 
         const employees = await this.prisma.employee.findMany({
@@ -188,7 +188,7 @@ export class AnalyticsService {
     // Which analytics scopes the caller may open, for the UI.
     async allowedScopes(actor: WorkActor): Promise<AnalyticsScope[]> {
         if (ORG_ANALYTICS_ROLES.includes(actor.role)) return ['personal', 'department', 'organisation'];
-        if (actor.role === Role.HOD && (await this.ownDepartmentId(actor))) return ['personal', 'department'];
+        if (actor.role === Role.HOD && (await this.access.ownDepartmentId(actor))) return ['personal', 'department'];
         return ['personal'];
     }
 
@@ -202,7 +202,7 @@ export class AnalyticsService {
                 where: { id: employeeId, organizationId: actor.organizationId },
                 select,
             });
-            if (!employee || !(await this.canViewPerson(actor, employee))) throw new NotFoundException('Employee not found');
+            if (!employee || !(await this.access.canViewPerson(actor, employee))) throw new NotFoundException('Employee not found');
             return { subject: { scope: 'personal', employee: toEmployeeSummary(employee) }, employees: [employee] };
         }
 
@@ -210,11 +210,11 @@ export class AnalyticsService {
             let departmentId = query.departmentId;
             if (!orgWide) {
                 if (actor.role !== Role.HOD) throw new ForbiddenException('You cannot view department analytics');
-                const own = await this.ownDepartmentId(actor);
+                const own = await this.access.ownDepartmentId(actor);
                 if (!own || (departmentId && departmentId !== own)) throw new ForbiddenException('You can only view your own department');
                 departmentId = own;
             }
-            departmentId ??= (await this.ownDepartmentId(actor)) ?? undefined;
+            departmentId ??= (await this.access.ownDepartmentId(actor)) ?? undefined;
             if (!departmentId) throw workBadRequest(WorkErrorCode.DEPARTMENT_REQUIRED, 'Choose a department');
 
             const department = await this.prisma.department.findFirst({
@@ -235,23 +235,6 @@ export class AnalyticsService {
             select,
         });
         return { subject: { scope: 'organisation' }, employees };
-    }
-
-    private async canViewPerson(actor: WorkActor, employee: ScopeEmployee): Promise<boolean> {
-        if (employee.id === actor.employeeId || this.access.canManageAttendance(actor)) return true;
-        const headed = await this.headedDepartmentId(actor);
-        if (headed && employee.departmentId === headed) return true;
-        return this.access.isReportingManagerOf(actor, employee.id);
-    }
-
-    // The department a HOD may see; null for every other role.
-    private async headedDepartmentId(actor: WorkActor): Promise<string | null> {
-        return actor.role === Role.HOD ? this.ownDepartmentId(actor) : null;
-    }
-
-    private async ownDepartmentId(actor: WorkActor): Promise<string | null> {
-        const me = await this.prisma.employee.findUnique({ where: { id: actor.employeeId }, select: { departmentId: true } });
-        return me?.departmentId ?? null;
     }
 
     // Personal and department figures follow the people (assigned tasks, sprints they lead or

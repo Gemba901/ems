@@ -13,6 +13,7 @@ import {
   type CreateProjectPayload,
   type CreateTaskPayload,
   type AnalyticsQuery,
+  type AttendanceCalendarView,
   type SprintPayload,
   type SprintTeamPayload,
   type TaskView,
@@ -328,7 +329,7 @@ export function useTeamAttendance(range: AttendanceRange & { employeeId?: string
   });
 }
 
-export function useAttendanceWeek(params: { date?: string; employeeId?: string }, enabledFlag = true) {
+export function useAttendanceWeek(params: { date?: string; employeeId?: string; view?: AttendanceCalendarView }, enabledFlag = true) {
   const { token, enabled, scope } = useScope();
   return useQuery({
     queryKey: [...scope, "attendance", "week", params],

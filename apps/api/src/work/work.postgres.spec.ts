@@ -442,7 +442,7 @@ suite('Team Workspace API on PostgreSQL', () => {
       expect(week.body.days).toHaveLength(7);
       expect(today).toMatchObject({ status: 'PRESENT', isOpen: false, workedSeconds: status.body.todayWorkedSeconds });
       expect(today.sessions).toHaveLength(2);
-      await api('member').get(`/work/attendance/week?employeeId=${emp('admin')}`).expect(403);
+      await api('member').get(`/work/attendance/week?employeeId=${emp('admin')}`).expect(404);
       await api('hr').get(`/work/attendance/week?employeeId=${emp('member')}`).expect(200);
     });
 

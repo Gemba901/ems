@@ -314,7 +314,9 @@ export interface AttendanceWeekDay {
   sessions: AttendanceRecord[];
 }
 
-// Sunday to Saturday.
+export type AttendanceCalendarView = "week" | "month";
+
+// Sunday to Saturday, or a whole calendar month.
 export interface AttendanceWeek {
   serverNow: string;
   today: string;
@@ -665,7 +667,7 @@ export const WorkService = {
   teamAttendance(range: AttendanceRange & { employeeId?: string }, token: string): Promise<Page<TeamAttendanceRecord>> {
     return get(`/attendance/team${query({ pageSize: 100, ...range })}`, token);
   },
-  attendanceWeek(params: { date?: string; employeeId?: string }, token: string): Promise<AttendanceWeek> {
+  attendanceWeek(params: { date?: string; employeeId?: string; view?: AttendanceCalendarView }, token: string): Promise<AttendanceWeek> {
     return get(`/attendance/week${query(params)}`, token);
   },
   clockIn(data: ClockInPayload, token: string): Promise<AttendanceRecord> {

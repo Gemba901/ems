@@ -43,7 +43,7 @@ export class AttendanceController {
     return this.attendance.listMine(user, query);
   }
 
-  // The caller's own week, or a team member's under the team listing's rules.
+  // The caller's own week or month, or that of someone whose personal analytics they may open.
   @Get('week')
   @Header('Cache-Control', 'no-store')
   week(@CurrentUser() user: AccessTokenPayload, @Query() query: AttendanceWeekQueryDto) {

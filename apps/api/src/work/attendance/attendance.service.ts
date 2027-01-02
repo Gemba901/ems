@@ -118,7 +118,7 @@ export type AttendanceWeekView = {
     today: string;
     timeZone: string;
     employeeId: string;
-    // Sunday to Saturday.
+    // Sunday to Saturday, or the first to the last of the month.
     from: string;
     to: string;
     workStartTime: string;
@@ -234,24 +234,22 @@ export class AttendanceService {
         return { items: records.map((r) => toView(r, days)), page: query.page, pageSize: query.pageSize, total };
     }
 
-    // The Sunday-to-Saturday week containing `date` (default today), one entry per day. Other
-    // employees follow the team listing's rules: attendance managers anyone, managers direct reports.
+    // The Sunday-to-Saturday week, or the calendar month, containing `date` (default today), one
+    // entry per day. Opens for the same people as personal analytics.
     async week(user: AccessTokenPayload, query: AttendanceWeekQueryDto): Promise<AttendanceWeekView> {
         const actor = await this.access.resolveActor(user);
         const employeeId = query.employeeId ?? actor.employeeId;
-        if (employeeId !== actor.employeeId) await this.teamFilter(actor, employeeId);
-
         const employee = await this.prisma.employee.findFirst({
             where: { id: employeeId, organizationId: actor.organizationId },
-            select: { dateJoined: true },
+            select: { id: true, departmentId: true, dateJoined: true },
         });
-        if (!employee) throw new NotFoundException('Employee not found');
+        if (!employee || !(await this.access.canViewPerson(actor, employee))) throw new NotFoundException('Employee not found');
 
         const serverNow = new Date();
         const today = localDateIn(serverNow, actor.timeZone);
         const anchor = query.date ?? today;
-        const from = addDays(anchor, -weekdayOf(anchor));
-        const to = addDays(from, 6);
+        const sunday = addDays(anchor, -weekdayOf(anchor));
+        const { from, to } = query.view === 'month' ? monthRange(anchor) : { from: sunday, to: addDays(sunday, 6) };
 
         const [calendar, records, leaves] = await Promise.all([
             this.schedules.calendar(actor.organizationId, from, to),

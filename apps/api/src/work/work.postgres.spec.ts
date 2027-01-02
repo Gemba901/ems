@@ -551,6 +551,23 @@ suite('Team Workspace API on PostgreSQL', () => {
       const response = await api('onsite').get('/work/attendance/me?from=2020-01-06&to=2020-01-06').expect(200);
       expect(response.body.items[0].autoClockedOutAt).toBe(cutoff.toISOString());
     });
+
+    it('closes sessions without a usable scheduled finish at the end of their day', async () => {
+      const base = {
+        organizationId: orgId, employeeId: emp('onsite'), timezoneAtClockIn: 'Africa/Nairobi',
+        scheduledBreakMinutes: 0, lateGraceMinutes: 0,
+        locationStatus: 'MISSING' as const, locationMissingReason: 'Automatic clock-out integration test',
+      };
+      // 20:00 in Nairobi: Friday after hours, then a Saturday with no schedule. One open session at a time.
+      for (const [day, scheduledEndAt] of [['2020-01-10', new Date('2020-01-10T14:00:00Z')], ['2020-01-11', null]] as const) {
+        const { id } = await db.attendanceRecord.create({ data: {
+          ...base, workDate: new Date(`${day}T00:00:00Z`), clockInAt: new Date(`${day}T17:00:00Z`), scheduledEndAt, clockInRequestId: randomUUID(),
+        } });
+        await app.get(AttendanceAutoClockOutService).processDue(new Date('2020-01-13T06:00:00Z'));
+        const closed = await db.attendanceRecord.findUniqueOrThrow({ where: { id } });
+        expect(closed.clockOutAt).toEqual(new Date(`${day}T21:00:00Z`));
+      }
+    });
   });
 
   describe('schedule, holidays, team and analytics', () => {
@@ -676,6 +693,11 @@ suite('Team Workspace API on PostgreSQL', () => {
       await api('member').get(`/work/analytics?scope=personal&employeeId=${emp('outsider')}`).expect(404);
       await api('outsider').get(`/work/analytics?scope=personal&employeeId=${emp('member')}`).expect(200);
       await api('member').get('/work/analytics?scope=everything').expect(400);
+
+      const ids = async (who: Who) => (await api(who).get('/work/analytics/people').expect(200)).body.map((p: { id: string }) => p.id);
+      expect(await ids('outsider')).toContain(emp('member'));
+      expect(await ids('member')).not.toContain(emp('outsider'));
+      expect(await ids('admin')).not.toContain(emp('admin'));
 
       const tooLong = await api('admin').get('/work/analytics?scope=organisation&from=2025-01-01&to=2026-06-01').expect(400);
       expect(tooLong.body.code).toBe('DATE_RANGE_TOO_LONG');

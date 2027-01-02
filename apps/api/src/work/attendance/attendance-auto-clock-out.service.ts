@@ -1,9 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { ModuleType, NotificationType } from 'db';
+import { ModuleType, NotificationType, Prisma } from 'db';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { AUTO_CLOCK_OUT_GRACE_MS, AutoClockOutReason, DEFAULT_SCHEDULE, autoClockOut } from '../work-schedule';
 
-export const AUTO_CLOCK_OUT_GRACE_MS = 30 * 60_000;
+const DUE_SELECT = {
+    id: true,
+    employeeId: true,
+    organizationId: true,
+    version: true,
+    workDate: true,
+    scheduledEndAt: true,
+    clockInAt: true,
+    timezoneAtClockIn: true,
+} satisfies Prisma.AttendanceRecordSelect;
+
+type DueRecord = Prisma.AttendanceRecordGetPayload<{ select: typeof DUE_SELECT }> & { clockOutAt: Date; reason: AutoClockOutReason };
+
+const WHY: Record<AutoClockOutReason, string> = {
+    SCHEDULED_FINISH: 'it was still open 30 minutes after your scheduled finish',
+    USUAL_FINISH: 'it was still open 30 minutes after the usual finish time',
+    END_OF_DAY: 'it was still open at the end of the day',
+};
 
 @Injectable()
 export class AttendanceAutoClockOutService {
@@ -26,23 +44,10 @@ export class AttendanceAutoClockOutService {
     }
 
     async processDue(now = new Date()): Promise<number> {
-        const records = await this.prisma.attendanceRecord.findMany({
-            where: {
-                clockOutAt: null,
-                scheduledEndAt: { lte: new Date(now.getTime() - AUTO_CLOCK_OUT_GRACE_MS) },
-                // A session started at or after the scheduled finish (e.g. coming back in the
-                // evening) has no automatic cutoff; it stays open until clocked out.
-                clockInAt: { lt: this.prisma.attendanceRecord.fields.scheduledEndAt },
-                organization: { modules: { has: ModuleType.WORK } },
-            },
-            select: { id: true, employeeId: true, organizationId: true, version: true, scheduledEndAt: true, clockInAt: true, timezoneAtClockIn: true },
-            orderBy: [{ scheduledEndAt: 'asc' }, { id: 'asc' }],
-            take: 100,
-        });
+        const records = [...(await this.dueAfterScheduledFinish(now)), ...(await this.dueWithoutScheduledFinish(now))];
         let closed = 0;
         for (const record of records) {
-            // A late clock-in after the cutoff closes at its start, never before it.
-            const clockOutAt = new Date(Math.max(record.clockInAt.getTime(), record.scheduledEndAt!.getTime() + AUTO_CLOCK_OUT_GRACE_MS));
+            const { clockOutAt } = record;
             try {
                 const changed = await this.prisma.$transaction(async (tx) => {
                     // Manual clock-out/corrections and other API replicas may win first.
@@ -64,9 +69,9 @@ export class AttendanceAutoClockOutService {
                             type: NotificationType.INFO,
                             module: 'WORK',
                             title: 'You were automatically clocked out',
-                            message: `Your attendance session was automatically closed at ${time} (${record.timezoneAtClockIn}) because it was still open 30 minutes after your scheduled finish. Contact HR if the recorded time needs correcting.`,
+                            message: `Your attendance session was automatically closed at ${time} (${record.timezoneAtClockIn}) because ${WHY[record.reason]}. Contact HR if the recorded time needs correcting.`,
                             actionUrl: '/work/attendance',
-                            metadata: { attendanceRecordId: record.id, clockOutAt: clockOutAt.toISOString(), reason: 'SCHEDULE_END_PLUS_30_MINUTES' },
+                            metadata: { attendanceRecordId: record.id, clockOutAt: clockOutAt.toISOString(), reason: record.reason },
                         },
                     });
                     return true;
@@ -77,5 +82,51 @@ export class AttendanceAutoClockOutService {
             }
         }
         return closed;
+    }
+
+    // The ordinary case: a working day, clocked in before the finish saved on the record.
+    private async dueAfterScheduledFinish(now: Date): Promise<DueRecord[]> {
+        const records = await this.prisma.attendanceRecord.findMany({
+            where: {
+                clockOutAt: null,
+                scheduledEndAt: { lte: new Date(now.getTime() - AUTO_CLOCK_OUT_GRACE_MS) },
+                clockInAt: { lt: this.prisma.attendanceRecord.fields.scheduledEndAt },
+                organization: { modules: { has: ModuleType.WORK } },
+            },
+            select: DUE_SELECT,
+            orderBy: [{ scheduledEndAt: 'asc' }, { id: 'asc' }],
+            take: 100,
+        });
+        return this.withCutoff(records, new Map());
+    }
+
+    // Days off, holidays, and sessions begun at or after the finish. Their cutoff depends on the
+    // time zone and current work hours, so it is worked out here rather than in the query. There is
+    // no batch limit: sessions that are not due yet must not crowd out the ones that are. An
+    // employee has at most one open session, which keeps this small.
+    private async dueWithoutScheduledFinish(now: Date): Promise<DueRecord[]> {
+        const records = await this.prisma.attendanceRecord.findMany({
+            where: {
+                clockOutAt: null,
+                OR: [{ scheduledEndAt: null }, { clockInAt: { gte: this.prisma.attendanceRecord.fields.scheduledEndAt } }],
+                organization: { modules: { has: ModuleType.WORK } },
+            },
+            select: DUE_SELECT,
+            orderBy: [{ clockInAt: 'asc' }, { id: 'asc' }],
+        });
+        if (!records.length) return [];
+        const settings = await this.prisma.workSettings.findMany({
+            where: { organizationId: { in: [...new Set(records.map((r) => r.organizationId))] } },
+            select: { organizationId: true, workEndTime: true },
+        });
+        const endTimes = new Map(settings.map((s) => [s.organizationId, s.workEndTime]));
+        return this.withCutoff(records, endTimes).filter((r) => r.clockOutAt <= now);
+    }
+
+    private withCutoff(records: Omit<DueRecord, 'clockOutAt' | 'reason'>[], endTimes: Map<string, string>): DueRecord[] {
+        return records.map((record) => {
+            const { at, reason } = autoClockOut(record, endTimes.get(record.organizationId) ?? DEFAULT_SCHEDULE.workEndTime);
+            return { ...record, clockOutAt: at, reason };
+        });
     }
 }

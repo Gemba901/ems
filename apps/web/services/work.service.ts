@@ -275,6 +275,8 @@ export interface AttendanceStatus {
   today: string;
   timeZone: string;
   openRecord: AttendanceRecord | null;
+  // When the open session will be closed automatically. Missing from older API builds.
+  autoClockOutAt?: string | null;
   // Earliest first; an employee can clock in again after clocking out.
   todaySessions: AttendanceRecord[];
   todayWorkedSeconds: number;
@@ -569,7 +571,12 @@ export interface Analytics {
     tasksCompleted: OnTimeCounts;
     tasksOverdue: number;
   }[];
+  // One person's tasks by project; empty outside the personal scope, missing from older API builds.
+  byProject?: { id: string; name: string; tasksCompleted: OnTimeCounts; tasksOpen: number; tasksOverdue: number }[];
 }
+
+/** Someone whose personal analytics the signed-in person may open. */
+export type AnalyticsPerson = EmployeeSummary & { department: { id: string; name: string } | null };
 
 export interface AnalyticsQuery {
   scope: AnalyticsScope;
@@ -750,6 +757,9 @@ export const WorkService = {
   },
   teamMember(employeeId: string, token: string): Promise<TeamMemberDetail> {
     return get(`/team/${encodeURIComponent(employeeId)}`, token);
+  },
+  analyticsPeople(token: string): Promise<AnalyticsPerson[]> {
+    return get("/analytics/people", token);
   },
   analytics(params: AnalyticsQuery, token: string): Promise<Analytics> {
     return get(`/analytics${query({ ...params })}`, token);

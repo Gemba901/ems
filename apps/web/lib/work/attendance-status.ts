@@ -38,6 +38,11 @@ function closedSeconds(record: AttendanceRecord): number {
   );
 }
 
+/** Whether the session started before its scheduled finish, so its automatic clock-out follows that finish. */
+export function followsScheduledFinish(record: Pick<AttendanceRecord, "clockInAt" | "scheduledEndAt">): boolean {
+  return !!record.scheduledEndAt && Date.parse(record.clockInAt) < Date.parse(record.scheduledEndAt);
+}
+
 /** Preserve attendance from both the single-session and multi-session API contracts. */
 export function normalizeAttendanceStatus(
   response: AttendanceStatusResponse,

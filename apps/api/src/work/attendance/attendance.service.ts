@@ -17,7 +17,7 @@ import { addDays, eachDate, fromDbDate, localDateIn, monthRange, toDbDate, weekd
 import { WorkErrorCode, isUniqueViolation, workBadRequest, workConflict } from '../work-errors';
 import { EMPLOYEE_SUMMARY_SELECT, EmployeeSummary, toEmployeeSummary } from '../work-people';
 import { checkLocation } from '../work-location';
-import { AttendanceDay, DayType, WorkScheduleService, attendanceDays, dayKey, sessionPunctuality } from '../work-schedule';
+import { AttendanceDay, DayType, WorkScheduleService, attendanceDays, autoClockOut, dayKey, sessionPunctuality } from '../work-schedule';
 
 // Everything a list or status response may show. Coordinates (the employee's and the
 // checked place's) and the missing-location reason are deliberately absent; they are only
@@ -97,6 +97,8 @@ export type AttendanceStatusView = {
     today: string;
     timeZone: string;
     openRecord: AttendanceView | null;
+    // When the open session will close by itself if nobody clocks out; null when none is open.
+    autoClockOutAt: Date | null;
     // Today's sessions, earliest first, and the total of the closed ones.
     todaySessions: AttendanceView[];
     todayWorkedSeconds: number;
@@ -179,8 +181,8 @@ export class AttendanceService {
         private locations: LocationsService,
     ) {}
 
-    // Today is the organization-local date; an open record from an earlier day is reported too,
-    // including unscheduled days that have no automatic clock-out cutoff.
+    // Today is the organization-local date; an open record from an earlier day is reported too
+    // (e.g. one the automatic clock-out has not reached yet).
     async status(user: AccessTokenPayload): Promise<AttendanceStatusView> {
         const actor = await this.access.resolveActor(user);
         const serverNow = new Date();
@@ -198,6 +200,7 @@ export class AttendanceService {
             today,
             timeZone: actor.timeZone,
             openRecord: openRecord && toView(openRecord, days),
+            autoClockOutAt: openRecord && autoClockOut(openRecord, calendar.schedule.workEndTime).at,
             todaySessions: todaySessions.map((r) => toView(r, days)),
             todayWorkedSeconds: days.get(dayKey({ employeeId: actor.employeeId, workDate: today }))?.workedSeconds ?? 0,
             todaySchedule: {

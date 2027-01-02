@@ -14,7 +14,8 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { useAnalytics, useAnalyticsPeople, useWorkContext } from "@/hooks/work/useWork";
 import { useAuthStore } from "@/store/auth.store";
 import { RANGE_PRESET_LABELS, formatDateOnly, formatMinutes, toDateRange, type RangePreset } from "@/lib/work/format";
-import type { Analytics, AnalyticsPerson, AnalyticsQuery, AnalyticsScope, OnTimeCounts, ProjectOutcome } from "@/services/work.service";
+import type { Analytics, AnalyticsPerson, AnalyticsQuery, AnalyticsScope, AttendanceCalendarView, OnTimeCounts, ProjectOutcome } from "@/services/work.service";
+import { AttendanceCalendar } from "@/components/work/attendance/AttendanceCalendar";
 import { HelpTip, SprintHelp, SPRINT_TERM, errorMessage } from "@/components/work/ui";
 
 const SCOPE_LABELS: Record<AnalyticsScope, string> = {
@@ -23,8 +24,8 @@ const SCOPE_LABELS: Record<AnalyticsScope, string> = {
   organisation: "Organisation",
 };
 
-// Absence is deliberately not shown: it assumes everyone clocks in through this module, which
-// isn't true while teams are still adopting it, so the screens report only actual clock-ins.
+// Absence is deliberately left out of the figures: it assumes everyone clocks in through this
+// module, which isn't true while teams are still adopting it. Only the person calendar shows it.
 const SERIES = {
   onTime: { label: "On time", color: "var(--success)" },
   late: { label: "Late", color: "var(--warning)" },
@@ -349,7 +350,17 @@ function Breakdown({ data, canOpen, onOpenPerson }: { data: Analytics; canOpen: 
   );
 }
 
-function Report({ data, canOpen, onOpenPerson }: { data: Analytics; canOpen: (employeeId: string) => boolean; onOpenPerson: OpenPerson }) {
+function Report({
+  data,
+  calendarView,
+  canOpen,
+  onOpenPerson,
+}: {
+  data: Analytics;
+  calendarView: AttendanceCalendarView;
+  canOpen: (employeeId: string) => boolean;
+  onOpenPerson: OpenPerson;
+}) {
   const a = data.attendance;
   const tasks = data.projects.tasksCompleted;
   const judged = tasks.onTime + tasks.late;
@@ -387,7 +398,19 @@ function Report({ data, canOpen, onOpenPerson }: { data: Analytics; canOpen: (em
         {a.offDayWorkDays > 0 && ` · ${a.offDayWorkDays} days worked on a day off`}
         {a.outsideLocationDays > 0 && ` · ${a.outsideLocationDays} clock-ins outside approved locations`}
       </p>
-      <AttendanceTrend data={data} />
+      {data.subject.scope === "personal" ? (
+        // Opens on the end of the chosen period and starts over when the person or period changes.
+        <AttendanceCalendar
+          key={`${data.subject.employee.id}:${data.from}:${data.to}:${calendarView}`}
+          employeeId={data.subject.employee.id}
+          title="Attendance"
+          filterable
+          initialView={calendarView}
+          initialDate={data.to}
+        />
+      ) : (
+        <AttendanceTrend data={data} />
+      )}
       <ProjectsPanel data={data} />
       {data.scope === "personal" && data.byProject && <PersonProjects rows={data.byProject} />}
       <Breakdown data={data} canOpen={canOpen} onOpenPerson={onOpenPerson} />
@@ -509,7 +532,7 @@ export default function AnalyticsPage() {
         <LoadingState />
       ) : (
         <div className={analytics.isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
-          <Report data={analytics.data} canOpen={canOpen} onOpenPerson={openPerson} />
+          <Report data={analytics.data} calendarView={preset === "week" ? "week" : "month"} canOpen={canOpen} onOpenPerson={openPerson} />
         </div>
       )}
     </div>

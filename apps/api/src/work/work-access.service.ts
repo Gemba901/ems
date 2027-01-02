@@ -99,6 +99,25 @@ export class WorkAccessService {
         return count > 0;
     }
 
+    // Whose personal analytics and attendance calendar the caller may open: their own, anyone's for
+    // attendance managers, their own department's for a HOD, and their direct reports'.
+    async canViewPerson(actor: WorkActor, employee: { id: string; departmentId: string | null }): Promise<boolean> {
+        if (employee.id === actor.employeeId || this.canManageAttendance(actor)) return true;
+        const headed = await this.headedDepartmentId(actor);
+        if (headed && employee.departmentId === headed) return true;
+        return this.isReportingManagerOf(actor, employee.id);
+    }
+
+    // The department a HOD may see; null for every other role.
+    async headedDepartmentId(actor: WorkActor): Promise<string | null> {
+        return actor.role === Role.HOD ? this.ownDepartmentId(actor) : null;
+    }
+
+    async ownDepartmentId(actor: WorkActor): Promise<string | null> {
+        const me = await this.prisma.employee.findUnique({ where: { id: actor.employeeId }, select: { departmentId: true } });
+        return me?.departmentId ?? null;
+    }
+
     async assertCompanyEmployees(organizationId: string, employeeIds: string[]): Promise<void> {
         const ids = [...new Set(employeeIds)];
         if (ids.length === 0) return;

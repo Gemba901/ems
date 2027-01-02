@@ -36,4 +36,4 @@ Employees are alerted in the notification bell when someone else adds them to a 
 
 ## Personal analytics
 
-`GET /work/analytics?scope=personal&employeeId=` opens for the person themselves, attendance managers, the HOD of their department, and their reporting manager. `GET /work/analytics/people` lists whom the caller may open.
+`GET /work/analytics?scope=personal&employeeId=` opens for the person themselves, attendance managers, the HOD of their department, and their reporting manager. `GET /work/analytics/people` lists whom the caller may open. `GET /work/attendance/week` (add `view=month` for a calendar month) opens for the same people.

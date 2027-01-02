@@ -14,6 +14,7 @@ function setup(role: Role, { maryDepartment = 'other', reportsToMe = false, task
             findUnique: jest.fn().mockResolvedValue({ departmentId: 'mine' }),
             findFirst: jest.fn().mockResolvedValue({ id: 'mary', firstName: 'Mary', lastName: 'Member', dateJoined: null, departmentId: maryDepartment }),
             findMany: jest.fn().mockResolvedValue([]),
+            count: jest.fn().mockResolvedValue(reportsToMe ? 1 : 0),
         },
         attendanceRecord: { findMany: jest.fn().mockResolvedValue([]) },
         leaveRequest: { findMany: jest.fn().mockResolvedValue([]) },
@@ -21,15 +22,12 @@ function setup(role: Role, { maryDepartment = 'other', reportsToMe = false, task
         workSprint: { findMany: jest.fn().mockResolvedValue([]) },
         workProject: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const access = {
-        resolveActor: jest.fn().mockResolvedValue({ employeeId: 'me', organizationId: 'org', role, timeZone: 'Africa/Nairobi' }),
-        canManageAttendance: () => role === Role.HR,
-        isReportingManagerOf: jest.fn().mockResolvedValue(reportsToMe),
-    };
+    const access = new WorkAccessService(db as unknown as PrismaService);
+    jest.spyOn(access, 'resolveActor').mockResolvedValue({ employeeId: 'me', organizationId: 'org', role, timeZone: 'Africa/Nairobi' });
     const schedules = { calendar: jest.fn().mockResolvedValue(new WorkCalendar(DEFAULT_SCHEDULE, new Map())) };
     const service = new AnalyticsService(
         db as unknown as PrismaService,
-        access as unknown as WorkAccessService,
+        access,
         schedules as unknown as WorkScheduleService,
     );
     const openMary = () => service.get(user, { scope: 'personal', employeeId: 'mary', from: '2026-10-01', to: '2026-10-09' });

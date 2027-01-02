@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
     IsDefined,
     IsEnum,
+    IsIn,
     IsInt,
     IsISO8601,
     IsNumber,
@@ -93,10 +94,15 @@ export class TeamAttendanceQueryDto extends AttendanceRangeQueryDto {
 }
 
 export class AttendanceWeekQueryDto {
-    // Any date in the week; defaults to today in the organization's time zone.
+    // Any date in the week or month; defaults to today in the organization's time zone.
     @IsOptional()
     @IsDateOnly()
     date?: string;
+
+    // Defaults to week.
+    @IsOptional()
+    @IsIn(['week', 'month'])
+    view?: 'week' | 'month';
 
     // Defaults to the caller.
     @IsOptional()
